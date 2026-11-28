@@ -1,0 +1,90 @@
+{
+  "generatedAt": "2026-11-28T13:36:05.204Z",
+  "results": [
+    {
+      "name": "desktop",
+      "status": 200,
+      "consoleErrors": [
+        "Failed to load resource: net::ERR_CONNECTION_REFUSED"
+      ],
+      "pageErrors": [],
+      "failed": [
+        "http://localhost:5173/favicon.svg :: net::ERR_CONNECTION_REFUSED"
+      ],
+      "metrics": {
+        "title": "Вход | TrackNode",
+        "bodyWidth": 1920,
+        "viewport": 1920,
+        "text": "Вход\nЭлектронная почта\nПароль\nВойти\n\nНет аккаунта? Зарегистрироваться"
+      }
+    },
+    {
+      "name": "laptop",
+      "status": 200,
+      "consoleErrors": [
+        "Failed to load resource: net::ERR_CONNECTION_REFUSED"
+      ],
+      "pageErrors": [],
+      "failed": [
+        "http://localhost:5173/favicon.svg :: net::ERR_CONNECTION_REFUSED"
+      ],
+      "metrics": {
+        "title": "Вход | TrackNode",
+        "bodyWidth": 1366,
+        "viewport": 1366,
+        "text": "Вход\nЭлектронная почта\nПароль\nВойти\n\nНет аккаунта? Зарегистрироваться"
+      }
+    },
+    {
+      "name": "tablet",
+      "status": 200,
+      "consoleErrors": [
+        "Failed to load resource: net::ERR_CONNECTION_REFUSED"
+      ],
+      "pageErrors": [],
+      "failed": [
+        "http://localhost:5173/favicon.svg :: net::ERR_CONNECTION_REFUSED"
+      ],
+      "metrics": {
+        "title": "Вход | TrackNode",
+        "bodyWidth": 834,
+        "viewport": 834,
+        "text": "Вход\nЭлектронная почта\nПароль\nВойти\n\nНет аккаунта? Зарегистрироваться"
+      }
+    },
+    {
+      "name": "mobile",
+      "status": 200,
+      "consoleErrors": [
+        "Failed to load resource: net::ERR_CONNECTION_REFUSED"
+      ],
+      "pageErrors": [],
+      "failed": [
+        "http://localhost:5173/favicon.svg :: net::ERR_CONNECTION_REFUSED"
+      ],
+      "metrics": {
+        "title": "Вход | TrackNode",
+        "bodyWidth": 390,
+        "viewport": 390,
+        "text": "Вход\nЭлектронная почта\nПароль\nВойти\n\nНет аккаунта? Зарегистрироваться"
+      }
+    },
+    {
+      "name": "smallMobile",
+      "status": 200,
+      "consoleErrors": [
+        "Failed to load resource: net::ERR_CONNECTION_REFUSED"
+      ],
+      "pageErrors": [],
+      "failed": [
+        "http://localhost:5173/favicon.svg :: net::ERR_CONNECTION_REFUSED"
+      ],
+      "metrics": {
+        "title": "Вход | TrackNode",
+        "bodyWidth": 360,
+        "viewport": 360,
+        "text": "Вход\nЭлектронная почта\nПароль\nВойти\n\nНет аккаунта? Зарегистрироваться"
+      }
+    }
+  ]
+}
