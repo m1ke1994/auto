@@ -8,8 +8,12 @@ if(Get-Variable -Name TNWorkerReuseFixture -Scope Global -ErrorAction SilentlyCo
 $global:TNWorkerReuseFixture=@{root=$tmp;state='Ready';parent=12001;features=@('multipage-v1');calls=0}
 try{
     $null=New-Item -ItemType Directory -Path $tmp
-    foreach($name in @('studio-worker.ps1','studio-validate-scripts.ps1')){
-        Copy-Item -LiteralPath (Join-Path $PSScriptRoot $name) -Destination $tmp
+    # Mirror the validator's complete script inventory, not a manually
+    # maintained subset. Copy source scripts only, never live jobs or secrets.
+    $scripts=@(Get-ChildItem -LiteralPath $PSScriptRoot -Filter 'studio-*.ps1' -File)
+    $scripts+=Get-Item -LiteralPath (Join-Path $PSScriptRoot 'start-studio.ps1')
+    foreach($script in $scripts){
+        Copy-Item -LiteralPath $script.FullName -Destination $tmp
     }
     $jobs=Join-Path $tmp 'studio-jobs'
     $null=New-Item -ItemType Directory -Path $jobs
