@@ -54,3 +54,7 @@ check after an explicit restart is verification-only: it cannot register or
 restart the task. The isolated Windows reuse regression covers Ready/Running
 scheduler state and rejects a mismatched parent PID or missing feature.
 The real local scheduler/worker still requires acceptance on Windows.
+
+Readiness failures now retain the specific last failed check (heartbeat age,
+supervisor state, feature mismatch, process identity or parent PID) instead of
+reporting only a generic timeout. Verification never kills or registers a task.

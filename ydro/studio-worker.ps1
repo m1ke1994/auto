@@ -37,18 +37,34 @@ function Get-WorkspaceSupervisor {
         return Get-WorkspaceProcess ([int]$data.supervisor_pid) $supervisorPath
     }catch{return $null}
 }
+$script:workerReadinessReason='not checked'
 function Get-ReadyWorker {
+    $script:workerReadinessReason='heartbeat missing or unreadable'
     try{
         $data=Get-Content -LiteralPath $health -Raw -Encoding UTF8 | ConvertFrom-Json
+        $script:workerReadinessReason='invalid heartbeat timestamp'
         $age=([DateTimeOffset]::UtcNow-[DateTimeOffset]::Parse($data.updated_at)).TotalSeconds
-        if($data.protocol -ne 1 -or $data.state -notin @('ready','busy') -or $age -lt -5 -or $age -gt 12 -or $data.pid -eq $replacedId){return $null}
+        if($data.protocol -ne 1){$script:workerReadinessReason='unsupported heartbeat protocol';return $null}
+        if($data.state -notin @('ready','busy')){$script:workerReadinessReason="supervisor state=$($data.state), pid=$($data.supervisor_pid)";return $null}
+        if($age -lt -5 -or $age -gt 12){$script:workerReadinessReason="heartbeat stale or clock mismatch, age=$([Math]::Round($age,1))s";return $null}
+        if($data.pid -eq $replacedId -or [int]$data.pid -le 0){$script:workerReadinessReason='waiting for a new watcher PID';return $null}
+        $script:workerReadinessReason='watcher acknowledgement missing or unreadable'
         $ready=Get-Content -LiteralPath (Join-Path $root 'watcher-ready.json') -Raw -Encoding UTF8 | ConvertFrom-Json
-        if($ready.protocol -ne 1 -or $ready.pid -ne $data.pid -or $ready.features -notcontains 'multipage-v1'){return $null}
+        if($ready.protocol -ne 1 -or $ready.pid -ne $data.pid){$script:workerReadinessReason="watcher acknowledgement mismatch, heartbeat PID=$($data.pid), ack PID=$($ready.pid)";return $null}
+        if($ready.features -notcontains 'multipage-v1'){$script:workerReadinessReason='watcher lacks multipage-v1; restart required';return $null}
+        $script:workerReadinessReason="cannot query supervisor PID=$($data.supervisor_pid)"
         $supervisor=Get-WorkspaceProcess ([int]$data.supervisor_pid) $supervisorPath
+        if(!$supervisor){$script:workerReadinessReason="supervisor PID=$($data.supervisor_pid) absent or workspace command line not confirmed";return $null}
+        $script:workerReadinessReason="cannot query watcher PID=$($data.pid)"
         $child=Get-WorkspaceProcess ([int]$data.pid) $watcherPath
-        if(!$supervisor -or !$child -or $child.ParentProcessId -ne $supervisor.ProcessId){return $null}
+        if(!$child){$script:workerReadinessReason="watcher PID=$($data.pid) absent or workspace command line not confirmed";return $null}
+        if($child.ParentProcessId -ne $supervisor.ProcessId){$script:workerReadinessReason="watcher parent PID=$($child.ParentProcessId), expected supervisor PID=$($supervisor.ProcessId)";return $null}
+        $script:workerReadinessReason='ready'
         return $data
-    }catch{return $null}
+    }catch{
+        $script:workerReadinessReason+=" ($($_.Exception.GetType().Name))"
+        return $null
+    }
 }
 function Write-WorkerReady($Data){
     Write-Host "STUDIO_WORKER_READY: $($Data.state), PID $($Data.pid), task $name"
@@ -126,4 +142,4 @@ do{
     if($data){Write-WorkerReady $data;return}
     Start-Sleep -Seconds 2
 }while([DateTimeOffset]::UtcNow -lt $deadline)
-throw 'Worker not ready. Run .\studio-worker.ps1 -Status and inspect studio-jobs\supervisor.log and watcher-error.log.'
+throw "Worker not ready: $script:workerReadinessReason. Run .\studio-worker.ps1 -Status and inspect studio-jobs\supervisor.log and watcher-error.log."
