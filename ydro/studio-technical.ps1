@@ -101,6 +101,21 @@ for ($attempt=0; $attempt -le $MaxTechnicalRepairs; $attempt++) {
                 throw "Screenshot manifest incomplete ($($detail -join '; ')); functional checks passed. No paid repair: $reportPath"
             }
             if ($auditExit -ne 1 -or $audit.passed -ne $false -or $audit.error -or @($audit.checks).Count -ne 2) { throw "Browser audit infrastructure or invalid report; no paid repair: $run" }
+            if($expectedPages.Count){
+                $pageFailures=@(foreach($device in $audit.checks){
+                    foreach($page in $device.pages){
+                        if($page.passed -ne $true){
+                            $checks=@($page.checks.PSObject.Properties | Where-Object {$_.Value -ne $true} | ForEach-Object {$_.Name})
+                            "$($device.name)/$($page.file): $($checks -join ', ')"
+                        }
+                    }
+                })
+                if($pageFailures.Count){
+                    $message=($pageFailures -join '; ')
+                    if($message.Length -gt 1000){$message=$message.Substring(0,1000)}
+                    throw "MULTIPAGE_AUDIT_FAILED [$message]. No paid retry. Report: $reportPath"
+                }
+            }
             $failed=@(foreach ($device in $audit.checks) {
                 foreach ($check in $device.checks.PSObject.Properties) {
                     if ($check.Value -ne $true) { $check.Name }

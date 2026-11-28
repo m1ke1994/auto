@@ -49,11 +49,11 @@ $pageArgs=@()
 if($PagesJson -and $PagesJson -ne '[]'){
     if($PagesJson.Length -gt 3000){throw 'Multipage plan exceeds limit'}
     # Fail before preflight or any paid request if either image is outdated.
-    & docker run --rm --network none tracknode20-agent-openhands --check-pages | Out-Host
+    $pageArgs=@('--pages-b64',[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($PagesJson)))
+    & docker run --rm --network none tracknode20-agent-openhands --check-pages @pageArgs | Out-Host
     Assert-Exit 'Multipage agent runtime check (refresh images)'
     & docker run --rm --network none --entrypoint node tracknode-studio-audit -e "import('file:///opt/audit/multipage.mjs').then(m=>{if(m.VERSION!==1)process.exit(1)})" | Out-Host
     Assert-Exit 'Multipage audit runtime check (refresh images)'
-    $pageArgs=@('--pages-b64',[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($PagesJson)))
 }
 Write-StudioProgress $ProgressFile "assets"
 if ($PreflightDirectory) {

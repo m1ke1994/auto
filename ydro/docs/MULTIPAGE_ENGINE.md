@@ -48,3 +48,8 @@ The generated and edited source archives carry normal regular-file permissions
 (0644) for the public website files so isolated non-root Linux build containers
 can read extracted entries; the private run directory still controls access.
 CI also runs the production browser auditor on a complete standard fixture.
+
+The offline agent capability check validates the exact encoded page plan
+before any asset preflight. Source validation also requires the page editing
+scope to be unique and discoverable. Browser page failures identify device,
+filename and failed checks in the job error; the detailed report is retained.

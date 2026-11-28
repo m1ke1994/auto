@@ -17,7 +17,7 @@ CONTRACT_FILE = "public/tn-pages-contract.json"
 def validate_pages(value):
     if not isinstance(value, list) or len(value) > MAX_PAGES:
         raise ValueError("Choose up to five additional pages.")
-    result, slugs, titles = [], set(), set()
+    result, slugs, titles = [], set(), {"главная"}
     for page in value:
         if not isinstance(page, dict) or set(page) != {"slug", "title"}:
             raise ValueError("Each page needs a slug and title.")
@@ -59,6 +59,8 @@ def page_description(source):
 def page_issues(files, pages):
     if not pages:
         return []
+    from section_scope import discover
+    scopes=discover({k:v for k,v in files.items() if k.endswith(".vue")})
     issues = []
     header = files.get("src/components/SiteHeader.vue", "")
     footer = files.get("src/components/SiteFooter.vue", "")
@@ -75,8 +77,8 @@ def page_issues(files, pages):
         if len(page_description(source)) < 20 or "{{" in page_description(source):
             issues.append(path + ": provide a descriptive static p.page-lede (20+ characters).")
         tag = re.search(r'<section\b(?=[^>]*\bid\s*=\s*["\']page-'+re.escape(slug)+r'["\'])(?=[^>]*\bdata-tn-section\s*=\s*["\']page-'+re.escape(slug)+r'["\'])[^>]*>', source)
-        if not tag:
-            issues.append(path + ": use section id/data-tn-section=page-" + slug + " for editing.")
+        if not tag or not scopes.get("page-"+slug) or scopes["page-"+slug][0]!=path:
+            issues.append(path + ": use a unique non-nested static section id/data-tn-section=page-" + slug + " for editing.")
         if re.search(r"<(?:SiteHeader|SiteFooter|main|CinemaModel|HeroObjectStage)\b", source, re.I):
             issues.append(path + ": shared layout and primary 3D Hero are owned by the runtime.")
         for label, component in (("header",header),("footer",footer)):

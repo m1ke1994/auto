@@ -12,7 +12,7 @@ const pagePlanError=computed(()=>{
   if(engine.value!=='cinematic'||siteKind.value!=='multipage')return ''
   const rows=pagePlan.value
   if(rows.length<1||rows.length>5)return 'Добавьте от одной до пяти страниц.'
-  if(rows.some(p=>!p.title.trim()||p.title.trim().length<2||/[<>{}]/.test(p.title)||! /^[a-z][a-z0-9-]{0,31}$/.test(p.slug)||['index','home','assets','api','admin','tn-pages-contract'].includes(p.slug)))return 'Укажите названия и уникальные адреса латиницей (например, teachers).'
+  if(rows.some(p=>!p.title.trim()||p.title.trim().length<2||p.title.trim().toLowerCase()==='главная'||/[<>{}]/.test(p.title)||! /^[a-z][a-z0-9-]{0,31}$/.test(p.slug)||['index','home','assets','api','admin','tn-pages-contract'].includes(p.slug)))return 'Укажите названия и уникальные адреса латиницей (например, teachers).'
   if(new Set(rows.map(p=>p.slug)).size!==rows.length||new Set(rows.map(p=>p.title.trim().toLowerCase())).size!==rows.length)return 'Названия и адреса страниц не должны повторяться.'
   return ''
 })

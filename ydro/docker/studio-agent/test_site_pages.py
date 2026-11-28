@@ -30,7 +30,7 @@ def fixture():
 
 class PageTests(unittest.TestCase):
     def test_invalid_plans(self):
-        for value in (None, {}, [{"slug":"../x","title":"Title"}], [{"slug":"index","title":"Title"}], PAGES+PAGES, [{"slug":"ok","title":"<script>"}], PAGES*3):
+        for value in (None, {}, [{"slug":"../x","title":"Title"}], [{"slug":"index","title":"Title"}], PAGES+PAGES, [{"slug":"ok","title":"<script>"}], [{"slug":"other","title":"Главная"}], PAGES*3):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 validate_pages(value)
 

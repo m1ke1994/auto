@@ -180,9 +180,6 @@ def main():
             args.prompt=base64.b64decode(args.prompt_b64,validate=True).decode("utf-8")
         except (ValueError,UnicodeError):
             parser.error("Invalid base64 prompt")
-    if args.check_pages:
-        print("STUDIO_MULTIPAGE_V1",flush=True)
-        return
     if args.pages_b64:
         import base64
         try:
@@ -191,6 +188,9 @@ def main():
             STORE.set_pages(validate_pages(json.loads(base64.b64decode(args.pages_b64,validate=True).decode("utf-8"))))
         except (ValueError,TypeError,UnicodeError):
             parser.error("Invalid multipage plan")
+    if args.check_pages:
+        print("STUDIO_MULTIPAGE_V1",flush=True)
+        return
     TECHNICAL_REPAIR=args.technical_repair
     VISUAL_REPAIR=args.repair and not args.technical_repair
     PHOTO_REPAIR_ALLOWED=False
