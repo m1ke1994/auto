@@ -187,6 +187,27 @@ class StudioTests(APITestCase):
             self.client.force_authenticate(self.b)
             self.assertEqual(self.client.get("/api/studio/projects/"+response.data["id"]+"/").status_code,404)
 
+    @override_settings(STUDIO_CINEMATIC_ENABLED=True)
+    def test_prompt_only_contact_information(self):
+        from django.conf import settings
+        from .models import Project
+        brief="Сайт школы.\nТелефон: +7 (900) 123-45-67\nEmail: info@school.example\nАдрес: Москва, учебный корпус\nГрафик: Пн–Пт 09:00–18:00"
+        for user, description, pages in (
+            (self.a, brief, [{"slug":"contacts","title":"Контакты"}]),
+            (self.b, "Сайт студии без опубликованных контактов", []),
+        ):
+            self.client.force_authenticate(user)
+            with self.captureOnCommitCallbacks(execute=True):
+                response=self.client.post("/api/studio/projects/",{"name":"Prompt-only site","prompt":description,"pages":pages},format="json")
+            self.assertEqual(response.status_code,202)
+            project=Project.objects.get(pk=response.data["id"])
+            self.assertEqual(project.prompt,description)
+            self.assertEqual(project.contacts,{})
+            job=json.loads((Path(settings.STUDIO_JOB_ROOT)/"pending"/f"{project.id}.json").read_text(encoding="utf-8"))
+            self.assertEqual(job["prompt"],description)
+            self.assertEqual(job["contacts"],{})
+            self.assertEqual(job["pages"],pages)
+
     def test_reject_unsafe_contact_links(self):
         for url in ("javascript:alert(1)","ftp://example.com/path","https://user:password@example.com/"):
             response=self.client.post("/api/studio/projects/",{"name":"Test","prompt":"test","contacts":{"website":url}},format="json")

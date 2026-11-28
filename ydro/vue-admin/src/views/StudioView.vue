@@ -22,10 +22,6 @@ function chooseKind(kind){
   if(kind==='multipage'&&!pagePlan.value.length)pagePlan.value=[{slug:'about-us',title:'О компании'},{slug:'services-list',title:'Услуги'},{slug:'contact-us',title:'Контакты'}]
 }
 const base='/api/studio/projects/'
-const emptyContacts=()=>({phone:'',email:'',address:'',telegram:'',vk:'',whatsapp:'',website:''})
-const contacts=ref(emptyContacts()), noContacts=ref(false)
-const contactFields=[['phone','Телефон','tel','+7 (___) ___-__-__'],['email','Email','email','info@example.com'],['address','Адрес','text','Город, улица, дом'],['telegram','Telegram','url','https://t.me/...'],['vk','ВКонтакте','url','https://vk.com/...'],['whatsapp','WhatsApp','url','https://wa.me/...'],['website','Сайт','url','https://example.com']]
-const hasContacts=computed(()=>Object.values(contacts.value).some(v=>v.trim()))
 const config=ref({provider:null,configured:false,cinematic_enabled:false,cinematic_max_cost_usd:2.5,worker:null})
 const workerUnavailable=computed(()=>config.value.worker?.required&&!config.value.worker?.available)
 const visualWorkerUnavailable=computed(()=>config.value.worker?.required&&(!config.value.worker?.visual_available||(visualChanges.value.some(c=>c.styles!==undefined)&&!config.value.worker?.visual_style_available)))
@@ -273,13 +269,12 @@ function newProject(from=null){
   name.value=from?from.name+' — Cinema':''
   name.value=name.value.slice(0,120)
   prompt.value=from?.prompt||''
-  contacts.value={...emptyContacts(),...from?.contacts};noContacts.value=false
   current.value=null;selected.value=null;error.value='';showPrompt.value=false
 }
-function create(){if(engine.value==='cinematic'&&activeJob.value)return;if(pagePlanError.value){error.value=pagePlanError.value;return}if(engine.value==='cinematic'&&siteKind.value==='multipage'&&multiUnavailable.value){error.value='Обновите Worker и образы генератора.';return;}if(engine.value==='cinematic'&&!hasContacts.value&&!noContacts.value){error.value='Укажите хотя бы один публичный контакт или выберите «Без контактов». ';return}run(async()=>{
-  const payload={name:name.value,prompt:prompt.value,style:style.value,engine:engine.value,asset_style:assetStyle.value,hero_mode:heroMode.value,require_model:requireModel.value,pages:engine.value==='cinematic'&&siteKind.value==='multipage'?pagePlan.value.map(p=>({slug:p.slug,title:p.title.trim()})):[],contacts:engine.value==='cinematic'&&!noContacts.value?Object.fromEntries(Object.entries(contacts.value).filter(([,v])=>v.trim())):{}}
+function create(){if(engine.value==='cinematic'&&activeJob.value)return;if(pagePlanError.value){error.value=pagePlanError.value;return}if(engine.value==='cinematic'&&siteKind.value==='multipage'&&multiUnavailable.value){error.value='Обновите Worker и образы генератора.';return;}run(async()=>{
+  const payload={name:name.value,prompt:prompt.value,style:style.value,engine:engine.value,asset_style:assetStyle.value,hero_mode:heroMode.value,require_model:requireModel.value,pages:engine.value==='cinematic'&&siteKind.value==='multipage'?pagePlan.value.map(p=>({slug:p.slug,title:p.title.trim()})):[]}
   apply((await http.post(base,payload,{timeout:engine.value==='cinematic'?15000:105000})).data)
-  showPrompt.value=false;await refresh();name.value='';prompt.value='';contacts.value=emptyContacts();noContacts.value=false
+  showPrompt.value=false;await refresh();name.value='';prompt.value=''
 })}
 function edit(){run(async()=>{apply((await http.post(base+current.value.id+'/edit/',{instruction:instruction.value,revision:selected.value},{timeout:105000})).data);instruction.value=''})}
 function publish(){run(async()=>{current.value=(await http.post(base+current.value.id+'/publish/'+selected.value+'/')).data})}
@@ -323,13 +318,8 @@ function openPreview(){if(previewSrc.value)window.open(previewSrc.value.split('?
     <div class="choice-grid"><label>Тип сайта<select v-model="engine"><option value="cinematic">Полноценный сайт</option><option value="quick">Быстрый макет</option></select></label><label>Стиль<select v-model="style"><option v-for="s in styles" :key="s[0]" :value="s[0]">{{s[1]}}</option></select></label></div>
     <fieldset v-if="engine==='cinematic'" class="site-kind"><legend>Структура сайта</legend><div class="kind-choices"><button type="button" :class="{active:siteKind==='landing'}" :aria-pressed="siteKind==='landing'" @click="chooseKind('landing')"><strong>Лендинг</strong><small>Одна страница с разделами</small></button><button type="button" :class="{active:siteKind==='multipage'}" :aria-pressed="siteKind==='multipage'" @click="chooseKind('multipage')"><strong>Многостраничный сайт</strong><small>Главная и отдельные страницы</small></button></div><div v-if="siteKind==='multipage'" class="page-plan"><p class="muted">Главная добавляется автоматически. До пяти дополнительных страниц. Адреса и названия можно изменить перед генерацией.</p><div v-for="(p,i) in pagePlan" :key="i" class="page-plan-row"><label>Название страницы {{i+1}}<input v-model="p.title" maxlength="80" required placeholder="Преподаватели"></label><label>Адрес страницы {{i+1}}<input v-model.trim="p.slug" maxlength="32" required pattern="[a-z][a-z0-9-]{0,31}" placeholder="teachers"></label><button type="button" :disabled="pagePlan.length<=1" :aria-label="'Удалить страницу '+(i+1)" @click="pagePlan.splice(i,1)">×</button></div><button type="button" :disabled="pagePlan.length>=5" @click="pagePlan.push(newPage())">+ Добавить страницу</button><p v-if="pagePlanError" class="muted" role="status">{{pagePlanError}}</p><p v-if="multiUnavailable" class="notice error">Для многостраничной генерации требуется обновить Worker и образы.</p></div></fieldset>
     <label>Название<input v-model="name" required maxlength="120" placeholder="Например, NOIR CHRONOS"></label>
-    <label>Описание<textarea v-model="prompt" required maxlength="8000" rows="6" placeholder="Опишите бизнес, аудиторию, настроение и нужные разделы."></textarea><small class="field-count">{{prompt.length}} / 8000</small></label>
+    <label>Описание<textarea v-model="prompt" required maxlength="8000" rows="6" placeholder="Опишите бизнес, аудиторию, дизайн, разделы и публичные контакты (если нужны)."></textarea><small class="field-count">{{prompt.length}} / 8000</small></label>
     <template v-if="engine==='cinematic'">
-      <fieldset class="contact-fields"><legend>Контакты бизнеса</legend><p class="muted">Укажите публичные контакты бизнеса. Они будут добавлены в раздел «Контакты» и футер готового сайта. Не вводите личные или закрытые данные.</p>
-        <label class="check"><input v-model="noContacts" type="checkbox" data-testid="no-contacts"> Без контактов (демонстрационный сайт)</label>
-        <div v-if="!noContacts" class="choice-grid"><label v-for="field in contactFields" :key="field[0]">{{field[1]}}<input v-model="contacts[field[0]]" :type="field[2]" :placeholder="field[3]" :maxlength="field[0]==='phone'?32:field[0]==='email'?180:250" :data-testid="'contact-'+field[0]"></label></div>
-        <p v-if="!noContacts&&!hasContacts" class="muted">Заполните хотя бы одно поле.</p>
-      </fieldset>
       <details class="advanced"><summary>Дополнительные настройки <span>Композиция</span></summary>
         <div class="choice-grid"><label>Первый экран<select v-model="heroMode"><option v-for="h in heroModes" :key="h[0]" :value="h[0]">{{h[1]}}</option></select></label><label>Стиль изображений<select v-model="assetStyle"><option value="realistic">Реалистичный</option><option value="stylized">Стилизованный</option></select></label></div>
         <label class="check"><input v-model="requireModel" type="checkbox"> Обязательно использовать 3D-модель.</label>
@@ -357,7 +347,6 @@ function openPreview(){if(previewSrc.value)window.open(previewSrc.value.split('?
       <p v-if="current.generation_status==='failed'" class="notice error">Не удалось создать сайт. {{current.generation_error}}</p>
       <div v-if="!cinematic||inspectorTab==='info'" class="project-details">
         <details class="brief"><summary>Описание проекта</summary><p class="project-description">{{current.prompt}}</p></details>
-        <details v-if="cinematic&&Object.keys(current.contacts||{}).length" class="brief"><summary>Контакты</summary><p v-for="field in contactFields.filter(f=>current.contacts?.[f[0]])" :key="field[0]" class="contact-summary"><strong>{{field[1]}}</strong><br>{{current.contacts[field[0]]}}</p></details>
       </div>
       <section v-if="visualMode" class="visual-editor">
         <div class="section-heading"><strong>Текст и оформление</strong></div>
@@ -461,7 +450,6 @@ function openPreview(){if(previewSrc.value)window.open(previewSrc.value.split('?
 
 <style scoped>
 .block-editor{border-top:1px solid var(--line);margin-top:16px;padding-top:16px}.block-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin:12px 0}.block-options button{padding:8px;font-size:12px}.block-editor form>button{width:100%}.block-editor .decision-actions{display:grid;grid-template-columns:1fr 1fr;gap:6px}.block-history{margin-top:14px;font-size:12px}.block-history summary{cursor:pointer;color:var(--muted)}.block-history article{border-top:1px solid var(--line);padding:10px 0}.block-history small{display:block;color:var(--muted);margin-top:4px}
-.contact-fields{min-width:0;border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin:16px 0}.contact-fields legend{font-size:14px;font-weight:650;padding:0 6px}.contact-summary{font-size:12px;line-height:1.55;color:var(--muted);overflow-wrap:anywhere}.contact-summary strong{color:inherit}
 .studio{--line:#344153;--muted:#9baac0;--accent:#698dff;--panel:#111a28;padding:24px clamp(12px,2vw,28px);max-width:1720px;margin:auto;color:inherit;min-width:0}
 .studio-head,.section-heading,.toolbar,.progress-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .studio-head{margin-bottom:20px}.studio h1{font-size:36px;line-height:1.15;font-weight:750;letter-spacing:-.045em;margin:5px 0}.studio h2{font-size:22px;line-height:1.3;font-weight:650;overflow-wrap:anywhere}.studio h3{font-size:14px;font-weight:650;margin-top:20px}.studio p{margin:8px 0;overflow-wrap:anywhere}.eyebrow{font-size:10px;font-weight:750;letter-spacing:.15em;color:var(--muted)}.muted{color:var(--muted);font-size:13px;line-height:1.65}.badge{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:99px;padding:8px 12px;font-size:12px}.badge i{width:7px;height:7px;background:#64748b;border-radius:50%}.badge i.online{background:#4ade80}

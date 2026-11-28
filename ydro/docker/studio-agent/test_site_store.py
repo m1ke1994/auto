@@ -171,6 +171,26 @@ const options = { scrub: true }
         self.assertIn("scroll-driven scenes",build_prompt("Test","cinema"))
 
 
+    def test_prompt_only_contacts_do_not_inject_legacy_widget(self):
+        from art_direction import PROFILES, build_prompt
+        brief="Телефон: +7 (900) 123-45-67\nEmail: info@school.example"
+        for profile in PROFILES:
+            prompt=build_prompt(brief,profile)
+            self.assertIn(brief,prompt)
+            self.assertIn("sole source of public contact information",prompt)
+            self.assertIn("Never infer or invent missing phone numbers",prompt)
+        store=SiteStore()
+        store.write("src/App.vue",'<template><main><section id="contacts"><a href="mailto:info@school.example">info@school.example</a></section></main></template>')
+        store.write("src/style.css","main{color:red}")
+        with tempfile.TemporaryDirectory() as d:
+            output=Path(d)/"prompt-contacts.zip"
+            store.export(output,"fixture")
+            with zipfile.ZipFile(output) as z:
+                self.assertNotIn("CONTACTS.json",z.namelist())
+                self.assertNotIn("public/tn-contact-contract.json",z.namelist())
+                self.assertNotIn("src/tn-contacts.js",z.namelist())
+                self.assertIn(b"mailto:info@school.example",z.read("src/App.vue"))
+
     def test_public_contacts_are_trusted_and_exported_without_ai(self):
         store=SiteStore()
         contacts={"phone":"+7 (900) 123-45-67","email":"sales@example.com","address":"Москва <Example>","telegram":"https://t.me/example"}
