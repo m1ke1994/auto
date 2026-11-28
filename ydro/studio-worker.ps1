@@ -58,7 +58,13 @@ function Get-ReadyWorker {
         $script:workerReadinessReason="cannot query watcher PID=$($data.pid)"
         $child=Get-WorkspaceProcess ([int]$data.pid) $watcherPath
         if(!$child){$script:workerReadinessReason="watcher PID=$($data.pid) absent or workspace command line not confirmed";return $null}
-        if($child.ParentProcessId -ne $supervisor.ProcessId){$script:workerReadinessReason="watcher parent PID=$($child.ParentProcessId), expected supervisor PID=$($supervisor.ProcessId)";return $null}
+        if($child.ParentProcessId -ne $supervisor.ProcessId){
+            # A replacement supervisor can explicitly adopt the same running
+            # watcher after acquiring the exclusive supervisor workspace lock.
+            if($data.adopted -ne $true -or $data.supervisor_version -ne 2){
+                $script:workerReadinessReason="watcher parent PID=$($child.ParentProcessId), expected supervisor PID=$($supervisor.ProcessId)";return $null
+            }
+        }
         $script:workerReadinessReason='ready'
         return $data
     }catch{
@@ -119,9 +125,12 @@ if($VerifyOnly){
         if([int]::TryParse((Get-Content -LiteralPath $pidPath -Raw).Trim(),[ref]$oldId)){
             $old=Get-CimInstance Win32_Process -Filter "ProcessId=$oldId"
             if($old -and $old.CommandLine -and $old.CommandLine.IndexOf($watcherPath,[StringComparison]::OrdinalIgnoreCase) -ge 0){
-                if($active.Count){throw 'Legacy watcher is alive and jobs exist. Do not stop or duplicate it; inspect watcher.log.'}
-                if(!$Restart){throw 'Legacy watcher is alive. Use start-studio.ps1 -RestartWatcher while idle.'}
-                $replacedId=Stop-IdleWorkspaceWatcher
+                if($Restart){
+                    if($active.Count){throw 'Do not restart with queued or running jobs.'}
+                    $replacedId=Stop-IdleWorkspaceWatcher
+                }else{
+                    Write-Host "Existing watcher PID $oldId will be inspected by the replacement supervisor; no job will be restarted."
+                }
             }
         }
     }
@@ -129,7 +138,12 @@ if($VerifyOnly){
     $exe=(Get-Process -Id $PID).Path
     $script=Join-Path $PSScriptRoot 'studio-worker-supervisor.ps1'
     $action=New-ScheduledTaskAction -Execute $exe -Argument ('-NoLogo -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "'+$script+'"') -WorkingDirectory $PSScriptRoot
-    $trigger=New-ScheduledTaskTrigger -AtLogOn -User $user
+    $logonTrigger=New-ScheduledTaskTrigger -AtLogOn -User $user
+    # A terminated task can report Ready even after a clean exit. Periodic
+    # activation recovers that case; IgnoreNew and the exclusive lock prevent
+    # two supervisors from running. Omitted duration repeats indefinitely.
+    $retryTrigger=New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 2)
+    $trigger=@($logonTrigger,$retryTrigger)
     $principal=New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
     $settings=New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable
     $null=Register-ScheduledTask -TaskName $name -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force

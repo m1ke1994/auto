@@ -58,3 +58,15 @@ The real local scheduler/worker still requires acceptance on Windows.
 Readiness failures now retain the specific last failed check (heartbeat age,
 supervisor state, feature mismatch, process identity or parent PID) instead of
 reporting only a generic timeout. Verification never kills or registers a task.
+
+## Supervisor recovery without interrupting jobs
+
+A supervisor v2 acquires its exclusive workspace lock before adopting an existing
+watcher. It checks the actual process identity, PID acknowledgement, feature and
+exclusive watcher lock. The watcher is not killed or duplicated. The new heartbeat
+explicitly identifies adoption. Temporary telemetry failures no longer terminate
+monitoring. Scheduled task registration adds a repeating activation with IgnoreNew
+so a supervisor that exits can be replaced even when Task Scheduler reports Ready.
+Existing task registration is updated when normal worker startup registers it again.
+The real-process Windows smoke test launches the actual idle watcher, replaces two
+supervisors and verifies the unchanged watcher PID. No Docker or AI is used in this test.
