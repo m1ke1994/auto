@@ -60,6 +60,13 @@ class SceneComponentTests(unittest.TestCase):
         self.assertTrue(any("Import local src/media assets" in issue for issue in issues))
         self.assertTrue(any("visible horizontal scrollbar" in issue for issue in issues))
 
+    def test_quality_rejects_static_mobile_menu_state(self):
+        from quality import quality_issues
+        app = "<template><main><section id='home' data-tn-section='home'><h1>Home</h1></section></main></template>"
+        header = '''<template><header data-tn-header><button data-tn-menu-toggle aria-expanded="open" aria-controls="site-nav"></button><nav id="site-nav"><a href="#home">Home</a><a href="#about">About</a><a href="#services">Services</a><a href="#contacts">Contacts</a></nav></header></template>'''
+        issues = quality_issues({"src/App.vue": app, "src/components/SiteHeader.vue": header}, "standard")
+        self.assertTrue(any("Bind aria-expanded" in issue for issue in issues))
+
     def test_procedural_direction_preserves_explicit_no_3d_and_other_subjects(self):
         from art_direction import cinematic_direction
         p={"mode":"cinematic","subject":"beauty atelier"}

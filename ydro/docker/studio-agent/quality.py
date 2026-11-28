@@ -36,6 +36,13 @@ def quality_issues(files, profile):
             issues.append("Header must link to #"+key+" with a literal anchor.")
     if not re.search(r"\bdata-tn-service\b",source):
         issues.append("Mark real service/product cards with data-tn-service (at least three rendered cards).")
+    menu_toggle=re.search(r"<button\b[^>]*\bdata-tn-menu-toggle\b[^>]*>", header, re.S)
+    if menu_toggle:
+        toggle_tag=menu_toggle.group(0)
+        if not re.search(r"(?:v-bind:|:)aria-expanded\s*=", toggle_tag):
+            issues.append("Bind aria-expanded to the live mobile menu state; a literal aria-expanded value breaks menu verification.")
+        if not re.search(r"aria-controls\s*=", toggle_tag):
+            issues.append("Mobile menu toggle must have aria-controls pointing to the navigation element.")
     if not re.search(r"<footer\b[^>]*\bdata-tn-footer\b",footer):
         issues.append("Create src/components/SiteFooter.vue with <footer data-tn-footer>.")
     if not re.search(r"<SiteFooter\b|<site-footer\b",app):
