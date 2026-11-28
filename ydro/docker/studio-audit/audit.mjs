@@ -1,6 +1,7 @@
 // Test only local build artifacts. Network is disabled by Docker and requests are intercepted.
 import { chromium } from 'playwright';
 import { createCapture, finalizeAudit } from './capture.mjs';
+import { validatePageContract,auditPages } from './multipage.mjs';
 import { readFile, writeFile, realpath, readdir } from 'node:fs/promises';
 import { resolve, extname, sep } from 'node:path';
 const root = await realpath('/site');
@@ -15,10 +16,12 @@ report.sceneEngine=sceneContract?.version||0;
 const carouselContract=await readFile(resolve(root,'tn-carousel-contract.json'),'utf8').then(JSON.parse).catch(()=>null);
 report.carouselRuntime=carouselContract?.version||0;
 const contactContract=await readFile(resolve(root,'tn-contact-contract.json'),'utf8').then(JSON.parse).catch(()=>null);
-const capture=createCapture(report);
+const pageManifest=await readFile(resolve(root,'tn-pages-contract.json'),'utf8').catch(error=>{if(error.code==='ENOENT')return null;throw error});
+const capture=createCapture(report,{budgetMs:pageManifest?480000:240000});
 let browser;
 let stage='browser launch';
 try {
+  if(pageManifest!==null){stage='multipage manifest';report.pagePlan=validatePageContract(JSON.parse(pageManifest));report.multipageVersion=1;}
   browser=await chromium.launch({headless:true,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
   for (const [name,width,height,reducedMotion] of [['desktop',1440,900,'no-preference'],['mobile',390,844,'reduce']]) {
     stage=name+' browser context';
@@ -546,12 +549,18 @@ try {
       checks.noVisibleHorizontalScrollbars=sceneDiagnostics.visibleHorizontalScrollbars.length===0;
       checks.carouselRuntime=await carousels.count()<=12&&sceneDiagnostics.carousels.every(x=>x.runtime===2&&x.ok);
     }
-    report.checks.push({name,checks,film:{enabled:isFilm,pinned:pinnedFilm,compact:compactFilm,smooth:smoothFilm,stableCamera,product:productFilm||directedFilm},metrics:result,sections,navigation,heroFraming,heroObject,aboutMetrics,steps,filmSamples,filmIdle,filmRelease,shortFilm,tabletFilm,sceneDiagnostics,storyVisualLayouts,errors:errors.slice(0,20),missing:missing.slice(0,20),blocked:blocked.slice(0,20)});
+    let pages=[];
+    if(report.pagePlan){
+      stage=name+' multipage audit';
+      pages=await auditPages({page,root:origin+'/',pages:report.pagePlan,device:name,capture,errors,missing,blocked,contactContract});
+      checks.multipage=pages.length===report.pagePlan.length&&pages.every(p=>p.passed);
+    }
+    report.checks.push({name,checks,pages,film:{enabled:isFilm,pinned:pinnedFilm,compact:compactFilm,smooth:smoothFilm,stableCamera,product:productFilm||directedFilm},metrics:result,sections,navigation,heroFraming,heroObject,aboutMetrics,steps,filmSamples,filmIdle,filmRelease,shortFilm,tabletFilm,sceneDiagnostics,storyVisualLayouts,errors:errors.slice(0,20),missing:missing.slice(0,20),blocked:blocked.slice(0,20)});
     await context.close();
   }
 } catch(error){report.error=String(error).slice(0,700);report.errorStage=stage;}
 finally { if(browser) await browser.close().catch(error=>{if(!report.error){report.error=String(error).slice(0,700);report.errorStage='browser close';}}); }
 finalizeAudit(report);
 await writeFile('/report/quality-report.json',JSON.stringify(report,null,2));
-console.log(JSON.stringify({passed:report.passed,functionalPassed:report.functionalPassed,screenshotsComplete:report.screenshotsComplete,screenshotFailures:report.screenshotFailures,missingScreenshots:report.missingScreenshots,unexpectedScreenshots:report.unexpectedScreenshots,duplicateScreenshots:report.duplicateScreenshots,checks:report.checks.map(({name,checks})=>({name,checks})),error:report.error,errorStage:report.errorStage},null,2));
+console.log(JSON.stringify({passed:report.passed,functionalPassed:report.functionalPassed,screenshotsComplete:report.screenshotsComplete,screenshotFailures:report.screenshotFailures,missingScreenshots:report.missingScreenshots,unexpectedScreenshots:report.unexpectedScreenshots,duplicateScreenshots:report.duplicateScreenshots,checks:report.checks.map(({name,checks,pages})=>({name,checks,pages:pages?.map(p=>({file:p.file,passed:p.passed,failed:Object.keys(p.checks).filter(k=>!p.checks[k]),issues:p.issues}))})),error:report.error,errorStage:report.errorStage},null,2));
 if(!report.passed) process.exitCode=1;

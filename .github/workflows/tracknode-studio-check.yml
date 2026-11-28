@@ -50,7 +50,7 @@ jobs:
       - run: python manage.py check
       - run: python manage.py makemigrations ai_builder --check --dry-run
       - run: python manage.py test ai_builder --noinput --verbosity 2
-      - run: python -m unittest -v test_block_edit test_scene_components
+      - run: python -m unittest -v test_block_edit test_scene_components test_site_pages
         working-directory: ydro/docker/studio-agent
   frontend:
     runs-on: ubuntu-latest
@@ -68,7 +68,7 @@ jobs:
           cache-dependency-path: ydro/vue-admin/package-lock.json
       - run: npm ci
       - run: npx vite build --mode example
-      - run: node --test ../docker/studio-agent/cinematic-motion.test.mjs ../docker/studio-audit/capture.test.mjs
+      - run: node --test ../docker/studio-agent/cinematic-motion.test.mjs ../docker/studio-audit/capture.test.mjs ../docker/studio-audit/multipage.test.mjs
       - shell: pwsh
         run: ../studio-validate-scripts.ps1
   worker-recovery-windows:

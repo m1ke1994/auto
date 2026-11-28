@@ -2,7 +2,7 @@ import io
 import zipfile
 from .manual_edit import read_source, fingerprint, public_fields, apply_changes, ManualEditError
 from .section_catalog import available_sections, valid_scope
-from .page_catalog import validate_pages
+from .page_catalog import validate_pages, verify_built_pages
 from pathlib import Path
 from django.conf import settings
 from django.contrib.auth import get_user_model
@@ -323,6 +323,8 @@ class BlockDecision(StudioView):
         if s["status"]!="complete":
             return Response({"detail":"Вариант ещё не прошёл техническую проверку."},status=409)
         if action=="accept" and e.decision=="pending" and p.run_directory==e.base_run:
+            if not verify_built_pages(run_dist(s["run_directory"]),p.pages):
+                return Response({"detail":"В новой версии отсутствуют заявленные страницы."},status=409)
             ensure_history(p)
             p.run_directory=s["run_directory"]
             p.generation_stage="technical-preview"
@@ -384,7 +386,7 @@ class VersionRestore(StudioView):
                 or any(edit_state(e)["status"] == "complete"
                        for e in p.block_edits.filter(decision="pending"))):
             return Response({"detail": "Сначала завершите, примите или отклоните активную правку."}, status=409)
-        if not verify_version(target):
+        if not verify_version(target) or not verify_built_pages(run_dist(target.run_directory),p.pages):
             return Response({"detail": "Сборка или архив версии недоступны либо не прошли проверку целостности."}, status=409)
         p.run_directory = target.run_directory
         p.generation_stage = target.generation_stage

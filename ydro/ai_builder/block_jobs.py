@@ -33,7 +33,8 @@ def state(edit):
         if data["status"]=="complete":
             name=data.get("run_directory")
             dist=run_dist(name)
-            if not dist or name==edit.base_run or not name.startswith("block-edit-"):
+            from .page_catalog import verify_built_pages
+            if not dist or name==edit.base_run or not name.startswith("block-edit-") or not verify_built_pages(dist,edit.project.pages):
                 return {**default,"status":"failed","error":"Candidate build missing"}
             try:
                 meta=json.loads((dist.parent/"studio-result.json").read_text(encoding="utf-8"))

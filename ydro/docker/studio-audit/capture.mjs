@@ -44,6 +44,7 @@ export function finalizeAudit(report){
     return [
       ...[0,25,50,75,100].map(n=>d+'-'+n+'.png'),
       ...['home','about','services','benefits','contacts'].map(s=>d+'-section-'+s+'.png'),
+      ...(report.pagePlan||[]).filter(p=>p.slug!=='home').flatMap(p=>[0,50,100].map(n=>d+'-page-'+p.slug+'-'+n+'.png')),
       ...(film?.enabled?(film.product?[0,25,50,75,100]:[0,50,100]).map(n=>d+'-hero-film-'+n+'.png'):[]),
       ...(d==='desktop'&&film?.enabled&&film?.pinned?['desktop-hero-film-short.png']:[])
     ];

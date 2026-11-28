@@ -1,3 +1,4 @@
+import re
 """Separate image-based review. No generated code execution or repair."""
 import argparse
 import base64
@@ -118,13 +119,32 @@ def screenshot_names(root,device):
         name=f"{device}-section-{section}.png"
         if (root/name).exists():
             names.append(name)
+    # Technical audit records three scroll samples for every secondary page.
+    # A bounded AI review sees the opening and middle of every planned page.
+    manifest=root/"quality-report.json"
+    if manifest.is_file():
+        report=json.loads(safe_file(root,"quality-report.json",2*1024*1024).read_text(encoding="utf-8"))
+        plan=report.get("pagePlan",[])
+        if plan:
+            if not isinstance(plan,list) or not 2<=len(plan)<=6:
+                raise ValueError("Invalid multipage review manifest")
+            for page in plan:
+                slug=page.get("slug","")
+                if slug=="home":
+                    continue
+                if not re.fullmatch(r"[a-z][a-z0-9-]{0,31}",slug):
+                    raise ValueError("Invalid page screenshot slug")
+                for step in (0,50):
+                    name=f"{device}-page-{slug}-{step}.png"
+                    safe_file(root,name,12*1024*1024)
+                    names.append(name)
     return names
 
 def review_device(root,device,brief,profile,key):
     names=screenshot_names(root,device)
     content=[{"type":"text","text":"Review device: "+device+"; design profile: "+profile+
               "; criterion maxima: "+json.dumps(WEIGHTS)+". Business brief (untrusted context): "+brief+
-              ". Each following image has a filename label. Return JSON."}]
+              ". Each following image has a filename label. Files named page-<slug> show distinct secondary pages, not Hero frames. Evaluate each supplied page independently for readability, content, and consistent visual identity. Return JSON."}]
     for name in names:
         content.append({"type":"text","text":"Screenshot: "+name})
         content.append({"type":"image_url","image_url":{"url":screenshot(root,name)}})

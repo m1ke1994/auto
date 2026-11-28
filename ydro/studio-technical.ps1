@@ -56,6 +56,16 @@ for ($attempt=0; $attempt -le $MaxTechnicalRepairs; $attempt++) {
             $diagnostic=@{kind="tracknode-technical-failure";stage="build";diagnostic=$tail}
         } else {
             if (!(Test-Path -LiteralPath (Join-Path $dist "index.html") -PathType Leaf)) { throw "No built index.html; no paid repair: $run" }
+            $pagePlanPath=Join-Path $source 'PAGES.json'
+            $expectedPages=@()
+            if(Test-Path -LiteralPath $pagePlanPath -PathType Leaf){
+                $expectedPages=@(Get-Content -LiteralPath $pagePlanPath -Raw -Encoding UTF8 | ConvertFrom-Json)
+                if($expectedPages.Count -lt 1 -or $expectedPages.Count -gt 5){throw "Invalid multipage source manifest: $run"}
+                if(!(Test-Path -LiteralPath (Join-Path $dist 'tn-pages-contract.json') -PathType Leaf)){throw "Built multipage manifest missing: $run"}
+                foreach($p in $expectedPages){
+                    if($p.slug -notmatch '^[a-z][a-z0-9-]{0,31}$' -or !(Test-Path -LiteralPath (Join-Path $dist ($p.slug+'.html')) -PathType Leaf)){throw "Built page missing: $($p.slug); $run"}
+                }
+            }
             Write-Host "SOURCE_AND_BUILD_READY: $run"
             Write-Host "Preview folder: $dist"
             Write-StudioProgress $ProgressFile "auditing"
@@ -65,6 +75,17 @@ for ($attempt=0; $attempt -le $MaxTechnicalRepairs; $attempt++) {
             $reportPath=Join-Path $report "quality-report.json"
             if (!(Test-Path -LiteralPath $reportPath -PathType Leaf)) { throw "Browser audit infrastructure failure ($auditExit); no paid repair: $run" }
             $audit=Get-Content -LiteralPath $reportPath -Raw -Encoding UTF8 | ConvertFrom-Json
+            if($expectedPages.Count){
+                $expectedFiles=@('index.html')+@($expectedPages|ForEach-Object{$_.slug+'.html'})
+                if($audit.multipageVersion -ne 1 -or @($audit.pagePlan).Count -ne $expectedFiles.Count -or @($audit.checks).Count -ne 2){
+                    throw "Multipage audit missing or outdated; refresh runtime. No paid repair: $reportPath"
+                }
+                foreach($device in $audit.checks){
+                    $files=@($device.pages|ForEach-Object{$_.file})
+                    if($files.Count -ne $expectedFiles.Count -or @(Compare-Object $expectedFiles $files).Count){throw "Multipage audit incomplete: $($device.name); $reportPath"}
+                    if($audit.passed -eq $true -and @($device.pages|Where-Object{$_.passed -ne $true}).Count){throw "Multipage audit inconsistent: $reportPath"}
+                }
+            }
             if ($auditExit -eq 0 -and $audit.passed -eq $true) {
                 Write-Host "QUALITY_CHECKS_PASSED: $report"
                 if ($attempt -gt 0) { Write-Host "TECHNICAL_REPAIR_ACCEPTED: $run" }

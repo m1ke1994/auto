@@ -15,6 +15,8 @@ BRIDGE = r"""<script>
     el.childElementCount === 0 && !el.closest('svg,pre,code,[data-tn-film-caption]') &&
     !!el.getClientRects().length && norm(originals.get(el)?.text ?? el.textContent).length >= 2);
   document.addEventListener('click', e => {
+    const link=e.target instanceof Element?e.target.closest('a[href]'):null;
+    if(link){try{const u=new URL(link.href,location.href);if(u.origin===location.origin&&u.pathname!==location.pathname&&/\/(?:[a-z][a-z0-9-]{0,31}|index)\.html$/.test(u.pathname)){e.preventDefault();e.stopImmediatePropagation();send('tn-visual-page-link');return}}catch{}}
     const el = e.target instanceof Element ? e.target.closest(tags) : null;
     if (!el || !candidates().includes(el)) return;
     e.preventDefault(); e.stopImmediatePropagation();

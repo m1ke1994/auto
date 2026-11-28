@@ -107,3 +107,13 @@ test('film screenshots do not conceal failed checks, duplicates or unknown frame
   assert.equal(finalizeAudit(report).passed,false);
   assert.deepEqual(report.missingScreenshots,['mobile-hero-film-50.png']);
 });
+
+test('multipage screenshots are mandatory for every planned route and device',()=>{
+  const report=filmReport(false);
+  report.pagePlan=[{slug:'home',file:'index.html'},{slug:'teachers',file:'teachers.html'}];
+  finalizeAudit(report);
+  assert.equal(report.passed,false);
+  assert.equal(report.missingScreenshots.length,6);
+  report.screenshots.push(...['desktop','mobile'].flatMap(d=>[0,50,100].map(n=>({file:d+'-page-teachers-'+n+'.png',ok:true}))));
+  assert.equal(finalizeAudit(report).passed,true);
+});

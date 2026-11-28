@@ -25,3 +25,7 @@ WYSIWYG/AI editing parity with other platforms.
 
 Local after the queue is empty: pull, validate scripts, then
 start-studio.ps1 -RestartWatcher -Test. Preserve local artifacts and DB.
+
+## Multipage increment
+
+Stage 1–10 extensions: explicit static multipage generation, page selection, per-route technical audit, and preservation of the page plan during edits. Existing single-page sites keep their behavior. A real paid generation and local acceptance are still required before broadening page counts or adding dynamic routing.
