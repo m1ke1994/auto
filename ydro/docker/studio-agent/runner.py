@@ -362,6 +362,11 @@ def main():
         agent=make_agent(key,model)
         with tempfile.TemporaryDirectory(prefix="studio-") as workspace:
             conversation=Conversation(agent=agent,workspace=workspace,
+                # Keep the SDK EventLog on the disposable job workspace. This
+                # removes the implicit InMemoryFileStore fallback and retains
+                # the conversation event history for the lifetime of the job;
+                # it does not make events a cross-request application store.
+                persistence_dir=workspace,
                 max_iteration_per_run=30,max_budget_per_run=MAX_JOB_BUDGET_USD,visualizer=None)
             print("OPENHANDS_PROFILE: "+args.profile+" (art direction, source, self-review)",flush=True)
             conversation.send_message(prompt)

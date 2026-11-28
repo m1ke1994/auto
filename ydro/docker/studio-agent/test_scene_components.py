@@ -34,6 +34,11 @@ class SceneComponentTests(unittest.TestCase):
         self.assertIn(".tn-story .tn-story-stage { display: none; }",STORY)
         self.assertIn(".tn-story .tn-story-mobile-visual",STORY)
 
+    def test_scene_story_fills_custom_desktop_visual_slot(self):
+        self.assertIn(".tn-story-visual > *",STORY)
+        self.assertIn("height: 100%;",STORY)
+        self.assertIn("persistence_dir=workspace", (ROOT/"runner.py").read_text(encoding="utf-8"))
+
     def test_active_story_caption_has_readable_state(self):
         self.assertIn("opacity: .36",STORY)
         self.assertIn("opacity: 1",STORY)

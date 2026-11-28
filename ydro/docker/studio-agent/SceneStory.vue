@@ -131,6 +131,16 @@ onBeforeUnmount(() => {
   background: var(--tn-story-bg, #eee6da);
 }
 
+/* A visual slot may contain a component or wrapper rather than an image.
+   Give that trusted slot the same box as the stage so desktop audits measure
+   the rendered visual, not an auto-sized child with collapsed height. */
+.tn-story-visual > * {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
 .tn-story-visual > img,
 .tn-story-mobile-visual > img {
   display: block;
