@@ -36,6 +36,7 @@ def queue_project(project, *, profile, asset_style, hero_mode, require_model):
         "name": project.name,
         "prompt": project.prompt,
         "contacts": project.contacts,
+        "pages": project.pages,
         "profile": profile,
         "asset_style": asset_style,
         "hero_mode": hero_mode,
@@ -82,6 +83,10 @@ def refresh_project(project):
         return project
     if (project.generation_status, project.generation_stage, project.generation_error, project.run_directory) == (status, stage[:80], error[:2000], run_directory):
         return project
+    if status == "complete" and project.pages:
+        from .page_catalog import verify_built_pages
+        if not run_directory or not verify_built_pages(output_root()/run_directory/"dist",project.pages):
+            status,stage,error="failed","failed","Сборка не содержит все заявленные страницы. Проверьте отчёт аудита."
     project.generation_status = status
     project.generation_stage = stage[:80]
     project.generation_error = error[:2000]

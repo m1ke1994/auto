@@ -13,6 +13,7 @@ from pydantic import Field, SecretStr
 from openhands.sdk import Action, Agent, Conversation, LLM, Observation, TextContent, ToolDefinition
 from openhands.sdk.tool import Tool, ToolExecutor, register_tool
 from site_store import SiteStore
+from site_pages import prompt_contract, validate_pages
 from media import MediaLibrary
 from models3d import ModelLibrary
 from sketchfab_models import SketchfabLibrary
@@ -63,7 +64,7 @@ class SiteFileExecutor(ToolExecutor[SiteFileAction, SiteFileObservation]):
                 message="Storyboard saved. Implement the planned scene rhythm and trusted components."
             elif action.operation == "quality_check":
                 print("STUDIO_STAGE: source quality check",flush=True)
-                issues=quality_issues(STORE.files,STORE.profile or "premium")+STORE.model_issues()+STORE.scene_issues()
+                issues=quality_issues(STORE.files,STORE.profile or "premium")+STORE.model_issues()+STORE.scene_issues()+STORE.page_issues()
                 message="Source structural checks passed (not browser or visual verification)." if not issues else "\n".join(issues)
             elif action.operation == "review":
                 STORE.set_review(action.content)
@@ -163,6 +164,8 @@ def main():
     prompts.add_argument("--prompt")
     prompts.add_argument("--prompt-b64",help="UTF-8 brief encoded as base64 for reliable CLI transport")
     parser.add_argument("--contacts-b64",default="")
+    parser.add_argument("--pages-b64",default="")
+    parser.add_argument("--check-pages",action="store_true")
     parser.add_argument("--preflight",action="store_true")
     repair_modes=parser.add_mutually_exclusive_group()
     repair_modes.add_argument("--repair",action="store_true",help="Restore fixed read-only /repair-source.zip and /repair-review.json mounts")
@@ -177,6 +180,17 @@ def main():
             args.prompt=base64.b64decode(args.prompt_b64,validate=True).decode("utf-8")
         except (ValueError,UnicodeError):
             parser.error("Invalid base64 prompt")
+    if args.check_pages:
+        print("STUDIO_MULTIPAGE_V1",flush=True)
+        return
+    if args.pages_b64:
+        import base64
+        try:
+            if len(args.pages_b64)>8192 or args.repair or args.technical_repair:
+                raise ValueError()
+            STORE.set_pages(validate_pages(json.loads(base64.b64decode(args.pages_b64,validate=True).decode("utf-8"))))
+        except (ValueError,TypeError,UnicodeError):
+            parser.error("Invalid multipage plan")
     TECHNICAL_REPAIR=args.technical_repair
     VISUAL_REPAIR=args.repair and not args.technical_repair
     PHOTO_REPAIR_ALLOWED=False
@@ -326,6 +340,7 @@ def main():
             print("STUDIO_STAGE: existing source restored for targeted repair",flush=True)
         if not args.repair:
             STORE.scene_required=args.profile=="cinema"
+        prompt += prompt_contract(STORE.pages)
         prompt += "\nGLOBAL CAROUSEL CONTRACT: use the trusted SceneCarousel for every slider, gallery, review or horizontal card sequence in every profile. Never implement a competing horizontal scroller or wheel listener; no visible native horizontal scrollbar. Keep the track responsive and preserve its previous/next buttons, dots, native touch/trackpad and keyboard behavior. Vertical wheel over the track moves slides and releases the page at either edge. Style slide content and the documented CSS variables, not the trusted track overflow, scroll snap, scrollbar or controls. Do not mask page overflow with global overflow-x:hidden; fix the offending layout."
         if STORE.scene_required:
             prompt += "\nMANDATORY SCENE CONTRACT: save validated storyboard JSON using storyboard before writing, and render SceneCarousel and SceneStory in middle chapters. Preserve an existing storyboard during repair; read its summary below. " + (json.dumps(STORE.storyboard,ensure_ascii=False) if STORE.storyboard else "Create a new storyboard.")
@@ -363,7 +378,7 @@ def main():
             try:
                 STORE.export("/output/source-final.tmp",model,args.profile)
             except ValueError:
-                issues=quality_issues(STORE.files,args.profile)+STORE.model_issues()+STORE.scene_issues()
+                issues=quality_issues(STORE.files,args.profile)+STORE.model_issues()+STORE.scene_issues()+STORE.page_issues()
                 if not STORE.design_brief: issues.append("Missing art direction.")
                 if not STORE.self_review: issues.append("Missing final self-review.")
                 if not issues: issues=["Source validation failed: inspect required files and final review."]

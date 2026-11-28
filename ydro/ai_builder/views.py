@@ -2,6 +2,7 @@ import io
 import zipfile
 from .manual_edit import read_source, fingerprint, public_fields, apply_changes, ManualEditError
 from .section_catalog import available_sections, valid_scope
+from .page_catalog import validate_pages
 from pathlib import Path
 from django.conf import settings
 from django.contrib.auth import get_user_model
@@ -48,6 +49,10 @@ class ContactInput(serializers.Serializer):
                     raise serializers.ValidationError({key:"Укажите публичную ссылку http:// или https://."})
         return attrs
 
+class PageInput(serializers.Serializer):
+    slug=serializers.CharField(max_length=32)
+    title=serializers.CharField(max_length=80)
+
 class ProjectInput(serializers.Serializer):
     name=serializers.CharField(max_length=120)
     prompt=serializers.CharField(max_length=8000)
@@ -57,6 +62,16 @@ class ProjectInput(serializers.Serializer):
     asset_style=serializers.ChoiceField(choices=("realistic","stylized"),default="realistic",write_only=True)
     hero_mode=serializers.ChoiceField(choices=("auto","immersive","product","split","cinematic","editorial","environment"),default="auto",write_only=True)
     require_model=serializers.BooleanField(default=False,write_only=True)
+    pages=PageInput(many=True,max_length=5,required=False,default=list)
+
+    def validate(self, attrs):
+        try:
+            attrs["pages"]=validate_pages(attrs["pages"])
+        except ValueError as exc:
+            raise serializers.ValidationError({"pages":str(exc)}) from exc
+        if attrs["pages"] and attrs["engine"]!="cinematic":
+            raise serializers.ValidationError({"pages":"Многостраничный режим доступен для полноценного сайта."})
+        return attrs
 
 class EditInput(serializers.Serializer):
     instruction=serializers.CharField(max_length=8000)
@@ -73,6 +88,7 @@ def project_data(p,detail=False):
         "created_at":p.created_at,"updated_at":p.updated_at,
         "published_revision":p.published_revision_id,"mode":mode(),"engine":p.engine,
         "generation_status":p.generation_status,"generation_stage":p.generation_stage,
+        "pages":p.pages,
         "generation_error":p.generation_error,
         "generation_event_at":progress_event(p),
         "preview_path":f"/studio-preview/{p.preview_token}/" if dist else "",
@@ -123,8 +139,11 @@ class Projects(StudioView):
         if engine=="cinematic":
             if not getattr(settings,"STUDIO_CINEMATIC_ENABLED",False):
                 return Response({"detail":"Кинематографический движок не запущен локально."},status=503)
-            if not worker_health()["available"]:
+            health=worker_health()
+            if not health["available"]:
                 return Response({"detail":"Обработчик Studio недоступен. Новое задание не создано."},status=503)
+            if values["pages"] and not health["multipage_available"]:
+                return Response({"detail":"Многостраничный режим требует обновления Worker и образов генератора."},status=503)
             with transaction.atomic():
                 get_user_model().objects.select_for_update().get(pk=request.user.pk)
                 for active in Project.objects.filter(owner=request.user,engine="cinematic",generation_status__in=("queued","running")):
@@ -137,6 +156,7 @@ class Projects(StudioView):
                     transaction.on_commit(lambda: queue_project(p,profile=profile,asset_style=asset_style,hero_mode=hero_mode,require_model=require_model))
                 return Response(project_data(p,True),status=202)
         values.pop("engine",None)
+        values.pop("pages",None)
         contacts=values.pop("contacts",{})
         if contacts:
             return Response({"detail":"Контактная группа доступна в Cinematic Engine."},status=400)

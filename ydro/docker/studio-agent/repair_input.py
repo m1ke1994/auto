@@ -39,6 +39,7 @@ def restore(store,path,*,allow_checkpoint=False):
         require(isinstance(info,dict) and info.get("engine")=="openhands-sdk","Expected a TrackNode export.")
         checkpoint=info.get("checkpoint",False)
         require(type(checkpoint) is bool and (not checkpoint or allow_checkpoint),"Checkpoint is not an approved source export.")
+        store.set_pages(metadata("PAGES.json",[]))
         for name in sorted(members):
             if ALLOWED.fullmatch(name) and name not in RESERVED:
                 store.write(name,read(name,64000).decode("utf-8"))
@@ -54,7 +55,7 @@ def restore(store,path,*,allow_checkpoint=False):
         store.scene_required=scene_engine==1
         store.set_contacts(metadata("CONTACTS.json",{}))
         preset=info.get("hero_preset")
-        require(preset is None or isinstance(preset,str) and preset in ("serum","jar","tube","perfume"),"Invalid hero preset.")
+        require(preset is None or isinstance(preset,str) and preset in ("serum","jar","tube","perfume","cup","vase","watch","ring","microphone"),"Invalid hero preset.")
         store.hero_preset=preset
         if "STORYBOARD.json" in members:
             store.set_storyboard(metadata("STORYBOARD.json",{}))

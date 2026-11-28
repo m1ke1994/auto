@@ -8,6 +8,7 @@ from html import escape, unescape
 from urllib.parse import urlsplit
 from quality import quality_issues
 from storyboard import validate_storyboard
+from site_pages import validate_pages, page_issues, add_entries, TRUSTED_FILES
 
 ALLOWED = re.compile(r"src/(?:[A-Za-z0-9_-]+/){0,3}[A-Za-z0-9_-]+\.(?:vue|js|ts|css|svg)")
 MAX_FILE = 64_000
@@ -15,7 +16,7 @@ MAX_TOTAL = 300_000
 MAX_FILES = 30
 DEPENDENCIES = {"vue":"3.5.34", "three":"0.180.0", "gsap":"3.13.0", "lenis":"1.3.20"}
 REQUIRED = {"src/App.vue", "src/style.css"}
-RESERVED = {"src/tn-contacts.js", "src/main.js", "src/main.ts", "src/landing-progress.js", "src/components/CinemaModel.vue", "src/cinematic-motion.js", "src/components/SceneCarousel.vue", "src/components/SceneStory.vue", "src/components/HeroObjectStage.vue", "src/components/AboutMetrics.vue"}
+RESERVED = {"src/tn-contacts.js", "src/main.js", "src/main.ts", "src/landing-progress.js", "src/components/CinemaModel.vue", "src/cinematic-motion.js", "src/components/SceneCarousel.vue", "src/components/SceneStory.vue", "src/components/HeroObjectStage.vue", "src/components/AboutMetrics.vue"} | TRUSTED_FILES
 
 class SiteStore:
     def __init__(self, media=None, models=None):
@@ -30,6 +31,14 @@ class SiteStore:
         self.storyboard = None
         self.hero_preset = None
         self.contacts = {}
+        self.pages = []
+
+    def set_pages(self, raw):
+        self.pages = validate_pages(raw)
+        self.self_review = ""
+
+    def page_issues(self):
+        return page_issues(self.files, self.pages)
 
     def set_contacts(self, raw):
         limits={"phone":32,"email":180,"address":250,"telegram":250,"vk":250,"whatsapp":250,"website":250}
@@ -115,7 +124,7 @@ class SiteStore:
             raise ValueError("Invalid source review origin.")
         self.validate()
         if self.profile:
-            issues = quality_issues(self.files,self.profile)+self.model_issues()+self.scene_issues()
+            issues = quality_issues(self.files,self.profile)+self.model_issues()+self.scene_issues()+self.page_issues()
             if issues:
                 raise ValueError("Fix before review: " + " | ".join(issues))
         if not 40 <= len(content.strip()) <= 6000:
@@ -146,6 +155,9 @@ class SiteStore:
             raise ValueError("Missing required files: " + ", ".join(sorted(missing)))
         if "<template" not in self.files["src/App.vue"]:
             raise ValueError("App.vue needs a Vue template.")
+        issues=self.page_issues()
+        if issues:
+            raise ValueError("Page contract: " + " | ".join(issues))
 
     def checkpoint(self, output, model, profile):
         """Atomically replace a separate, explicitly unapproved recovery archive."""
@@ -168,7 +180,7 @@ class SiteStore:
         if not checkpoint:
             self.validate()
         if profile is not None and not checkpoint:
-            issues = quality_issues(self.files,profile)+self.model_issues()+self.scene_issues()
+            issues = quality_issues(self.files,profile)+self.model_issues()+self.scene_issues()+self.page_issues()
             if issues:
                 raise ValueError("Source quality gate: " + " | ".join(issues))
             if self.models and self.models.credits:
@@ -288,6 +300,7 @@ export function installContacts(){
                              (" · " + escape(c["changes"]) if c.get("changes") else ""))
             strip = '<aside class="tn-model-credits" aria-label="3D model credits" style="padding:10px 20px;display:flex;flex-wrap:wrap;justify-content:center;gap:4px 8px;text-align:center;opacity:.72;background:var(--tn-footer-bg,#171717);color:var(--tn-footer-fg,#e5e5e5);font:10px/1.5 system-ui">3D: ' + " | ".join(links) + '</aside>'
             trusted["index.html"] = trusted["index.html"].replace("</body>",strip+"</body>")
+        add_entries(trusted,self.files,self.pages,contacts=bool(self.contacts),checkpoint=checkpoint)
         bundle={**self.files, **assets, **trusted}
         if profile=="cinema" and not checkpoint and self.models and self.models.credits:
             from block_edit import apply_hero_film, primary_hero_film

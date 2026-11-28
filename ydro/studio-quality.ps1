@@ -12,7 +12,8 @@ param(
     [string]$PreflightDirectory="",
     [string]$ResultFile="",
     [string]$ProgressFile="",
-    [string]$ContactsJson=""
+    [string]$ContactsJson="",
+    [string]$PagesJson=""
 )
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot
@@ -44,6 +45,16 @@ Ensure-StudioImage "tracknode-studio-build:latest" { docker build -t tracknode-s
 Ensure-StudioImage "tracknode-studio-audit:latest" { docker build -t tracknode-studio-audit docker/studio-audit } "Browser audit"
 & docker @compose run --rm --no-deps openhands --check
 Assert-Exit "SDK check"
+$pageArgs=@()
+if($PagesJson -and $PagesJson -ne '[]'){
+    if($PagesJson.Length -gt 3000){throw 'Multipage plan exceeds limit'}
+    # Fail before preflight or any paid request if either image is outdated.
+    & docker run --rm --network none tracknode20-agent-openhands --check-pages | Out-Host
+    Assert-Exit 'Multipage agent runtime check (refresh images)'
+    & docker run --rm --network none --entrypoint node tracknode-studio-audit -e "import('file:///opt/audit/multipage.mjs').then(m=>{if(m.VERSION!==1)process.exit(1)})" | Out-Host
+    Assert-Exit 'Multipage audit runtime check (refresh images)'
+    $pageArgs=@('--pages-b64',[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($PagesJson)))
+}
 Write-StudioProgress $ProgressFile "assets"
 if ($PreflightDirectory) {
     $preflight=(Resolve-Path -LiteralPath $PreflightDirectory).Path
@@ -62,7 +73,7 @@ if ($ContactsJson -and $ContactsJson -ne '{}') {
     if ($ContactsJson.Length -gt 3000) { throw 'Contact data exceeds limit' }
     $contactArgs=@('--contacts-b64',[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($ContactsJson)))
 }
-& docker @compose run --rm --no-deps -v "$($preflight):/preflight:ro" -v "$($out):/output" openhands --preflight --profile $Profile --asset-style $AssetStyle --prompt-b64 $prompt64 @contactArgs
+& docker @compose run --rm --no-deps -v "$($preflight):/preflight:ro" -v "$($out):/output" openhands --preflight --profile $Profile --asset-style $AssetStyle --prompt-b64 $prompt64 @contactArgs @pageArgs
 $generationExit=$LASTEXITCODE
 if ($generationExit -ne 0 -and ($generationExit -ne 42 -or !(Test-Path -LiteralPath (Join-Path $out "source-failure.json")))) {
     throw "AI generation failed ($generationExit); checkpoint, if any, preserved: $out. No automatic paid retry for API or infrastructure errors."

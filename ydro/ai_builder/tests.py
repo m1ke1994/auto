@@ -527,3 +527,50 @@ class StudioTests(APITestCase):
             self.assertEqual(envelope["block"],"teachers-and-mentors")
             self.assertEqual(len(envelope["source_sha256"]),64)
             self.assertEqual(p.run_directory,"original")
+
+
+    @override_settings(STUDIO_CINEMATIC_ENABLED=True)
+    def test_multipage_queue_preview_and_validation(self):
+        from .models import Project
+        from django.conf import settings
+        from .page_catalog import verify_built_pages
+        url="/api/studio/projects/"
+        pages=[{"slug":"teachers","title":"Teachers"},{"slug":"pricing","title":"Pricing"}]
+        payload={"name":"School","prompt":"Education","pages":pages}
+        for invalid in ([{"slug":"../bad","title":"Bad"}],[{"slug":"index","title":"Bad"}],pages+pages):
+            self.assertEqual(self.client.post(url,{**payload,"pages":invalid},format="json").status_code,400)
+        self.assertEqual(self.client.post(url,{**payload,"engine":"quick"},format="json").status_code,400)
+        with self.captureOnCommitCallbacks(execute=True):
+            result=self.client.post(url,payload,format="json")
+        self.assertEqual(result.status_code,202)
+        self.assertEqual(result.data["pages"],pages)
+        p=Project.objects.get(pk=result.data["id"])
+        envelope=json.loads((Path(settings.STUDIO_JOB_ROOT)/"pending"/f"{p.id}.json").read_text())
+        self.assertEqual(envelope["pages"],pages)
+        root=Path(settings.STUDIO_OUTPUT_ROOT)/"school"/"dist"
+        root.mkdir(parents=True)
+        (root/"index.html").write_text("<html><body>Home</body></html>")
+        (root/"teachers.html").write_text("<html><body>Teachers</body></html>")
+        (root/"tn-pages-contract.json").write_text(json.dumps({"version":1,"pages":[{"slug":"home","title":"Главная","file":"index.html"},*[dict(x,file=x["slug"]+".html") for x in pages]]}))
+        self.assertFalse(verify_built_pages(root,pages))
+        (root/"pricing.html").write_text("<html><body>Pricing</body></html>")
+        self.assertTrue(verify_built_pages(root,pages))
+        p.generation_status="complete"
+        p.run_directory="school"
+        p.save()
+        preview=self.client.get(f"/studio-preview/{p.preview_token}/teachers.html?tn_edit=1")
+        self.assertContains(preview,"tn-visual-select")
+        self.assertEqual(self.client.get(f"/studio-preview/{p.preview_token}/missing.html").status_code,404)
+        self.client.force_authenticate(self.b)
+        self.assertEqual(self.client.get(url+str(p.id)+"/").status_code,404)
+
+    @override_settings(STUDIO_CINEMATIC_ENABLED=True, STUDIO_WORKER_REQUIRED=True)
+    def test_multipage_requires_worker_feature(self):
+        from django.conf import settings
+        from django.utils import timezone
+        root=Path(settings.STUDIO_JOB_ROOT)
+        root.mkdir(parents=True)
+        (root/"worker-health.json").write_text(json.dumps({"protocol":1,"state":"ready","pid":123,"updated_at":timezone.now().isoformat()}))
+        payload={"name":"School","prompt":"Education","pages":[{"slug":"teachers","title":"Teachers"}]}
+        self.assertEqual(self.client.post("/api/studio/projects/",payload,format="json").status_code,503)
+        self.assertFalse((root/"pending").exists())

@@ -119,6 +119,7 @@ function Process-Job([IO.FileInfo]$File){
         }
         if($job.require_model -eq $true){$qualityArgs.RequireModel=$true}
         if($job.contacts){$qualityArgs.ContactsJson=($job.contacts|ConvertTo-Json -Compress -Depth 3)}
+        if($job.pages){$qualityArgs.PagesJson=(ConvertTo-Json -InputObject @($job.pages) -Compress -Depth 4)}
         if ($job.kind -eq 'block_edit' -and $job.manual_edit -eq $true) {
             & (Join-Path $PSScriptRoot 'studio-manual-edit.ps1') -Job $job -ResultFile $resultFile -ProgressFile $qualityArgs.ProgressFile
         } elseif ($job.kind -eq 'block_edit') {
@@ -154,7 +155,7 @@ try {
     [IO.File]::WriteAllText((Join-Path $root 'watcher.pid'),[string]$PID,[Text.UTF8Encoding]::new($false))
     Recover-InterruptedJobs
     do{
-        Write-StudioJson $readyFile @{protocol=1;pid=$PID;features=@('visual-text-v1','visual-style-v1','scope-edit-v2');updated_at=[DateTimeOffset]::UtcNow.ToString('o')}
+        Write-StudioJson $readyFile @{protocol=1;pid=$PID;features=@('visual-text-v1','visual-style-v1','scope-edit-v2','multipage-v1');updated_at=[DateTimeOffset]::UtcNow.ToString('o')}
         $next=@(Get-ChildItem -LiteralPath $pending -Filter '*.json' -File | Sort-Object CreationTime)
         foreach($file in $next){
             # Docker unavailable is not a failed generation. Leave unclaimed work
@@ -163,7 +164,7 @@ try {
             if($LASTEXITCODE -ne 0){throw 'Docker unavailable before claiming job'}
             Write-Host "STUDIO_JOB_START: $($file.BaseName)"
             Process-Job $file
-            Write-StudioJson $readyFile @{protocol=1;pid=$PID;features=@('visual-text-v1','visual-style-v1','scope-edit-v2');updated_at=[DateTimeOffset]::UtcNow.ToString('o')}
+            Write-StudioJson $readyFile @{protocol=1;pid=$PID;features=@('visual-text-v1','visual-style-v1','scope-edit-v2','multipage-v1');updated_at=[DateTimeOffset]::UtcNow.ToString('o')}
         }
         if(!$Once){Start-Sleep -Seconds $PollSeconds}
     }while(!$Once)

@@ -34,3 +34,5 @@
 !block_edit.py
 !test_block_edit.py
 !section_scope.py
+!site_pages.py
+!test_site_pages.py
