@@ -277,7 +277,8 @@ class RegenerateBlock(StudioView):
         p=refresh_project(get_object_or_404(Project.objects.select_for_update(),pk=pk,owner=request.user))
         if not getattr(settings,"STUDIO_CINEMATIC_ENABLED",False):
             return Response({"detail":"Cinematic Engine недоступен."},status=503)
-        if not worker_health()["scope_edit_available"]:
+        health=worker_health()
+        if not health["scope_edit_available"] or (p.pages and not health["multipage_available"]):
             return Response({"detail":"Обработчик ИИ-редактора недоступен или требует обновления."},status=503)
         if not valid_scope(block):
             raise Http404
@@ -447,7 +448,8 @@ class VisualSave(StudioView):
     def post(self, request, pk):
         get_user_model().objects.select_for_update().get(pk=request.user.pk)
         p = refresh_project(get_object_or_404(Project.objects.select_for_update(), pk=pk, owner=request.user))
-        if not getattr(settings, "STUDIO_CINEMATIC_ENABLED", False) or not worker_health()["visual_available"]:
+        health=worker_health()
+        if not getattr(settings, "STUDIO_CINEMATIC_ENABLED", False) or not health["visual_available"] or (p.pages and not health["multipage_available"]):
             return Response({"detail": "Обработчик визуального редактора недоступен или требует обновления. Черновик не отправлен."}, status=503)
         data = ManualEditInput(data=request.data)
         data.is_valid(raise_exception=True)

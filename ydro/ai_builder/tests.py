@@ -553,6 +553,11 @@ class StudioTests(APITestCase):
         (root/"teachers.html").write_text("<html><body>Teachers</body></html>")
         (root/"tn-pages-contract.json").write_text(json.dumps({"version":1,"pages":[{"slug":"home","title":"Главная","file":"index.html"},*[dict(x,file=x["slug"]+".html") for x in pages]]}))
         self.assertFalse(verify_built_pages(root,pages))
+        from .jobs import refresh_project
+        state=Path(settings.STUDIO_JOB_ROOT)/"status"/f"{p.id}.json"
+        state.parent.mkdir(parents=True,exist_ok=True)
+        state.write_text(json.dumps({"project_id":str(p.id),"status":"complete","stage":"technical-preview","run_directory":"school"}))
+        self.assertEqual(refresh_project(p).generation_status,"failed")
         (root/"pricing.html").write_text("<html><body>Pricing</body></html>")
         self.assertTrue(verify_built_pages(root,pages))
         p.generation_status="complete"

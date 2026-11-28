@@ -12,7 +12,7 @@ PAGES=[{"slug":"teachers","title":"Teachers"},{"slug":"pricing","title":"Pricing
 def fixture():
     store=SiteStore()
     store.set_pages(PAGES)
-    store.write("src/App.vue",'<script setup>import SiteHeader from "./components/SiteHeader.vue";import SiteFooter from "./components/SiteFooter.vue";</script><template><SiteHeader/><main><section id="home"><h1>School home</h1><p class="hero-lede">A demonstration school with individual lessons.</p></section></main><SiteFooter/></template>')
+    store.write("src/App.vue",'<script setup>import SiteHeader from "./components/SiteHeader.vue";import SiteFooter from "./components/SiteFooter.vue";</script><template><SiteHeader/><main><section id="home"><h1>School home</h1><p class="hero-lede">A demonstration school with individual lessons and practical learning for every student.</p></section></main><SiteFooter/></template>')
     links='<a href="#home">Home</a><a href="./teachers.html">Teachers</a><a href="./pricing.html">Pricing</a>'
     store.write("src/components/SiteHeader.vue",'<template><header data-tn-header><nav>'+links+'</nav></header></template>')
     store.write("src/components/SiteFooter.vue",'<template><footer data-tn-footer>'+links+'<p>Educational demonstration website</p></footer></template>')
@@ -63,4 +63,3 @@ if __name__=="__main__":
     unittest.main()
 
 
-# CI fixture exporter uses the same SiteStore, no provider or network.

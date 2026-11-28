@@ -11,11 +11,12 @@ const bridge=await fs.readFile(process.env.TN_BRIDGE_HTML,'utf8')
 await fs.mkdir(report,{recursive:true})
 const id='11111111-1111-4111-8111-111111111111'
 const version='22222222-2222-4222-8222-222222222222'
-const field='a'.repeat(32)
-const project={id,name:'Visual QA fixture',engine:'cinematic',generation_status:'complete',preview_version:'original',preview_path:'/studio-preview/fixture/',source_archive_available:true,versions:[{id:version,number:1,current:true}],revisions:[],block_edits:[]}
-const catalog={expected_version:version,source_fingerprint:'b'.repeat(64),fields:[{id:field,text:'Original heading',tag:'h1',section:'home',styles:{}}],color_properties:['color','background-color'],style_choices:{'font-size':['1rem','2rem'],'font-weight':['400','700'],'text-align':['left','center']}}
-const cfg={configured:true,cinematic_enabled:true,cinematic_max_cost_usd:2.5,worker:{required:true,available:true,visual_available:true,visual_style_available:true,scope_edit_available:true}}
-let payload=null
+const field='a'.repeat(32), secondaryField='c'.repeat(32)
+const plannedPages=[{slug:'teachers',title:'Преподаватели'}]
+const project={id,name:'Visual QA fixture',engine:'cinematic',generation_status:'complete',preview_version:'original',preview_path:'/studio-preview/fixture/',source_archive_available:true,pages:plannedPages,versions:[{id:version,number:1,current:true}],revisions:[],block_edits:[]}
+const catalog={expected_version:version,source_fingerprint:'b'.repeat(64),fields:[{id:field,text:'Original heading',tag:'h1',section:'home',page:'home',styles:{}},{id:secondaryField,text:'Teachers heading',tag:'h1',section:'page-teachers',page:'teachers',styles:{}}],color_properties:['color','background-color'],style_choices:{'font-size':['1rem','2rem'],'font-weight':['400','700'],'text-align':['left','center']}}
+const cfg={configured:true,cinematic_enabled:true,cinematic_max_cost_usd:2.5,worker:{required:true,available:true,visual_available:true,visual_style_available:true,scope_edit_available:true,multipage_available:true}}
+let payload=null, creationPayload=null
 const server=createServer(async(req,res)=>{
   res.setHeader('Access-Control-Allow-Origin','http://127.0.0.1:8001')
   res.setHeader('Access-Control-Allow-Methods','GET,POST,OPTIONS')
@@ -24,6 +25,11 @@ const server=createServer(async(req,res)=>{
   const url=new URL(req.url,'http://127.0.0.1:8000')
   const json=(data,status=200)=>{res.writeHead(status,{'Content-Type':'application/json'});res.end(JSON.stringify(data))}
   if(url.pathname==='/api/studio/config/')return json(cfg)
+  if(url.pathname==='/api/studio/projects/'&&req.method==='POST'){
+    let body='';for await(const chunk of req)body+=chunk
+    creationPayload=JSON.parse(body)
+    return json(project,202)
+  }
   if(url.pathname==='/api/studio/projects/')return json([project])
   if(url.pathname==='/api/studio/projects/'+id+'/')return json(project)
   if(url.pathname.endsWith('/blocks/'))return json({available:true,expected_version:version,blocks:[{id:'home',label:'Главная'}]})
@@ -34,9 +40,9 @@ const server=createServer(async(req,res)=>{
     project.block_edit={id:'fixture-edit',status:'queued',stage:'queued',decision:'pending'}
     return json(project,202)
   }
-  if(url.pathname==='/studio-preview/fixture/'){
+  if(['/studio-preview/fixture/','/studio-preview/fixture/teachers.html'].includes(url.pathname)){
     res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; frame-ancestors http://127.0.0.1:8001"})
-    return res.end('<!doctype html><h1>Original heading</h1><p>Unchanged copy</p>'+(url.searchParams.get('tn_edit')==='1'?bridge:''))
+    return res.end((url.pathname.endsWith('teachers.html')?'<!doctype html><h1>Teachers heading</h1>':'<!doctype html><h1>Original heading</h1><p>Unchanged copy</p>')+(url.searchParams.get('tn_edit')==='1'?bridge:''))
   }
   res.writeHead(404);res.end()
 })
@@ -58,7 +64,18 @@ try{
   const errors=[]
   page.on('pageerror',e=>errors.push(String(e)))
   await page.goto('http://127.0.0.1:8001/__studio_test.html')
-  await page.getByRole('button',{name:/Visual QA fixture/}).click()
+  await page.getByRole('button',{name:/Многостраничный сайт/}).click()
+  await page.getByRole('button',{name:'Удалить страницу 3',exact:true}).click()
+  await page.getByRole('button',{name:'Удалить страницу 2',exact:true}).click()
+  await page.getByLabel('Название страницы 1',{exact:true}).fill('Преподаватели')
+  await page.getByLabel('Адрес страницы 1',{exact:true}).fill('teachers')
+  await page.getByLabel('Название',{exact:true}).fill('Visual QA fixture')
+  await page.getByLabel(/Описание/).fill('Education centre with separate teachers page')
+  await page.getByTestId('no-contacts').check()
+  await page.screenshot({path:path.join(report,'studio-multipage-create.png')})
+  await page.getByRole('button',{name:'Создать сайт',exact:true}).click()
+  await page.locator('#studio-project-picker').waitFor()
+  assert.deepEqual(creationPayload.pages,plannedPages)
   await page.getByRole('button',{name:'Визуально',exact:true}).click()
   assert.equal(await page.locator('#studio-project-picker').inputValue(),id)
   const footer=page.locator('.inspector-footer')
@@ -77,6 +94,18 @@ try{
   await text.fill('Text after styling')
   await frame.getByRole('heading',{name:'Text after styling'}).waitFor()
   assert.equal(await frame.locator('h1').evaluate(el=>getComputedStyle(el).color),'rgb(18, 52, 86)')
+  await page.getByLabel('Страница предпросмотра',{exact:true}).selectOption('teachers')
+  await frame.getByRole('heading',{name:'Teachers heading'}).click()
+  await text.fill('Teachers edited')
+  await frame.getByRole('heading',{name:'Teachers edited'}).waitFor()
+  assert.equal(await page.locator('.visual-editor select').first().locator('option').filter({hasText:'Original heading'}).count(),0)
+  await page.getByLabel('Страница предпросмотра',{exact:true}).selectOption('home')
+  await frame.getByRole('heading',{name:'Text after styling'}).waitFor()
+  await page.getByLabel('Страница предпросмотра',{exact:true}).selectOption('teachers')
+  await frame.getByRole('heading',{name:'Teachers edited'}).waitFor()
+  await page.screenshot({path:path.join(report,'studio-multipage-secondary.png')})
+  await page.getByLabel('Страница предпросмотра',{exact:true}).selectOption('home')
+  await frame.getByRole('heading',{name:'Text after styling'}).waitFor()
   await withinPanel()
   await page.locator('.inspector-body').evaluate(el=>{el.scrollTop=el.scrollHeight})
   await withinPanel()
@@ -99,6 +128,7 @@ try{
   await page.getByRole('button',{name:'Сбросить',exact:true}).click()
   await frame.getByRole('heading',{name:'Original heading'}).waitFor()
   assert.equal(await frame.locator('h1').evaluate(el=>el.style.fontSize),'')
+  await frame.getByRole('heading',{name:'Original heading'}).click()
   await text.fill('Save candidate')
   await page.getByLabel('Размер шрифта',{exact:true}).selectOption('2rem')
   await page.getByRole('button',{name:'Собрать версию',exact:true}).click()
@@ -106,7 +136,7 @@ try{
   assert.deepEqual(payload,{expected_version:version,source_fingerprint:'b'.repeat(64),changes:[{id:field,text:'Save candidate',styles:{'font-size':'2rem'}}]})
   assert.deepEqual(await page.evaluate(()=>window.studioErrors),[])
   assert.deepEqual(errors,[])
-  await fs.writeFile(path.join(report,'studio-component-result.json'),JSON.stringify({passed:true,tests:['Vue text','Vue reactive style transport','text after style','reset','candidate request','no uncaught errors']},null,2))
+  await fs.writeFile(path.join(report,'studio-component-result.json'),JSON.stringify({passed:true,tests:['Multipage creation form','page navigation','independent page drafts','Vue text','Vue reactive style transport','text after style','reset','candidate request','no uncaught errors']},null,2))
   console.log('STUDIO_COMPONENT_BROWSER_OK')
 }finally{
   if(browser)await browser.close()
