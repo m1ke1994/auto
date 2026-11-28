@@ -160,6 +160,11 @@ jobs:
           docker run --rm --network none -v "$RUNNER_TEMP/tn-multipage/source:/output" --entrypoint python tn-ci-agent -c 'from test_site_pages import fixture; fixture().export("/output/site.zip","fixture")'
           unzip -q "$RUNNER_TEMP/tn-multipage/source/site.zip" -d "$RUNNER_TEMP/tn-multipage/source/site"
           docker run --rm --network none --read-only --tmpfs /work:rw,exec,size=256m,uid=1000,gid=1000 --tmpfs /tmp:rw,size=64m -v "$RUNNER_TEMP/tn-multipage/source/site:/source:ro" -v "$RUNNER_TEMP/tn-multipage/dist:/output" tn-ci-builder
+      - name: Full production browser audit of multipage fixture
+        run: |
+          mkdir -p "$RUNNER_TEMP/tn-multipage/report/full"
+          chmod 777 "$RUNNER_TEMP/tn-multipage/report/full"
+          docker run --rm --network none --shm-size 256m -v "$RUNNER_TEMP/tn-multipage/dist:/site:ro" -v "$RUNNER_TEMP/tn-multipage/report/full:/report" tn-ci-audit standard
       - name: Audit real multipage build at nested preview URL
         run: |
           docker run --rm --network none --shm-size 256m -v "$PWD/ydro/studio-e2e/multipage-built.mjs:/opt/audit/multipage-built.mjs:ro" -v "$RUNNER_TEMP/tn-multipage/dist:/site:ro" -v "$RUNNER_TEMP/tn-multipage/report:/report" --entrypoint node tn-ci-audit /opt/audit/multipage-built.mjs

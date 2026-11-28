@@ -284,7 +284,10 @@ def main():
     result = apply_changes(files, job["source_fingerprint"], job["changes"])
     with zipfile.ZipFile(sys.argv[3], "x", compression=zipfile.ZIP_DEFLATED) as z:
         for name, value in result.items():
-            z.writestr(name, value)
+            entry=zipfile.ZipInfo(name)
+            entry.create_system=3
+            entry.external_attr=0o100644 << 16
+            z.writestr(entry, value, compress_type=zipfile.ZIP_DEFLATED)
     print("STUDIO_MANUAL_SOURCE_READY", flush=True)
 
 

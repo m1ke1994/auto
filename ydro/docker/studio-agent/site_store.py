@@ -311,4 +311,9 @@ export function installContacts(){
         # Refuse to overwrite a previous artifact or a symlink.
         with dest.open("xb") as stream, zipfile.ZipFile(stream,"w",zipfile.ZIP_DEFLATED) as archive:
             for name, content in sorted(bundle.items()):
-                archive.writestr(name, content)
+                # Build as an unprivileged user on Linux too. ZIP metadata is
+                # portable; the archive itself remains in the private run directory.
+                entry=zipfile.ZipInfo(name)
+                entry.create_system=3
+                entry.external_attr=0o100644 << 16
+                archive.writestr(entry, content, compress_type=zipfile.ZIP_DEFLATED)

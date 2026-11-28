@@ -43,3 +43,8 @@ The browser audit runs under a nested preview prefix; requests escaping that
 prefix fail. CI exports a deterministic page fixture in the real agent image,
 builds it with the real site-builder and checks the result in Chromium,
 including a deliberately missing route. This is not a paid AI generation.
+
+The generated and edited source archives carry normal regular-file permissions
+(0644) for the public website files so isolated non-root Linux build containers
+can read extracted entries; the private run directory still controls access.
+CI also runs the production browser auditor on a complete standard fixture.

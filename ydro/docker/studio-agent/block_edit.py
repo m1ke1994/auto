@@ -679,7 +679,10 @@ def apply_hero_film(files, overrides=None):
 def write_candidate(result):
     with zipfile.ZipFile("/output/tracknode-agent-site.zip","x",compression=zipfile.ZIP_DEFLATED) as z:
         for name,content in result.items():
-            z.writestr(name,content)
+            entry=zipfile.ZipInfo(name)
+            entry.create_system=3
+            entry.external_attr=0o100644 << 16
+            z.writestr(entry,content,compress_type=zipfile.ZIP_DEFLATED)
 
 def main():
     global STAGE
