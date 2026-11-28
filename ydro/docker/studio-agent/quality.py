@@ -12,6 +12,13 @@ def quality_issues(files, profile):
     footer=files.get("src/components/SiteFooter.vue","")
     header=files.get("src/components/SiteHeader.vue","")
     source="\n".join(v for p,v in files.items() if p.endswith(".vue"))
+    # Vite does not rewrite runtime strings such as ./media/foo.webp in
+    # template attributes or data arrays. Local media must be imported.
+    if re.search(r"(?:src|image|poster|background(?:Image)?|url)\s*[:=]\s*['\"](?:\.\.?/)?media/", source, re.I):
+        issues.append("Import local src/media assets from JavaScript/Vue modules; do not use runtime ./media/... strings.")
+    styles="\n".join(v for p,v in files.items() if p.endswith((".vue",".css")))
+    if re.search(r"overflow-x\s*:\s*(?:auto|scroll)", styles, re.I) and not re.search(r"scrollbar-width\s*:\s*none|::-webkit-scrollbar\s*\{[^}]*display\s*:\s*none", styles, re.I|re.S):
+        issues.append("Do not expose a visible horizontal scrollbar; make tables responsive or use the trusted SceneCarousel contract.")
     if not re.search(r"<header\b[^>]*\bdata-tn-header\b",header) or not re.search(r"<nav\b",header):
         issues.append("Create SiteHeader.vue with <header data-tn-header> and semantic navigation.")
     if not re.search(r"\bimport\s+SiteHeader\s+from\s+['\"]\./components/SiteHeader\.vue['\"]",app) or not re.search(r"<SiteHeader\b",app):
