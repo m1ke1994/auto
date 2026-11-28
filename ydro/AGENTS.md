@@ -14,3 +14,5 @@
 - When changing a Dockerfile or runtime file, check `.dockerignore` and build the actual agent/audit/builder images. Do not equate source-only tests with a successful container build. Keep the existing backend online during staged runtime builds; report failures and verify recovery.
 
 - Multipage mode uses the explicit immutable page plan (one home plus 1–5 pages), trusted Vite entries, relative links, and page-specific audit. Never simulate separate pages by anchors alone. Every requested route must be built and audited before accepting a candidate.
+
+- Studio creation uses the description prompt as the only public contact input. Do not reintroduce a contacts form, required contact fields or a no-contacts checkbox. New generated layouts integrate only explicitly supplied public contact details; absent details are omitted. Retain the legacy structured contact API/export contract for existing projects and their versions.

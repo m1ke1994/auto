@@ -18,8 +18,8 @@ pages: 2-5 objects with label (<=40), eyebrow (<=80), heading (<=160),
 intro (<=500), items (2-5 objects with title <=100 and text <=700).
 Design meaningful navigation and specific, concise Russian copy for the user's domain.
 Use varied editorial hierarchy, not generic filler. Never invent client names, testimonials,
-prices, credentials or contacts. Mark unknown facts as placeholders. No HTML, JS, CSS, URLs,
-or executable code. If previous design supplied, preserve all unrelated content and change only
+prices, credentials or contacts. Preserve public contact details explicitly supplied in the user request as plain text; omit missing contact fields rather than inventing examples. Mark other unknown facts as placeholders. No HTML, JS, CSS, generated links,
+or executable code. A supplied public URL may be reproduced as plain text. If previous design supplied, preserve all unrelated content and change only
 what is requested. If a style requests 3D or cinematic, choose a matching visual direction,
 but do not claim actual 3D functionality."""
 
