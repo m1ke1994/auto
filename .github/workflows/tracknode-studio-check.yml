@@ -83,6 +83,7 @@ jobs:
       - run: .\studio-worker-smoke.ps1
       - run: .\studio-manual-smoke.ps1
       - run: .\studio-runtime-refresh-smoke.ps1
+      - run: .\studio-worker-reuse-smoke.ps1
   visual-browser:
     runs-on: ubuntu-latest
     steps:

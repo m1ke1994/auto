@@ -1,7 +1,8 @@
 # Start/inspect a persistent per-user Windows Task Scheduler worker. No paid retry.
 [CmdletBinding()]
-param([switch]$Restart,[switch]$Status)
+param([switch]$Restart,[switch]$Status,[switch]$VerifyOnly)
 $ErrorActionPreference='Stop'
+if($Restart -and $VerifyOnly){throw 'Restart and VerifyOnly are mutually exclusive.'}
 Set-Location $PSScriptRoot
 $root=Join-Path $PSScriptRoot 'studio-jobs'
 foreach($dir in @('pending','running','status','logs')){$null=New-Item -ItemType Directory -Force -Path (Join-Path $root $dir)}
@@ -14,12 +15,51 @@ if($Status){
     if($task){$task | Select-Object TaskName,State;Get-ScheduledTaskInfo -TaskName $name | Select-Object LastRunTime,LastTaskResult}
     else{Write-Host 'Persistent worker task is not registered.'}
     if(Test-Path -LiteralPath $health){Get-Content -LiteralPath $health -Raw -Encoding UTF8}
+    $ack=Join-Path $root 'watcher-ready.json'
+    if(Test-Path -LiteralPath $ack){Get-Content -LiteralPath $ack -Raw -Encoding UTF8}
     Get-ChildItem -LiteralPath (Join-Path $root 'pending'),(Join-Path $root 'running') -Filter '*.json' -File | Select-Object Name,DirectoryName,LastWriteTime
     return
 }
 & (Join-Path $PSScriptRoot 'studio-validate-scripts.ps1') -Quiet
 $watcherPath=Join-Path $PSScriptRoot 'studio-watch.ps1'
 $replacedId=0
+$supervisorPath=Join-Path $PSScriptRoot 'studio-worker-supervisor.ps1'
+function Get-WorkspaceProcess([int]$ProcessId,[string]$ScriptPath){
+    if($ProcessId -le 0){return $null}
+    $process=Get-CimInstance Win32_Process -Filter "ProcessId=$ProcessId" -ErrorAction Stop
+    if($process -and $process.CommandLine -and $process.CommandLine.IndexOf($ScriptPath,[StringComparison]::OrdinalIgnoreCase) -ge 0){return $process}
+    return $null
+}
+function Get-WorkspaceSupervisor {
+    try{
+        $data=Get-Content -LiteralPath $health -Raw -Encoding UTF8 | ConvertFrom-Json
+        if($data.protocol -ne 1){return $null}
+        return Get-WorkspaceProcess ([int]$data.supervisor_pid) $supervisorPath
+    }catch{return $null}
+}
+function Get-ReadyWorker {
+    try{
+        $data=Get-Content -LiteralPath $health -Raw -Encoding UTF8 | ConvertFrom-Json
+        $age=([DateTimeOffset]::UtcNow-[DateTimeOffset]::Parse($data.updated_at)).TotalSeconds
+        if($data.protocol -ne 1 -or $data.state -notin @('ready','busy') -or $age -lt -5 -or $age -gt 12 -or $data.pid -eq $replacedId){return $null}
+        $ready=Get-Content -LiteralPath (Join-Path $root 'watcher-ready.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+        if($ready.protocol -ne 1 -or $ready.pid -ne $data.pid -or $ready.features -notcontains 'multipage-v1'){return $null}
+        $supervisor=Get-WorkspaceProcess ([int]$data.supervisor_pid) $supervisorPath
+        $child=Get-WorkspaceProcess ([int]$data.pid) $watcherPath
+        if(!$supervisor -or !$child -or $child.ParentProcessId -ne $supervisor.ProcessId){return $null}
+        return $data
+    }catch{return $null}
+}
+function Write-WorkerReady($Data){
+    Write-Host "STUDIO_WORKER_READY: $($Data.state), PID $($Data.pid), task $name"
+}
+# Task Scheduler state is not a reliable ownership check by itself. A current
+# handshake from this workspace's supervisor and its actual child is enough
+# to reuse the worker, even if the scheduler temporarily reports Ready.
+if(!$Restart){
+    $existing=Get-ReadyWorker
+    if($existing){Write-WorkerReady $existing;return}
+}
 function Stop-IdleWorkspaceWatcher {
     # The caller must stop only this local backend before any forced idle restart.
     $compose=@('compose','-p','tracknode20','-f','docker-compose.yml','-f','docker-compose.studio.yml')
@@ -48,7 +88,10 @@ function Stop-IdleWorkspaceWatcher {
     }finally{$process.Dispose()}
 }
 $active=@(Get-ChildItem -LiteralPath (Join-Path $root 'pending'),(Join-Path $root 'running') -Filter '*.json' -File)
-if($task -and $task.State -eq 'Running'){
+if($VerifyOnly){
+    # The earlier maintenance phase has already started the worker. Never
+    # register, restart or replace a process during final verification.
+}elseif(($task -and $task.State -eq 'Running') -or (Get-WorkspaceSupervisor)){
     if($Restart){
         if($active.Count){throw 'Do not restart the worker with queued or running jobs.'}
         $replacedId=Stop-IdleWorkspaceWatcher
@@ -79,17 +122,8 @@ if($task -and $task.State -eq 'Running'){
 # A live process or PID alone is not sufficient. Require a recent protocol handshake.
 $deadline=[DateTimeOffset]::UtcNow.AddSeconds(35)
 do{
-    try{
-        $data=Get-Content -LiteralPath $health -Raw -Encoding UTF8 | ConvertFrom-Json
-        $age=([DateTimeOffset]::UtcNow-[DateTimeOffset]::Parse($data.updated_at)).TotalSeconds
-        $live=Get-Process -Id $data.supervisor_pid -ErrorAction SilentlyContinue
-        if($live -and $data.pid -ne $replacedId -and $data.protocol -eq 1 -and $data.state -in @('ready','busy') -and $age -ge -5 -and $age -le 12){
-            $ready=Get-Content -LiteralPath (Join-Path $root 'watcher-ready.json') -Raw -Encoding UTF8 | ConvertFrom-Json
-            if($ready.pid -ne $data.pid -or $ready.features -notcontains 'multipage-v1'){throw 'Watcher upgrade required'}
-            Write-Host "STUDIO_WORKER_READY: $($data.state), PID $($data.pid), task $name"
-            return
-        }
-    }catch{}
+    $data=Get-ReadyWorker
+    if($data){Write-WorkerReady $data;return}
     Start-Sleep -Seconds 2
 }while([DateTimeOffset]::UtcNow -lt $deadline)
 throw 'Worker not ready. Run .\studio-worker.ps1 -Status and inspect studio-jobs\supervisor.log and watcher-error.log.'

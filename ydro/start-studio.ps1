@@ -82,7 +82,8 @@ try {
         Invoke-StudioCompose exec -T backend python manage.py test ai_builder --noinput
     }
     Invoke-StudioCompose ps
-    & (Join-Path $PSScriptRoot 'studio-worker.ps1')
+    if($RestartWatcher){ & (Join-Path $PSScriptRoot 'studio-worker.ps1') -VerifyOnly }
+    else{ & (Join-Path $PSScriptRoot 'studio-worker.ps1') }
     Write-Host 'Studio: http://localhost:8001/studio' -ForegroundColor Green
 } catch {
     $failure = $_

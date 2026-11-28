@@ -43,3 +43,14 @@ is not proof of actual Windows/Docker worker connectivity.
 ## Runtime image refresh
 
 The agent Docker context uses an explicit allowlist. Every new Dockerfile COPY source must be included. CI now builds the actual agent, audit and site-builder images; source-only unit tests do not validate Docker context. Refresh builds both new images under temporary tags before stopping the backend. After a second idle-queue check it stops enqueueing, rechecks pending/running jobs and promotes the images. On a failed promotion it attempts to restore previous tags and restart the existing backend. No volumes are removed. A Windows fixture test covers failed agent/audit staging and failed tag promotion. Real local Docker acceptance is still required.
+
+## Idempotent worker startup
+
+Repeated startup verifies fresh heartbeat, feature acknowledgement, actual
+workspace supervisor and watcher command lines, and the child/parent PID
+relationship before interpreting the Task Scheduler state. A healthy existing
+worker is reused even when the scheduler reports Ready. The final startup
+check after an explicit restart is verification-only: it cannot register or
+restart the task. The isolated Windows reuse regression covers Ready/Running
+scheduler state and rejects a mismatched parent PID or missing feature.
+The real local scheduler/worker still requires acceptance on Windows.
