@@ -153,3 +153,18 @@ jobs:
         run: docker build -t tn-ci-audit -f ydro/docker/studio-audit/Dockerfile ydro/docker/studio-audit
       - name: Build actual site builder image
         run: docker build -t tn-ci-builder -f ydro/docker/studio-build/Dockerfile ydro/docker/studio-build
+      - name: Build deterministic multipage fixture using actual containers
+        run: |
+          mkdir -p "$RUNNER_TEMP/tn-multipage/source" "$RUNNER_TEMP/tn-multipage/dist" "$RUNNER_TEMP/tn-multipage/report"
+          chmod 777 "$RUNNER_TEMP/tn-multipage/source" "$RUNNER_TEMP/tn-multipage/dist" "$RUNNER_TEMP/tn-multipage/report"
+          docker run --rm --network none -v "$RUNNER_TEMP/tn-multipage/source:/output" --entrypoint python tn-ci-agent -c 'from test_site_pages import fixture; fixture().export("/output/site.zip","fixture")'
+          unzip -q "$RUNNER_TEMP/tn-multipage/source/site.zip" -d "$RUNNER_TEMP/tn-multipage/source/site"
+          docker run --rm --network none --read-only --tmpfs /work:rw,exec,size=256m,uid=1000,gid=1000 --tmpfs /tmp:rw,size=64m -v "$RUNNER_TEMP/tn-multipage/source/site:/source:ro" -v "$RUNNER_TEMP/tn-multipage/dist:/output" tn-ci-builder
+      - name: Audit real multipage build at nested preview URL
+        run: |
+          docker run --rm --network none --shm-size 256m -v "$PWD/ydro/studio-e2e/multipage-built.mjs:/opt/audit/multipage-built.mjs:ro" -v "$RUNNER_TEMP/tn-multipage/dist:/site:ro" -v "$RUNNER_TEMP/tn-multipage/report:/report" --entrypoint node tn-ci-audit /opt/audit/multipage-built.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: studio-multipage-built-report
+          path: ${{ runner.temp }}/tn-multipage/report

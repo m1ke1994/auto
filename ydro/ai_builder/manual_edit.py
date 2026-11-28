@@ -219,7 +219,13 @@ def catalog(files):
 
 
 def public_fields(files):
-    return [{k: f[k] for k in ("id", "tag", "section", "text", "styles")} for f in catalog(files)]
+    result=[]
+    for f in catalog(files):
+        match=re.fullmatch(r"src/pages/([a-z][a-z0-9-]{0,31})\.vue",f["file"])
+        item={k:f[k] for k in ("id","tag","section","text","styles")}
+        item["page"]=match.group(1) if match else "home" if f["file"]=="src/App.vue" else "shared"
+        result.append(item)
+    return result
 
 
 def apply_changes(files, expected, changes):

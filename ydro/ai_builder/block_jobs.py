@@ -63,7 +63,7 @@ def queue_edit(edit, *, local_hero_film=False, hero_options=None, manual=None, s
     profile="cinema" if p.style in ("auto","cinema","3d") else "premium" if p.style=="premium" else "standard"
     payload={
         "version":1,"kind":"block_edit","project_id":str(edit.id),
-        "name":p.name,"prompt":p.prompt,"profile":profile,
+        "name":p.name,"prompt":p.prompt,"profile":profile,"pages":p.pages,
         "asset_style":"realistic","hero_mode":"auto","require_model":False,
         "base_run":edit.base_run,"block":edit.block,"instruction":edit.instruction,
         "upgrade_motion":edit.upgrade_motion,"created_at":timezone.now().isoformat()

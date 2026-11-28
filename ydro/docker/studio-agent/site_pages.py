@@ -95,7 +95,7 @@ def prompt_contract(pages):
     return (
         "\nMULTIPAGE CONTRACT (mandatory, real separate HTML documents, not tabs or anchors): "
         + json.dumps(pages, ensure_ascii=False)
-        + "\nKeep the existing App.vue cinematic home and its required overview sections. "
+        + "\nKeep the existing App.vue cinematic home and its required overview sections; provide a static p.hero-lede (meaningful home description) and a single h1.  "
         "Create exactly src/pages/<slug>.vue for every additional page in the plan. "
         "Each component contains substantive unique content, exactly one literal h1, a static "
         "p.page-lede describing the page, and one non-nested semantic section with literal "

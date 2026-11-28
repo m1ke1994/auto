@@ -28,12 +28,18 @@ try {
     console.log('AUDIT_DEVICE: '+name);
     const context=await browser.newContext({viewport:{width,height},reducedMotion,serviceWorkers:'block',acceptDownloads:false});
     const errors=[], blocked=[], missing=[];
+    const previewPrefix='/__tn_preview__/';
+    let nestedPreview=false;
     await context.route('**/*',async route=>{
       try {
         const url=new URL(route.request().url());
         if(url.origin!==origin) { blocked.push(url.origin); return await route.abort(); }
         if(route.request().method()!=='GET') return await route.abort();
-        const relative=decodeURIComponent(url.pathname).replace(/^\/+/,'') || 'index.html';
+        if(nestedPreview&&!url.pathname.startsWith(previewPrefix)){
+          missing.push('Escaped preview prefix: '+url.pathname.slice(0,180));
+          return await route.fulfill({status:404,body:'Outside preview'});
+        }
+        const relative=decodeURIComponent(nestedPreview?url.pathname.slice(previewPrefix.length):url.pathname).replace(/^\/+/,'') || 'index.html';
         const path=await realpath(resolve(root,relative));
         if(!path.startsWith(root+sep)) return await route.abort();
         const body=await readFile(path);
@@ -552,7 +558,8 @@ try {
     let pages=[];
     if(report.pagePlan){
       stage=name+' multipage audit';
-      pages=await auditPages({page,root:origin+'/',pages:report.pagePlan,device:name,capture,errors,missing,blocked,contactContract});
+      nestedPreview=true;
+      pages=await auditPages({page,root:origin+previewPrefix,pages:report.pagePlan,device:name,capture,errors,missing,blocked,contactContract});
       checks.multipage=pages.length===report.pagePlan.length&&pages.every(p=>p.passed);
     }
     report.checks.push({name,checks,pages,film:{enabled:isFilm,pinned:pinnedFilm,compact:compactFilm,smooth:smoothFilm,stableCamera,product:productFilm||directedFilm},metrics:result,sections,navigation,heroFraming,heroObject,aboutMetrics,steps,filmSamples,filmIdle,filmRelease,shortFilm,tabletFilm,sceneDiagnostics,storyVisualLayouts,errors:errors.slice(0,20),missing:missing.slice(0,20),blocked:blocked.slice(0,20)});

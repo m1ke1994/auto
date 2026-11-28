@@ -37,3 +37,9 @@ projects. Existing artifacts are not rewritten. Limitations: no dynamic
 routing/CMS, no arbitrary additional pages after creation, no SSR/prerender,
 no new secondary 3D hero contracts, no guaranteed real-provider visual
 acceptance without a paid generation. Test offline before real AI use.
+
+Per-page visual fields distinguish direct page components and shared components.
+The browser audit runs under a nested preview prefix; requests escaping that
+prefix fail. CI exports a deterministic page fixture in the real agent image,
+builds it with the real site-builder and checks the result in Chromium,
+including a deliberately missing route. This is not a paid AI generation.

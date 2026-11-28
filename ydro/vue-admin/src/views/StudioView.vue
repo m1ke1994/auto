@@ -40,7 +40,8 @@ const blockAvailable=computed(()=>blockCatalog.value?.expected_version===activeV
 const inspectorTab=ref('edit'), expandedPreview=ref(false)
 const visualCatalog=ref(null), visualDraft=ref({}), visualSelected=ref(''), visualNote=ref(''), visualFilter=ref(''), visualFrame=ref(null)
 const visualFields=computed(()=>visualCatalog.value?.fields||[])
-const filteredVisualFields=computed(()=>visualFields.value.filter(f=>!visualFilter.value||f.text.toLowerCase().includes(visualFilter.value.toLowerCase())))
+const visibleVisualFields=computed(()=>visualFields.value.filter(f=>!current.value?.pages?.length||!f.page||f.page==='shared'||f.page===previewPage.value))
+const filteredVisualFields=computed(()=>visibleVisualFields.value.filter(f=>!visualFilter.value||f.text.toLowerCase().includes(visualFilter.value.toLowerCase())))
 const visualField=computed(()=>visualFields.value.find(f=>f.id===visualSelected.value))
 const visualChanges=computed(()=>visualFields.value.flatMap(f=>{
   const d=visualDraft.value[f.id];if(!d)return []
@@ -104,7 +105,7 @@ function sendVisualDraft(){
     const origin=new URL(previewSrc.value,window.location.href).origin
     const changes=visualChanges.value.flatMap(c=>{
       const f=visualFields.value.find(f=>f.id===c.id)
-      if(!f)return []
+      if(!f||!visibleVisualFields.value.some(x=>x.id===f.id))return []
       const message={before:f.text,after:c.text,tag:f.tag}
       if(c.styles!==undefined){
         message.styles=Object.fromEntries(Object.entries(c.styles).filter(([,v])=>typeof v==='string'))
@@ -124,11 +125,11 @@ function receiveVisual(e){
   if(e.data?.type==='tn-visual-ready'){sendVisualDraft();return}
   if(e.data?.type==='tn-visual-page-link'){visualNote.value='Переключите страницу в панели над предпросмотром. Черновик сохранится.';return}
   if(e.data?.type==='tn-visual-applied'){
-    visualNote.value=e.data.applied===visualChanges.value.length?'':'Некоторые тексты нельзя однозначно показать до сборки. Изменения сохранены в черновике.'
+    visualNote.value=e.data.applied===visualChanges.value.filter(c=>visibleVisualFields.value.some(f=>f.id===c.id)).length?'':'Некоторые тексты нельзя однозначно показать до сборки. Изменения сохранены в черновике.'
     return
   }
   if(e.data?.type!=='tn-visual-select')return
-  const matches=visualFields.value.filter(f=>f.text===e.data.text&&f.tag===e.data.tag)
+  const matches=visibleVisualFields.value.filter(f=>f.text===e.data.text&&f.tag===e.data.tag)
   if(matches.length===1){visualSelected.value=matches[0].id;visualFilter.value='';visualNote.value=''}
   else{visualNote.value='Этот элемент динамический или неоднозначный. Выберите доступный текст из списка.'}
 }
@@ -437,7 +438,7 @@ function openPreview(){if(previewSrc.value)window.open(previewSrc.value.split('?
     </aside>
     <main class="panel preview-panel">
       <div class="toolbar"><div class="preview-title"><strong>Предпросмотр</strong><small>{{candidateReady?(compareVersion==='candidate'?'Новая версия':'Действующая версия'):visualMode?'Режим редактирования':historicalVersion?'История':'Действующий сайт'}}</small></div><div class="devices"><button :class="{active:device==='100%'}" :aria-pressed="device==='100%'" @click="device='100%'" aria-label="Компьютер" title="Компьютер"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="13" rx="2"/><path d="M12 16v5m-4 0h8"/></svg></button><button :class="{active:device==='834px'}" :aria-pressed="device==='834px'" @click="device='834px'" aria-label="Планшет" title="Планшет"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M11 18h2"/></svg></button><button :class="{active:device==='390px'}" :aria-pressed="device==='390px'" @click="device='390px'" aria-label="Телефон" title="Телефон"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg></button></div><div class="actions"><button type="button" :aria-pressed="expandedPreview" @click="expandedPreview=!expandedPreview">{{expandedPreview?'Показать редактор':'Развернуть'}}</button><button v-if="cinematic" :disabled="!previewSrc" @click="openPreview">Открыть ↗</button><button v-else :disabled="busy||!revision" @click="publish">Утвердить локально</button><button :disabled="busy||(cinematic?(!previewSrc||!(historicalVersion?historicalVersion.source_archive_available:current.source_archive_available)):!revision)" @click="download">{{candidateReady?'ZIP действующей версии':historicalVersion?'ZIP версии '+historicalVersion.number:'Скачать ZIP'}}</button></div></div>
-      <div v-if="cinematic&&previewPages.length>1" class="preview-pages"><label>Страница<select v-model="previewPage" aria-label="Страница предпросмотра" @change="visualSelected=''"><option v-for="p in previewPages" :key="p.slug" :value="p.slug">{{p.title}}</option></select></label><small>{{previewPages.length}} страниц · {{previewPage==='home'?'index.html':previewPage+'.html'}}</small></div>
+      <div v-if="cinematic&&previewPages.length>1" class="preview-pages"><label>Страница<select v-model="previewPage" aria-label="Страница предпросмотра" @change="visualSelected='';visualFilter='';visualNote=''"><option v-for="p in previewPages" :key="p.slug" :value="p.slug">{{p.title}}</option></select></label><small>{{previewPages.length}} страниц · {{previewPage==='home'?'index.html':previewPage+'.html'}}</small></div>
       <div v-if="editingBlock" class="preview-job-status" role="status"><span>{{blockPhaseNames[blockEdit.stage]||'Выполняется правка'}}</span><div class="progress-track"><span :style="{width:blockProgress+'%'}"/></div><strong>{{blockProgress}}%</strong></div>
       <div v-if="historicalVersion&&!candidateReady" class="version-preview-label"><span>Предпросмотр версии {{historicalVersion.number}} · действующий сайт не изменён</span><button class="text-button" @click="historyPreview=null">Вернуться</button></div>
       <div v-if="cinematic&&generating" class="waiting">

@@ -77,7 +77,8 @@ export async function auditPages({page,root,pages,device,capture,errors,missing,
           contactKeys:[...document.querySelectorAll('footer [data-tn-contact]')].map(e=>e.dataset.tnContact)
         };
       });
-      row.metrics=info;
+      const {ids,hrefs,layoutLinks,...metrics}=info;
+      row.metrics={...metrics,linkCount:hrefs.length,idCount:ids.length};
       row.checks.content=info.headings.length===1&&info.headings[0].length>=3&&info.text>=60&&(plan.slug==='home'||info.secondary===plan.slug);
       row.checks.metadata=!!info.title&&info.description.length>=10&&!titles.has(info.title)&&(plan.slug==='home'||info.title===plan.title);
       titles.add(info.title);
@@ -165,7 +166,7 @@ export async function auditPages({page,root,pages,device,capture,errors,missing,
   }
   for(const row of details){
     const bad=(linkGraph.get(row.file)||[]).filter(l=>l.invalid||!identifiers.has(l.file)||(l.fragment&&!identifiers.get(l.file)?.has(l.fragment)));
-    row.brokenLinks=bad.slice(0,20);
+    row.brokenLinks=bad.slice(0,20).map(l=>({...l,raw:String(l.raw||'').slice(0,240),fragment:l.fragment?.slice(0,160)}));
     row.checks.localLinks=linkGraph.has(row.file)&&bad.length===0;
     row.passed=Object.values(row.checks).every(v=>v===true);
     if(!row.passed)console.log('AUDIT_PAGE_FAILED: '+device+' '+row.file+' '+JSON.stringify({failed:Object.keys(row.checks).filter(k=>!row.checks[k]),issues:row.issues,brokenLinks:row.brokenLinks}));

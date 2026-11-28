@@ -61,3 +61,6 @@ class PageTests(unittest.TestCase):
 
 if __name__=="__main__":
     unittest.main()
+
+
+# CI fixture exporter uses the same SiteStore, no provider or network.
