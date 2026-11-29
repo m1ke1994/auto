@@ -26,7 +26,6 @@ try{
   await form.locator('select').nth(1).selectOption(profile)
   await form.locator('input[required]').fill(name)
   await form.locator('textarea[required]').fill(prompt)
-  await form.getByTestId('no-contacts').check()
   await form.locator('details.advanced summary').click()
   await form.locator('select').nth(2).selectOption(hero)
   await form.locator('select').nth(3).selectOption(assetStyle)
