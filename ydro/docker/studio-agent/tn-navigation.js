@@ -6,7 +6,7 @@ const STYLE_TEXT=[
 'header[data-tn-header] nav[data-tn-mobile-nav]{position:absolute!important;top:calc(100% + 8px)!important;left:0!important;right:0!important;z-index:10000!important;display:none!important;flex-direction:column!important;align-items:stretch!important;gap:4px!important;max-height:min(72svh,520px)!important;overflow-y:auto!important;overscroll-behavior:contain;padding:12px!important;border:1px solid color-mix(in srgb,currentColor 18%,transparent)!important;border-radius:16px!important;background:var(--tn-menu-surface,var(--header-bg,Canvas))!important;color:var(--tn-menu-text,CanvasText)!important;box-shadow:0 16px 40px rgb(0 0 0 / .2)!important;backdrop-filter:blur(16px);visibility:hidden!important;opacity:0!important;pointer-events:none!important}',
 'header[data-tn-header] nav[data-tn-mobile-nav]>ul,header[data-tn-header] nav[data-tn-mobile-nav]>ol,header[data-tn-header] nav[data-tn-mobile-nav]>div{display:flex!important;flex-direction:column!important;align-items:stretch!important;width:100%!important;gap:4px!important}',
 'header[data-tn-header][data-tn-menu-open="true"] nav[data-tn-mobile-nav]{display:flex!important;visibility:visible!important;opacity:1!important;pointer-events:auto!important}',
-'header[data-tn-header] nav[data-tn-mobile-nav] a[href]{display:flex!important;align-items:center;min-height:44px;max-width:100%;padding:10px 12px;border-radius:10px;color:inherit;text-decoration:none;overflow-wrap:anywhere}',
+'header[data-tn-header] nav[data-tn-mobile-nav] a[href]{display:flex!important;align-items:center;min-height:44px;max-width:100%;padding:10px 12px;border-radius:10px;color:inherit;text-decoration:none;overflow-wrap:anywhere;visibility:visible!important;opacity:1!important;pointer-events:auto!important}',
 'header[data-tn-header] nav[data-tn-mobile-nav] a[href]:hover,header[data-tn-header] nav[data-tn-mobile-nav] a[href]:focus-visible{background:color-mix(in srgb,currentColor 10%,transparent)}',
 '}','@media(min-width:761px){header[data-tn-header] button[data-tn-menu-toggle]{display:none!important}}'
 ].join('\n');
@@ -24,7 +24,6 @@ export function installMobileNavigation(){
   const buttons=[...header.querySelectorAll('button[data-tn-menu-toggle]')];let next=buttons[0]||null;
   if(!next){next=document.createElement('button');next.type='button';next.dataset.tnMenuToggle='';next.textContent='Меню';(nav.parentElement||header).insertBefore(next,nav);}
   for(const duplicate of buttons.slice(1)){duplicate.removeAttribute('data-tn-menu-toggle');duplicate.setAttribute('aria-hidden','true');duplicate.tabIndex=-1;}
-  if(next.parentElement!==(nav.parentElement||header))(nav.parentElement||header).insertBefore(next,nav);
   if(toggle!==next){if(toggle&&handler)toggle.removeEventListener('click',handler,true);toggle=next;handler=e=>{e.preventDefault();e.stopImmediatePropagation();setOpen(!opened);};toggle.addEventListener('click',handler,true);}
   toggle.type='button';toggle.dataset.tnMenuRuntime='true';if(window.getComputedStyle(header).position==='static')header.style.position='relative';setOpen(opened);
  }
