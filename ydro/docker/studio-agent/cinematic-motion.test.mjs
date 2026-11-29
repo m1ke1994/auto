@@ -4,7 +4,7 @@ import {
   MOTION_PRESETS, LIGHTING_PRESETS, presetShots, heroMotionShots, cameraTrackProgress,
   heroFilmProgress, pinnedFilmFrame, centeredViewOffset, smoothScrollProgress,
   scrollFrameElapsed, modelPixelRatio, needsTransformPin, stableFilmCameraTrack,
-  filmCameraDistance, filmCameraPose, filmCaptionOpacity, resolvedFilmDirection,
+  filmCameraDistance, filmCameraDistanceScale, filmCameraPose, filmCaptionOpacity, resolvedFilmDirection,
 } from './cinematic-motion.js'
 
 test('all presets are bounded, deterministic and genuinely distinct',()=>{
@@ -165,6 +165,14 @@ test('scroll easing converges in both directions without overshoot or endless RA
   assert.equal(smoothScrollProgress(.5,.5,16),.5)
   assert.ok(Math.abs(smoothScrollProgress(smoothScrollProgress(0,1,16),1,16)-smoothScrollProgress(0,1,32))<1e-10)
 })
+test('mobile stable-film framing uses a bounded tighter fit while desktop remains unchanged',()=>{
+  assert.equal(filmCameraDistanceScale(390),.92)
+  assert.equal(filmCameraDistanceScale(760),.92)
+  assert.equal(filmCameraDistanceScale(761),1)
+  assert.equal(filmCameraDistanceScale(1440),1)
+  assert.equal(filmCameraDistanceScale(Infinity),1)
+})
+
 test('drawing buffer is bounded and CSS viewport is independent of DPR',()=>{
   for(const [w,h,dpr,mobile] of [[1440,900,2,false],[3840,2160,2,false],[390,844,3,true],[760,1000,3,true]]){
     const ratio=modelPixelRatio(w,h,dpr,mobile)
