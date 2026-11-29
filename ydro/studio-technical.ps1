@@ -17,14 +17,15 @@ $prompt64=[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($Prompt))
 $checksPath=Join-Path $PSScriptRoot "docker/studio-agent/technical-checks.json"
 if (!(Test-Path -LiteralPath $checksPath -PathType Leaf)) { throw "Shared technical-repair allowlist is missing: $checksPath" }
 $checksJson=Get-Content -LiteralPath $checksPath -Raw -Encoding UTF8
-$repairableChecks=@(ConvertFrom-Json -InputObject $checksJson)
-$invalidRepairableChecks=@()
-foreach($check in $repairableChecks){
-    if($check -isnot [string] -or [string]::IsNullOrWhiteSpace([string]$check)){
-        $invalidRepairableChecks+=([string]$check)
+$parsedChecks=ConvertFrom-Json -InputObject $checksJson
+$repairableChecks=@()
+foreach($check in $parsedChecks){
+    if($check -isnot [string] -or [string]::IsNullOrWhiteSpace($check)){
+        throw "Shared technical-repair allowlist contains a non-string or empty entry: $checksPath"
     }
+    $repairableChecks+= $check
 }
-if ($repairableChecks.Count -eq 0 -or $invalidRepairableChecks.Count -gt 0) {
+if ($repairableChecks.Count -lt 10 -or $repairableChecks -notcontains "rendered" -or $repairableChecks -notcontains "heroFilm") {
     throw "Shared technical-repair allowlist is invalid: $checksPath"
 }
 for ($attempt=0; $attempt -le $MaxTechnicalRepairs; $attempt++) {
