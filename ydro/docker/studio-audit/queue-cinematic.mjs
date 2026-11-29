@@ -8,6 +8,14 @@ const profile=({premium:'cinema','3d':'cinema'})[requestedProfile]||requestedPro
 const hero=process.env.STUDIO_PROJECT_HERO||'auto'
 const assetStyle=process.env.STUDIO_PROJECT_ASSET_STYLE||'realistic'
 const requireModel=/^(1|true|yes)$/i.test(process.env.STUDIO_PROJECT_REQUIRE_MODEL||'false')
+const multipage=/^(1|true|yes)$/i.test(process.env.STUDIO_PROJECT_MULTIPAGE||'false')
+const pagePlan=[
+  ['О студии','about'],
+  ['Услуги','services'],
+  ['Специалисты','specialists'],
+  ['Преимущества','benefits'],
+  ['Контакты','contacts'],
+]
 if(!email||!password||!name||!prompt)throw new Error('Credentials, project name and prompt are required')
 const browser=await chromium.launch({headless:true})
 const page=await browser.newPage({viewport:{width:1440,height:1000}})
@@ -26,6 +34,17 @@ try{
   await form.locator('select').nth(1).selectOption(profile)
   await form.locator('input[required]').fill(name)
   await form.locator('textarea[required]').fill(prompt)
+  if(multipage){
+    await form.getByRole('button',{name:/Многостраничный сайт/}).click()
+    const addPage=form.getByRole('button',{name:/Добавить страницу/})
+    while(await form.locator('.page-plan-row').count()<pagePlan.length)await addPage.click()
+    const rows=form.locator('.page-plan-row')
+    for(let i=0;i<pagePlan.length;i++){
+      const inputs=rows.nth(i).locator('input')
+      await inputs.nth(0).fill(pagePlan[i][0])
+      await inputs.nth(1).fill(pagePlan[i][1])
+    }
+  }
   await form.locator('details.advanced summary').click()
   await form.locator('select').nth(2).selectOption(hero)
   await form.locator('select').nth(3).selectOption(assetStyle)
