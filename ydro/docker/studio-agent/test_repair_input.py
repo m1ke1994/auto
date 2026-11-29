@@ -6,7 +6,7 @@ from pathlib import Path
 from site_store import SiteStore
 from media import MediaLibrary
 from models3d import ModelLibrary
-from repair_input import restore, technical_notes, critic_notes, photo_repair_allowed
+from repair_input import restore, technical_notes, critic_notes, photo_repair_allowed, TECHNICAL_CHECKS
 
 class RepairTests(unittest.TestCase):
     def test_restore_source_and_remove_model(self):
@@ -94,6 +94,25 @@ class RepairTests(unittest.TestCase):
             p.write_text(json.dumps(report),encoding="utf-8")
             notes=critic_notes(p)
             self.assertFalse(photo_repair_allowed({},notes))
+
+    def test_technical_hero_failures_share_allowlist_and_keep_film_diagnostics(self):
+        self.assertIn("heroFilm", TECHNICAL_CHECKS)
+        self.assertIn("heroBackgroundCenter", TECHNICAL_CHECKS)
+        self.assertIn("heroFullTurn", TECHNICAL_CHECKS)
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)/"failure.json"
+            data={"kind":"tracknode-technical-failure","stage":"audit",
+                  "audit":{"passed":False,"checks":[
+                    {"name":"desktop","checks":{"heroFilm":True},"film":{"enabled":True,"pinned":True}},
+                    {"name":"mobile","checks":{"heroFilm":False},"film":{"enabled":True,"pinned":True},
+                     "filmSamples":[{"fraction":1,"progress":.9999,"coverage":.5242,"clipped":False}],
+                     "filmRelease":{"top":-295.8,"bottom":548.1,"viewport":844}}]}}
+            p.write_text(json.dumps(data),encoding="utf-8")
+            notes=json.loads(technical_notes(p))
+            mobile=next(device for device in notes["devices"] if device["name"]=="mobile")
+            self.assertEqual(mobile["failed"],["heroFilm"])
+            self.assertAlmostEqual(mobile["filmSamples"][0]["coverage"],.5242)
+            self.assertEqual(mobile["filmRelease"]["viewport"],844)
 
     def test_technical_diagnostics_reject_infrastructure(self):
         with tempfile.TemporaryDirectory() as d:
