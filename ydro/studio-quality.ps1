@@ -89,6 +89,13 @@ while ($true) {
     $checkpoint=Join-Path $out "source-checkpoint.zip"
     $sourceFailure=Join-Path $out "source-failure.json"
     $generationLogText=if(Test-Path -LiteralPath $generationLog -PathType Leaf){Get-Content -LiteralPath $generationLog -Raw -Encoding UTF8}else{""}
+    if ($generationExit -ne 0 -and (Test-Path -LiteralPath $checkpoint -PathType Leaf) -and !(Test-Path -LiteralPath (Join-Path $out 'tracknode-agent-site.zip'))) {
+        Write-Host "OFFLINE_SOURCE_RECOVERY_START: generator exit=$generationExit; no paid retry"
+        & docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --memory 1g --pids-limit 128 --tmpfs '/tmp:rw,size=64m' -v "$($checkpoint):/recovery-source.zip:ro" -v "$($out):/output" --entrypoint python tracknode20-agent-openhands /opt/studio-agent/offline_recovery.py checkpoint $Profile | Out-Host
+        $recoveryExit=$LASTEXITCODE
+        if($recoveryExit -eq 0 -and (Test-Path -LiteralPath (Join-Path $out 'tracknode-agent-site.zip') -PathType Leaf)){$generationExit=0}
+        else{Write-Warning 'Saved source is not complete enough for safe offline recovery; original checkpoint retained.'}
+    }
     if ($generationExit -eq 0 -or ($generationExit -eq 42 -and (Test-Path -LiteralPath $sourceFailure -PathType Leaf))) { break }
 
     $nonRecoverablePattern='(?i)(AuthenticationError|status_code\s*=\s*(401|403)|invalid api key|unauthorized|ENOSPC|ENOMEM|EACCES|EPERM|out of memory|no space left|docker daemon|OCI runtime|failed to start container)'

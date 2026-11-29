@@ -19,3 +19,13 @@ compiler owns caption timing and markup, while the agent owns the design,
 actual content and assets. Structural failures remain failures, with compiler
 and source details printed in the job log and surfaced in the final error.
 This does not change budgets or allow automatic paid retries.
+
+## Offline recovery before a paid repair
+
+A complete checkpoint can be exported using a network-disabled container and
+normal source validation. This is attempted before paid recovery. A partial
+checkpoint remains rejected; no checks are skipped. The original source ZIP
+is retained. After refreshing the runtime, studio-recover-camera.ps1 can rebuild
+an earlier cinema export in a new run directory, replacing only the trusted
+camera files. Normal build and browser checks are mandatory. The report now
+identifies exact film samples with framing violations, with unchanged limits.

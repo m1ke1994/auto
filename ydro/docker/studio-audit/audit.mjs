@@ -460,6 +460,7 @@ try {
     }),contactContract);
     checks.heroCTA=sections.some(x=>x.id==='home'&&x.cta);
     checks.heroLayout=heroLayout;
+    const heroFilmFailures=[];
     if(pinnedFilm){
       const first=filmSamples[0],last=filmSamples[8],reverse=filmSamples[9],quarter=filmSamples[2],middle=filmSamples[4],late=filmSamples[7];
       const forward=filmSamples.slice(0,9);
@@ -470,6 +471,11 @@ try {
       const trackSizes=({focused:[3.5,4.5],balanced:[3.8,4.8],calm:[4.5,5.5]})[first.speed];
       const compactTrackOk=!compactFilm||(backgroundFilm&&filmSamples.every(s=>Math.abs(s.trackHeight-s.viewportHeight*(directedFilm?trackSizes?.[s.viewportWidth<=760?0:1]:s.viewportWidth<=760?1.8:2.2))<=3));
       const smoothOk=!smoothFilm||(filmIdle&&filmIdle.before>0&&filmIdle.extraFrames>=0&&filmIdle.extraFrames<=1&&filmSamples.every(s=>((s.pinMode==='native'&&s.screenPosition==='sticky')||(s.pinMode==='transform'&&s.screenPosition==='absolute'))&&s.bufferResizes===first.bufferResizes&&s.bufferResizes>0&&s.bufferWidth===first.bufferWidth&&s.bufferHeight===first.bufferHeight));
+      for(const sample of filmSamples){
+        if(!sample.framed||sample.clipped||!Number.isFinite(sample.coverage)||sample.coverage<.55||sample.coverage>.98){
+          heroFilmFailures.push({fraction:sample.fraction,check:'framing',coverage:sample.coverage,framed:sample.framed,clipped:sample.clipped,expectedCoverage:[.55,.98]});
+        }
+      }
       checks.heroFilm=filmSamples.length===10&&filmSamples.every(s=>s.framed&&!s.clipped&&s.coverage>=.55&&s.coverage<=.98&&Math.abs(s.screenTop)<=3&&Math.abs(s.screenHeight-s.viewportHeight)<=3&&s.screenWidth>=s.viewportWidth*.97&&Math.abs(s.modelTop)<=3&&s.height>=s.viewportHeight*.97&&s.width>=s.viewportWidth*.97&&s.canvasHeight>=s.viewportHeight*.97&&s.canvasWidth>=s.viewportWidth*.97&&Number.isFinite(s.objectYaw))&&
         first.title<=.01&&first.description<=.01&&first.actions<=.01&&first.actualTitle<=.01&&first.actualDescription<=.01&&first.actualActions<=.01&&quarter.title>.5&&quarter.actualTitle>.5&&quarter.description<=.01&&captionsReady&&compactTrackOk&&smoothOk&&(!stableCamera||filmSamples.every(s=>s.scrollBehavior==='auto'&&['fixed','track'].includes(s.cameraMode)&&s.cameraDistance>0))&&last.textVisible&&
         Math.abs(last.objectYaw-first.objectYaw-last.turn)<=1&&forward.every((s,i)=>i===0||Math.abs(s.objectYaw-forward[i-1].objectYaw-first.turn/8)<=1.5)&&Math.abs(reverse.objectYaw-quarter.objectYaw)<=1&&
@@ -509,7 +515,7 @@ try {
             changes(0,3)&&changes(8,11)&&(!productFilm||first.direction==='universal'||quarter.centerX-filmSamples[6].centerX>.1);
         }
         if(!checks.heroFilm||!checks.heroFullTurn){
-          console.log('FILM_DIAGNOSTICS: '+JSON.stringify({device:name,captionsReady,compactTrackOk,smoothOk,filmIdle,filmRelease,shortFilm,samples:filmSamples.map(s=>({fraction:s.fraction,progress:s.progress,targetProgress:s.targetProgress,angle:s.objectYaw,expectedAngle:origin+s.fraction*expectedTurn,frameElapsed:s.frameElapsed,cameraMode:s.cameraMode,cameraDistance:s.cameraDistance,screenTop:s.screenTop,pinMode:s.pinMode,bufferResizes:s.bufferResizes,coverage:s.coverage,clipped:s.clipped}))}))
+          console.log('FILM_DIAGNOSTICS: '+JSON.stringify({device:name,failures:heroFilmFailures,captionsReady,compactTrackOk,smoothOk,filmIdle,filmRelease,shortFilm,samples:filmSamples.map(s=>({fraction:s.fraction,progress:s.progress,targetProgress:s.targetProgress,angle:s.objectYaw,expectedAngle:origin+s.fraction*expectedTurn,frameElapsed:s.frameElapsed,cameraMode:s.cameraMode,cameraDistance:s.cameraDistance,screenTop:s.screenTop,pinMode:s.pinMode,bufferResizes:s.bufferResizes,coverage:s.coverage,clipped:s.clipped}))}))
         }
       }
     } else if(isFilm){
@@ -562,7 +568,7 @@ try {
       pages=await auditPages({page,root:origin+previewPrefix,pages:report.pagePlan,device:name,capture,errors,missing,blocked,contactContract});
       checks.multipage=pages.length===report.pagePlan.length&&pages.every(p=>p.passed);
     }
-    report.checks.push({name,checks,pages,film:{enabled:isFilm,pinned:pinnedFilm,compact:compactFilm,smooth:smoothFilm,stableCamera,product:productFilm||directedFilm},metrics:result,sections,navigation,heroFraming,heroObject,aboutMetrics,steps,filmSamples,filmIdle,filmRelease,shortFilm,tabletFilm,sceneDiagnostics,storyVisualLayouts,errors:errors.slice(0,20),missing:missing.slice(0,20),blocked:blocked.slice(0,20)});
+    report.checks.push({name,checks,pages,film:{enabled:isFilm,pinned:pinnedFilm,compact:compactFilm,smooth:smoothFilm,stableCamera,product:productFilm||directedFilm},metrics:result,sections,navigation,heroFraming,heroObject,aboutMetrics,steps,filmSamples,heroFilmFailures,filmIdle,filmRelease,shortFilm,tabletFilm,sceneDiagnostics,storyVisualLayouts,errors:errors.slice(0,20),missing:missing.slice(0,20),blocked:blocked.slice(0,20)});
     await context.close();
   }
 } catch(error){report.error=String(error).slice(0,700);report.errorStage=stage;}
