@@ -40,6 +40,8 @@ const blockAvailable=computed(()=>blockCatalog.value?.expected_version===activeV
 const inspectorTab=ref('edit'), expandedPreview=ref(false)
 const visualCatalog=ref(null), visualDraft=ref({}), visualSelected=ref(''), visualNote=ref(''), visualFilter=ref(''), visualFrame=ref(null)
 const visualUndo=ref([]), visualRedo=ref([]), draftStored=ref(true)
+const structureForm=ref({section_id:'',title:'',body:''})
+const structureCatalog=computed(()=>visualCatalog.value?.structure||null)
 const mediaSelected=ref(''),mediaAlt=ref(''),mediaData=ref(''),mediaPreview=ref(''),mediaProcessing=ref(false),mediaError=ref('')
 let mediaReadToken=0
 const mediaFields=computed(()=> (visualCatalog.value?.images||[]).filter(f=>!current.value?.pages?.length||!f.page||f.page==='shared'||f.page===previewPage.value))
@@ -99,7 +101,7 @@ function resetMedia(){
   mediaPreview.value=''
 }
 function resetVisual(){
-  resetMedia()
+  resetMedia();structureForm.value={section_id:'',title:'',body:''}
   visualCatalog.value=null;visualDraft.value={};visualSelected.value='';visualNote.value='';visualFilter.value='';visualUndo.value=[];visualRedo.value=[];draftStored.value=true
 }
 function browserDraftStorage(){try{return window.sessionStorage}catch{return null}}
@@ -245,6 +247,21 @@ function saveMedia(){
     apply(data.data);inspectorTab.value='edit';compareVersion.value='candidate';await refresh()
   })
 }
+function openPages(){
+  inspectorTab.value='pages'
+  if(current.value?.source_archive_available)openVisual('pages')
+}
+function saveStructure(action,sectionId){
+  if(busy.value||activeJob.value||editingBlock.value||candidateReady.value||visualWorkerUnavailable.value||!structureCatalog.value||previewPage.value!=='home'||blockIfVisualDraft())return
+  const operation=action==='add'?{action,...structureForm.value}:{action,section_id:sectionId}
+  if(action==='delete'&&!window.confirm('Удалить раздел '+sectionId+' из новой версии? Действующая версия сохранится.'))return
+  run(async()=>{
+    const result=await http.post(base+current.value.id+'/visual-save/',{
+      expected_version:visualCatalog.value.expected_version,source_fingerprint:visualCatalog.value.source_fingerprint,structure:operation
+    })
+    apply(result.data);structureForm.value={section_id:'',title:'',body:''};inspectorTab.value='edit';compareVersion.value='candidate';await refresh()
+  })
+}
 function saveVisual(){
   if(!visualChanges.value.length||visualChanges.value.some(c=>c.text.trim().length<2)||activeJob.value||editingBlock.value||candidateReady.value)return
   run(async()=>{
@@ -312,7 +329,7 @@ function decideBlock(editId,action){run(async()=>{
   const id=current.value.id, version=activeVersion.value?.id
   const data=(await http.post(base+id+'/block-edits/'+editId+'/'+action+'/')).data
   if(action==='accept'||action==='rollback'){const storage=browserDraftStorage();if(storage)clearDraft(storage,id,version)}
-  apply(data);resetVisual();historyPreview.value=null;compareVersion.value='candidate';await refresh()
+  apply(data);if(action!=='discard'||draftStored.value)resetVisual();historyPreview.value=null;compareVersion.value='candidate';await refresh()
 })}
 const cinematic=computed(()=>current.value?.engine==='cinematic')
 const generating=computed(()=>['queued','running'].includes(current.value?.generation_status))
@@ -497,7 +514,7 @@ function openPreview(){if(previewSrc.value)window.open(previewSrc.value.split('?
         <button type="button" :class="{active:inspectorTab==='visual'}" :aria-pressed="inspectorTab==='visual'" :disabled="busy||editingBlock||candidateReady||generating||current.generation_status!=='complete'" @click="visualCatalog?inspectorTab='visual':openVisual()">Визуально <i v-if="visualChanges.length" class="draft-dot" aria-label="Есть черновик"></i></button>
         <button type="button" :class="{active:inspectorTab==='edit'}" :aria-pressed="inspectorTab==='edit'" @click="inspectorTab='edit'">ИИ-правка</button>
         <button type="button" :class="{active:inspectorTab==='media'}" :aria-pressed="inspectorTab==='media'" :disabled="busy||editingBlock||candidateReady||generating||current.generation_status!=='complete'" @click="openVisual('media')">Медиа</button>
-        <button type="button" :class="{active:inspectorTab==='pages'}" :aria-pressed="inspectorTab==='pages'" :disabled="busy||editingBlock||candidateReady||generating||current.generation_status!=='complete'" @click="inspectorTab='pages'">Страницы</button>
+        <button type="button" :class="{active:inspectorTab==='pages'}" :aria-pressed="inspectorTab==='pages'" :disabled="busy||editingBlock||candidateReady||generating||current.generation_status!=='complete'" @click="openPages">Страницы</button>
         <button type="button" :class="{active:inspectorTab==='versions'}" :aria-pressed="inspectorTab==='versions'" :disabled="busy||editingBlock||candidateReady||generating" @click="inspectorTab='versions'">Версии</button>
         <button type="button" :class="{active:inspectorTab==='info'}" :aria-pressed="inspectorTab==='info'" @click="inspectorTab='info'">О проекте</button>
       </div></div>
@@ -549,7 +566,28 @@ function openPreview(){if(previewSrc.value)window.open(previewSrc.value.split('?
         <p v-else-if="!editorPageBlocks.length" class="muted">Нет доступных разделов для безопасной правки.</p>
         <div class="editor-scope-list"><button v-for="b in editorPageBlocks" :key="b[0]" type="button" @click="editScope(b[0])"><span>{{b[1]}}</span><small>{{b[2]==='shared'?'Общий блок':'ИИ-правка'}}</small></button></div>
         <button type="button" :disabled="busy" @click="visualCatalog?inspectorTab='visual':openVisual()">Редактировать текст и оформление</button>
-        <p class="muted">Выбирайте существующие страницы и блоки. Изменение структуры страниц пока не поддерживается.</p>
+        <section v-if="previewPage==='home'&&structureCatalog" class="editor-structure-panel">
+          <div class="section-heading"><strong>Порядок и состав главной</strong><small>Без ИИ</small></div>
+          <p class="editor-hint">Изменения структуры сначала собираются в отдельную версию. Обязательные и связанные разделы защищены.</p>
+          <div v-for="row in structureCatalog.sections" :key="row.id" class="structure-row">
+            <strong>{{blockOptions.find(b=>b[0]===row.id)?.[1]||row.id}}</strong>
+            <div class="structure-actions">
+              <button type="button" :disabled="busy||activeJob||visualWorkerUnavailable||!row.can_up" :aria-label="'Выше: '+row.id" @click="saveStructure('up',row.id)">↑</button>
+              <button type="button" :disabled="busy||activeJob||visualWorkerUnavailable||!row.can_down" :aria-label="'Ниже: '+row.id" @click="saveStructure('down',row.id)">↓</button>
+              <button v-if="row.can_delete" type="button" :disabled="busy||activeJob||visualWorkerUnavailable" :aria-label="'Удалить: '+row.id" @click="saveStructure('delete',row.id)">Удалить</button>
+            </div>
+          </div>
+          <details v-if="structureCatalog.can_add" class="advanced">
+            <summary>Добавить текстовый раздел</summary>
+            <form @submit.prevent="saveStructure('add')">
+              <label>Адрес раздела<input v-model.trim="structureForm.section_id" required maxlength="48" pattern="[a-z][a-z0-9-]{0,47}" placeholder="project-details"></label>
+              <label>Заголовок<input v-model.trim="structureForm.title" minlength="2" maxlength="120" required></label>
+              <label>Описание<textarea v-model.trim="structureForm.body" minlength="10" maxlength="1200" rows="3" required placeholder="Один абзац текста"></textarea></label>
+              <button type="submit" class="primary" :disabled="busy||activeJob||visualWorkerUnavailable">Собрать версию</button>
+            </form>
+          </details>
+        </section>
+        <p class="muted">Отдельные страницы можно выбирать и редактировать. Создание и удаление HTML-страниц после генерации пока не поддерживается.</p>
       </section>
       <section v-if="cinematic&&inspectorTab==='versions'&&current.generation_status==='complete'" class="version-history">
         <div class="section-heading"><span>История версий</span><button type="button" class="text-button" @click="historyPreview=null">Текущая</button></div>
@@ -790,4 +828,9 @@ function openPreview(){if(previewSrc.value)window.open(previewSrc.value.split('?
 
 .editor-media-panel{min-width:0}
 .editor-media-preview{display:block;width:100%;max-height:210px;object-fit:contain;border-radius:10px;background:#0b1320;border:1px solid var(--line);margin:10px 0}
+
+.editor-structure-panel{display:grid;gap:8px;padding-top:12px;border-top:1px solid var(--line);min-width:0}
+.structure-row{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;min-width:0;border-bottom:1px solid var(--line);padding:6px 0}
+.structure-row strong{font-size:12px;overflow-wrap:anywhere;min-width:0}
+.structure-actions{display:flex;gap:4px;flex-wrap:wrap}.structure-actions button{padding:5px 8px}
 </style>
