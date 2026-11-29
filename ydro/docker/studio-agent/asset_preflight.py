@@ -105,7 +105,10 @@ def validate_plan(data,hero="auto",force_model=False):
     mode=mode.strip().lower() if isinstance(mode,str) else ""
     if hero!="auto": mode=hero
     require(mode in MODES,"Invalid hero mode.")
-    required=bool_field(data["required"],"required") or force_model
+    # The planner is untrusted for availability policy: it may recommend a 3D asset,
+    # but only an explicit operator/user flag may make that asset mandatory.
+    bool_field(data["required"],"required")
+    required=force_model
     use_model=bool_field(data["use_model"],"use_model")
     require(isinstance(data["subject"],str) and isinstance(data["direction"],str),"Invalid subject or design description.")
     subject=data["subject"].strip()[:160]
