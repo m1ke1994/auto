@@ -154,24 +154,29 @@ export function needsTransformPin(overflowModes) {
 export function stableFilmCameraTrack(corners,yaw,pitch,start,turn,aspect,fov=38,direction='legacy'){
   const radians=Math.PI/180
   const tv=Math.tan(fov*radians/2),th=tv*aspect
-  const count=Math.max(2,Math.ceil(Math.abs(turn))+1,direction==='legacy'?2:121)
+  // CinemaModel applies filmCameraPose to every stable-camera frame, including
+  // legacy exports. Fit against the same pose and dolly multiplier so the
+  // runtime cannot zoom the model below the promised coverage after fitting.
+  const count=Math.max(121,Math.ceil(Math.abs(turn))+1)
   const samples=Array.from({length:count},(_,i)=>{
-    const pose=direction==='legacy'?null:filmCameraPose(i/(count-1),direction)
-    const cy=pose?Math.cos((yaw+pose.yaw)*radians):Math.cos(yaw*radians)
-    const sy=pose?Math.sin((yaw+pose.yaw)*radians):Math.sin(yaw*radians)
-    const cp=pose?Math.cos((pitch+pose.pitch)*radians):Math.cos(pitch*radians)
-    const sp=pose?Math.sin((pitch+pose.pitch)*radians):Math.sin(pitch*radians)
+    const pose=filmCameraPose(i/(count-1),direction)
+    const distanceScale=pose.distance
+    const cy=Math.cos((yaw+pose.yaw)*radians)
+    const sy=Math.sin((yaw+pose.yaw)*radians)
+    const cp=Math.cos((pitch+pose.pitch)*radians)
+    const sp=Math.sin((pitch+pose.pitch)*radians)
     const angle=(start+turn*i/(count-1))*radians,c=Math.cos(angle),s=Math.sin(angle)
     const points=corners.map(([x,y,z])=>{
       const rx=x*c+z*s,rz=z*c-x*s
       return [rx*cy-rz*sy,-rx*sy*sp+y*cp-rz*cy*sp,rx*sy*cp+y*sp+rz*cy*cp]
     })
-    const fit=Math.max(.15,...points.map(([x,y,z])=>z+Math.max(Math.abs(x)/(th*.84),Math.abs(y)/(tv*.84),.15)))
-    return {points,fit}
+    const actualFit=Math.max(.15,...points.map(([x,y,z])=>z+Math.max(Math.abs(x)/(th*.84),Math.abs(y)/(tv*.84),.15)))
+    return {points,fit:actualFit/distanceScale,distanceScale}
   })
   const coverage=(sample,distance)=>{
-    const x=sample.points.map(p=>p[0]/((distance-p[2])*th))
-    const y=sample.points.map(p=>p[1]/((distance-p[2])*tv))
+    const effectiveDistance=distance*sample.distanceScale
+    const x=sample.points.map(p=>p[0]/((effectiveDistance-p[2])*th))
+    const y=sample.points.map(p=>p[1]/((effectiveDistance-p[2])*tv))
     return Math.max(Math.max(...x)-Math.min(...x),Math.max(...y)-Math.min(...y))/2
   }
   const peak=Math.max(...samples.map(s=>s.fit))*1.005
@@ -191,9 +196,9 @@ export function stableFilmCameraTrack(corners,yaw,pitch,start,turn,aspect,fov=38
     if(peak>base[i])blend=Math.min(blend,clamp((lo-base[i])/(peak-base[i]),0,1))
   }
   const distances=base.map(x=>x+(peak-x)*blend)
-  return {distances,mode:blend===1?'fixed':'track',minCoverage:Math.min(...samples.map((s,i)=>coverage(s,distances[i])))}
+  const minCoverage=Math.min(...samples.map((s,i)=>coverage(s,distances[i])))
+  return {distances,mode:blend===1?'fixed':'track',minCoverage}
 }
-
 export function filmCameraDistance(track,progress){
   const index=clamp(progress,0,1)*(track.distances.length-1)
   const a=Math.floor(index),b=Math.min(a+1,track.distances.length-1)
