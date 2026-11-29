@@ -233,6 +233,20 @@ def apply_changes(files, expected, changes):
         raise ManualEditError("Source version changed")
     if not isinstance(changes, list) or not 1 <= len(changes) <= MAX_CHANGES:
         raise ManualEditError("Invalid change count")
+    # Image edits are a separate single-file operation. They use the same
+    # fingerprint, immutable candidate archive and offline build as text edits.
+    if any(isinstance(change, dict) and "image_b64" in change for change in changes):
+        if len(changes) != 1:
+            raise ManualEditError("Replace one image per candidate")
+        if __package__:
+            from .editor_media import replace_image
+        else:
+            from editor_media import replace_image
+        result = replace_image(files, changes[0])
+        meta = json.loads(result["tracknode-agent.json"])
+        meta.update(build_verified=False, visual_verified=False, manual_edit=True)
+        result["tracknode-agent.json"] = json.dumps(meta, ensure_ascii=False).encode("utf-8")
+        return result
     fields = {f["id"]: f for f in catalog(files)}
     edits, seen = {}, set()
     for change in changes:
