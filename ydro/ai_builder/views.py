@@ -568,6 +568,12 @@ class ManualChangeInput(serializers.Serializer):
     id = serializers.RegexField(r"^[0-9a-f]{32}$")
     text = serializers.CharField(min_length=2, max_length=500)
     styles = serializers.DictField(child=serializers.CharField(max_length=16), required=False)
+    image_b64 = serializers.CharField(max_length=1_200_000, required=False, trim_whitespace=False, write_only=True)
+
+    def validate(self, attrs):
+        if 'image_b64' in attrs and 'styles' in attrs:
+            raise serializers.ValidationError('Image and style changes must be separate.')
+        return attrs
 
 
 class ManualEditInput(serializers.Serializer):
@@ -589,11 +595,13 @@ class VisualFields(StudioView):
         try:
             files = read_source(dist.parent / "tracknode-agent-site.zip")
             fields = public_fields(files)
+            from .editor_media import public_images
+            images = public_images(files)
         except (OSError, ValueError, UnicodeError, zipfile.BadZipFile, RuntimeError, NotImplementedError):
             return Response({"detail": "Исходники недоступны для ручного редактирования."}, status=409)
         from .manual_edit import STYLE_CHOICES, COLOR_PROPERTIES
         return Response({"expected_version": version["id"], "source_fingerprint": fingerprint(files),
-                         "fields": fields, "style_choices": {k: sorted(v) for k,v in STYLE_CHOICES.items()},
+                         "fields": fields, "images": images, "style_choices": {k: sorted(v) for k,v in STYLE_CHOICES.items()},
                          "color_properties": sorted(COLOR_PROPERTIES)})
 
 
@@ -608,6 +616,9 @@ class VisualSave(StudioView):
         data = ManualEditInput(data=request.data)
         data.is_valid(raise_exception=True)
         payload = data.validated_data
+        image_edit=any("image_b64" in c for c in payload["changes"])
+        if image_edit and len(payload["changes"]) != 1:
+            return Response({"detail":"Заменяйте одно изображение за одну правку."}, status=400)
         if any('styles' in c for c in payload['changes']) and not worker_health()['visual_style_available']:
             return Response({'detail':'Обновите обработчик визуального редактора.'}, status=503)
         active = ensure_history(p)
@@ -629,9 +640,10 @@ class VisualSave(StudioView):
             files = read_source(archive_for(active))
             apply_changes(files, payload["source_fingerprint"], payload["changes"])
         except (OSError, ValueError, UnicodeError, zipfile.BadZipFile, RuntimeError, NotImplementedError):
-            return Response({"detail": "Текст или исходная версия не прошли проверку. Используйте обычный текст и обновите редактор."}, status=400)
+            message = "Изображение или исходная версия не прошли проверку. Выберите JPEG, PNG или WebP и проверьте описание." if image_edit else "Текст или исходная версия не прошли проверку. Используйте обычный текст и обновите редактор."
+            return Response({"detail": message}, status=400)
         edit = BlockEdit.objects.create(project=p, block="manual", base_run=p.run_directory,
                                        base_stage=p.generation_stage,
-                                       instruction="Ручное редактирование (без ИИ)")
+                                       instruction="Замена изображения (без ИИ)" if image_edit else "Ручное редактирование (без ИИ)")
         transaction.on_commit(lambda: queue_edit(edit, manual=payload))
         return Response(project_data(p, True), status=202)
