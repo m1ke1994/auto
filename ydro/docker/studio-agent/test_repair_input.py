@@ -146,6 +146,24 @@ class RepairTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 technical_notes(p)
 
+    def test_technical_navigation_diagnostics_are_preserved(self):
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)/"failure.json"
+            data={"kind":"tracknode-technical-failure","stage":"audit","audit":{"passed":False,"checks":[
+                {"name":"desktop","checks":{"headerNavigation":True}},
+                {"name":"mobile","checks":{"headerNavigation":False},"navigation":{"header":True,"allLinks":False,
+                    "toggleVisible":True,"expanded":"false","menuOperable":False,"navCount":1,"toggleCount":1,
+                    "navDisplay":"none","links":[{"id":"home","visible":True},{"id":"about","visible":False}],
+                    "menuInteraction":{"tested":True,"initialExpanded":"false","toggleCount":1,
+                        "closed":{"expanded":"false"},"opened":{"allLinks":False,"expanded":"false"},"error":"menu did not open"}}}]}}
+            p.write_text(json.dumps(data),encoding="utf-8")
+            notes=json.loads(technical_notes(p))
+            mobile=next(device for device in notes["devices"] if device["name"]=="mobile")
+            self.assertFalse(mobile["navigation"]["allLinks"])
+            self.assertEqual(mobile["navigation"]["navDisplay"],"none")
+            self.assertEqual(mobile["navigation"]["menuInteraction"]["error"],"menu did not open")
+            self.assertEqual(mobile["navigation"]["links"][1],{"id":"about","visible":False})
+
     def test_technical_diagnostics_reject_infrastructure(self):
         with tempfile.TemporaryDirectory() as d:
             p=Path(d)/"failure.json"

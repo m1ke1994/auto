@@ -230,7 +230,28 @@ def technical_notes(path):
             if not isinstance(value,dict):
                 return None
             return {key:value[key] for key in keys if key in value and isinstance(value[key],(str,int,float,bool,type(None)))}
-        detail={"name":d["name"],"failed":failed,"pageFailures":bounded_page_failures(audit,d,checks),"overflow":metrics.get("overflow"),
+        raw_navigation=d.get("navigation")
+        navigation=None
+        if isinstance(raw_navigation,dict):
+            raw_links=raw_navigation.get("links");links=[]
+            if isinstance(raw_links,list):
+                for item in raw_links[:8]:
+                    if isinstance(item,dict) and isinstance(item.get("id"),str): links.append({"id":item["id"][:32],"visible":item.get("visible") is True})
+            interaction=raw_navigation.get("menuInteraction")
+            if not isinstance(interaction,dict): interaction={}
+            def nav_snapshot(key):
+                value=interaction.get(key)
+                if not isinstance(value,dict): return None
+                return {"allLinks":value.get("allLinks") is True,"expanded":value.get("expanded") if isinstance(value.get("expanded"),str) else None,"toggleVisible":value.get("toggleVisible") is True}
+            navigation={"header":raw_navigation.get("header") is True,"allLinks":raw_navigation.get("allLinks") is True,
+                "toggleVisible":raw_navigation.get("toggleVisible") is True,"expanded":raw_navigation.get("expanded") if isinstance(raw_navigation.get("expanded"),str) else None,
+                "menuOperable":raw_navigation.get("menuOperable") is True,"navCount":raw_navigation.get("navCount") if type(raw_navigation.get("navCount")) is int else None,
+                "toggleCount":raw_navigation.get("toggleCount") if type(raw_navigation.get("toggleCount")) is int else None,
+                "navDisplay":raw_navigation.get("navDisplay")[:32] if isinstance(raw_navigation.get("navDisplay"),str) else None,"links":links,
+                "menuInteraction":{"tested":interaction.get("tested") is True,"initialExpanded":interaction.get("initialExpanded") if isinstance(interaction.get("initialExpanded"),str) else None,
+                    "toggleCount":interaction.get("toggleCount") if type(interaction.get("toggleCount")) is int else None,"closed":nav_snapshot("closed"),"opened":nav_snapshot("opened"),
+                    "error":interaction.get("error")[:240] if isinstance(interaction.get("error"),str) else None}}
+        detail={"name":d["name"],"failed":failed,"pageFailures":bounded_page_failures(audit,d,checks),"navigation":navigation,"overflow":metrics.get("overflow"),
                 "errors":d.get("errors",[]),"missing":d.get("missing",[]),
                 "heroFraming":d.get("heroFraming",[]),
                 "overflowCandidates":[s.get("overflowCandidates",[]) for s in d.get("steps",[]) if isinstance(s,dict)][:5],
@@ -248,11 +269,11 @@ def technical_notes(path):
     serialized=json.dumps(payload,ensure_ascii=False,separators=(",",":"))
     if len(serialized)>18000:
         payload["devices"]=[{k:d[k] for k in (
-            "name","failed","pageFailures","overflow","filmSamples","filmRelease","shortFilm","tabletFilm"
+            "name","failed","pageFailures","navigation","overflow","filmSamples","filmRelease","shortFilm","tabletFilm"
         )} for d in notes]
         serialized=json.dumps(payload,ensure_ascii=False,separators=(",",":"))
     if len(serialized)>18000:
-        payload["devices"]=[{"name":d["name"],"failed":d["failed"],
+        payload["devices"]=[{"name":d["name"],"failed":d["failed"],"navigation":d["navigation"],
             "pageFailures":[{"file":p["file"],"failed":p["failed"]} for p in d["pageFailures"]],
             "filmSamples":[{k:sample[k] for k in ("fraction","coverage","clipped","framed") if k in sample}
                 for sample in d["filmSamples"]]} for d in notes]

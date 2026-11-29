@@ -16,6 +16,8 @@ report.sceneEngine=sceneContract?.version||0;
 const carouselContract=await readFile(resolve(root,'tn-carousel-contract.json'),'utf8').then(JSON.parse).catch(()=>null);
 report.carouselRuntime=carouselContract?.version||0;
 const contactContract=await readFile(resolve(root,'tn-contact-contract.json'),'utf8').then(JSON.parse).catch(()=>null);
+const navigationContract=await readFile(resolve(root,'tn-navigation-contract.json'),'utf8').then(JSON.parse).catch(()=>null);
+report.navigationRuntime=navigationContract?.version||0;
 const pageManifest=await readFile(resolve(root,'tn-pages-contract.json'),'utf8').catch(error=>{if(error.code==='ENOENT')return null;throw error});
 const capture=createCapture(report,{budgetMs:pageManifest?480000:240000});
 let browser;
@@ -137,24 +139,37 @@ try {
         return r.width>0&&r.height>0&&r.right>0&&r.left<innerWidth&&r.bottom>0&&r.top<innerHeight;
       };
       const links=['home','about','services','contacts'].map(id=>({id,visible:[...(header?.querySelectorAll('nav a[href="#'+id+'"]')||[])].some(a=>visible(a)&&a.innerText.trim()&&document.getElementById(id))}));
-      const toggle=header?.querySelector('[data-tn-menu-toggle]');
-      return {header:visible(header),links,allLinks:links.every(x=>x.visible),toggleVisible:visible(toggle),expanded:toggle?.getAttribute('aria-expanded')};
+      const toggle=header?.querySelector('button[data-tn-menu-toggle]');
+      const nav=header?.querySelector('nav');
+      return {header:visible(header),links,allLinks:links.every(x=>x.visible),toggleVisible:visible(toggle),
+        expanded:toggle?.getAttribute('aria-expanded'),navCount:header?.querySelectorAll('nav').length||0,
+        toggleCount:header?.querySelectorAll('button[data-tn-menu-toggle]').length||0,navDisplay:nav?getComputedStyle(nav).display:null,navId:nav?.id||null};
     });
     let navigation=await navState();
     let menuOperable=true;
-    if(name==='mobile'&&!navigation.allLinks){
+    const menuInteraction={tested:false,initialExpanded:navigation.expanded,toggleCount:navigation.toggleCount||0,opened:null,closed:null,error:null};
+    if(name==='mobile'){
       const toggle=page.locator('header[data-tn-header] button[data-tn-menu-toggle]');
-      if(navigation.toggleVisible&&await toggle.count()===1){
+      const toggleCount=await toggle.count();menuInteraction.toggleCount=toggleCount;
+      if(toggleCount===1&&navigation.toggleVisible){
+        menuInteraction.tested=true;
         try{
-          await toggle.click({timeout:3000});await page.waitForTimeout(400);
-          navigation=await navState();
-          const open=navigation.allLinks&&navigation.expanded==='true';
-          await toggle.click({timeout:3000});await page.waitForTimeout(400);
-          const closed=await navState();
-          menuOperable=open&&closed.expanded==='false';
-        }catch{menuOperable=false;}
-      }else{menuOperable=false;}
+          let opened,closed;
+          if(navigation.expanded==='true'){
+            await toggle.click({timeout:3000});await page.waitForTimeout(350);closed=await navState();
+            await toggle.click({timeout:3000});await page.waitForTimeout(350);opened=await navState();
+          }else if(navigation.expanded==='false'){
+            await toggle.click({timeout:3000});await page.waitForTimeout(350);opened=await navState();
+            await toggle.click({timeout:3000});await page.waitForTimeout(350);closed=await navState();
+            await toggle.click({timeout:3000});await page.waitForTimeout(350);opened=await navState();
+          }else{throw new Error('Mobile menu toggle has no explicit aria-expanded state');}
+          menuInteraction.opened={allLinks:opened.allLinks,expanded:opened.expanded,toggleVisible:opened.toggleVisible};
+          menuInteraction.closed={allLinks:closed.allLinks,expanded:closed.expanded,toggleVisible:closed.toggleVisible};
+          menuOperable=opened.allLinks&&opened.expanded==='true'&&closed.expanded==='false';navigation=opened;
+        }catch(error){menuOperable=false;menuInteraction.error=String(error).slice(0,240);navigation=await navState();}
+      }else{menuOperable=navigation.allLinks&&(toggleCount===0||(toggleCount===1&&!navigation.toggleVisible));}
     }
+    navigation={...navigation,menuOperable,menuInteraction};
     const heroFraming=await page.locator('#home [data-tn-model]').evaluateAll(nodes=>nodes.map(n=>{
       const r=n.getBoundingClientRect();
       const bounds=(n.dataset.tnModelScreenBounds||'').split(',').map(Number);
@@ -450,6 +465,7 @@ try {
     const progressOk=steps.every(x=>x.scale!==null&&Math.abs(x.scale-x.actual)<.08&&Math.abs(x.top)<2&&x.width>=x.viewport-24)&&end.actual>.95;
     const checks={rendered:result.bodyText>80,noHorizontalOverflow:result.overflow<=2&&steps.every(s=>s.horizontalOverflow<=2),footer:result.footer&&result.footerLinks>0,progress:progressOk,noBrokenImages:Math.max(result.brokenImages,brokenAfterScroll)===0,noJsErrors:errors.length===0,noMissingAssets:missing.length===0,noExternalRequests:blocked.length===0};
     checks.completeSections=sections.every(x=>x.exists&&x.visible&&x.reachable&&x.heading&&x.textLength>=45);
+    checks.navigationRuntime=navigationContract?.version===1;
     checks.headerNavigation=navigation.header&&navigation.allLinks&&menuOperable;
     if(contactContract?.length) checks.publicContacts=await page.evaluate(entries=>['#contacts','footer[data-tn-footer]'].every(selector=>{
       const target=document.querySelector(selector);
@@ -575,5 +591,5 @@ try {
 finally { if(browser) await browser.close().catch(error=>{if(!report.error){report.error=String(error).slice(0,700);report.errorStage='browser close';}}); }
 finalizeAudit(report);
 await writeFile('/report/quality-report.json',JSON.stringify(report,null,2));
-console.log(JSON.stringify({passed:report.passed,functionalPassed:report.functionalPassed,screenshotsComplete:report.screenshotsComplete,screenshotFailures:report.screenshotFailures,missingScreenshots:report.missingScreenshots,unexpectedScreenshots:report.unexpectedScreenshots,duplicateScreenshots:report.duplicateScreenshots,checks:report.checks.map(({name,checks,pages})=>({name,checks,pages:pages?.map(p=>({file:p.file,passed:p.passed,failed:Object.keys(p.checks).filter(k=>!p.checks[k]),issues:p.issues}))})),error:report.error,errorStage:report.errorStage},null,2));
+console.log(JSON.stringify({passed:report.passed,functionalPassed:report.functionalPassed,screenshotsComplete:report.screenshotsComplete,screenshotFailures:report.screenshotFailures,missingScreenshots:report.missingScreenshots,unexpectedScreenshots:report.unexpectedScreenshots,duplicateScreenshots:report.duplicateScreenshots,navigationRuntime:report.navigationRuntime,checks:report.checks.map(({name,checks,pages,navigation})=>({name,checks,failed:Object.keys(checks||{}).filter(key=>checks[key]!==true),navigation,pages:pages?.map(p=>({file:p.file,passed:p.passed,failed:Object.keys(p.checks).filter(k=>!p.checks[k]),issues:p.issues}))})),error:report.error,errorStage:report.errorStage},null,2));
 if(!report.passed) process.exitCode=1;

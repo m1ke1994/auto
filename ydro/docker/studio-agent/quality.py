@@ -36,6 +36,9 @@ def quality_issues(files, profile, *, compiled_caption_count=None):
             issues.append("Header must link to #"+key+" with a literal anchor.")
     if not re.search(r"\bdata-tn-service\b",source):
         issues.append("Mark real service/product cards with data-tn-service (at least three rendered cards).")
+    nav_tag=re.search(r"<nav\b[^>]*>", header, re.S)
+    if nav_tag and re.search(r"\bv-if\s*=", nav_tag.group(0)):
+        issues.append("Keep the semantic header nav mounted; do not use v-if on nav. The trusted mobile navigation runtime controls visibility.")
     menu_toggle=re.search(r"<button\b[^>]*\bdata-tn-menu-toggle\b[^>]*>", header, re.S)
     if menu_toggle:
         toggle_tag=menu_toggle.group(0)

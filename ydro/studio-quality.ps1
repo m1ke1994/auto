@@ -35,23 +35,48 @@ function Write-RunPointer([string]$Directory) {
     Move-Item -LiteralPath $temp -Destination $target -Force
 }
 Write-StudioProgress $ProgressFile "preparing"
-function Ensure-StudioImage([string]$Image,[scriptblock]$Build,[string]$Label) {
+function Get-StudioContextLatestWriteTimeUtc([string]$ContextPath) {
+    if (!(Test-Path -LiteralPath $ContextPath -PathType Container)) { throw "Studio image build context is missing: $ContextPath" }
+    $files=@(Get-ChildItem -LiteralPath $ContextPath -File -Recurse | Where-Object {
+        $_.FullName -notmatch '[\\/](node_modules|__pycache__|\.git|\.venv)[\\/]'
+    })
+    if (!$files.Count) { return [DateTime]::MinValue }
+    return ($files | Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1).LastWriteTimeUtc
+}
+function Ensure-StudioImage([string]$Image,[scriptblock]$Build,[string]$Label,[string]$ContextPath) {
     $exists=$false
     if (!$RebuildImages) {
         & docker image inspect $Image *> $null
         $exists=($LASTEXITCODE -eq 0)
     }
+    if ($exists -and $ContextPath) {
+        $createdText=& docker image inspect --format '{{.Created}}' $Image 2>$null
+        if ($LASTEXITCODE -ne 0) { $exists=$false }
+        else {
+            try {
+                $created=[DateTimeOffset]::Parse([string]$createdText)
+                $latest=Get-StudioContextLatestWriteTimeUtc $ContextPath
+                if ($created.UtcDateTime -lt $latest) {
+                    $exists=$false
+                    Write-Host "IMAGE_STALE: $Image; build context changed after the image. Rebuilding."
+                }
+            } catch {
+                $exists=$false
+                Write-Warning "IMAGE_STALE: cannot verify build timestamp for $Image; rebuilding safely."
+            }
+        }
+    }
     if ($exists) {
-        Write-Host "IMAGE_READY: $Image (reuse local image)"
+        Write-Host "IMAGE_READY: $Image (source context verified; reuse local image)"
         return
     }
-    Write-Host "IMAGE_BUILD: $Image"
+    Write-Host "IMAGE_BUILD: $Label"
     & $Build
     Assert-Exit "$Label build"
 }
-Ensure-StudioImage "tracknode20-agent-openhands:latest" { & docker @compose build openhands } "Agent"
-Ensure-StudioImage "tracknode-studio-build:latest" { docker build -t tracknode-studio-build -f docker/studio-build/Dockerfile docker/studio-build } "Site builder"
-Ensure-StudioImage "tracknode-studio-audit:latest" { docker build -t tracknode-studio-audit docker/studio-audit } "Browser audit"
+Ensure-StudioImage "tracknode20-agent-openhands:latest" { & docker @compose build openhands } "Agent" (Join-Path $PSScriptRoot "docker/studio-agent")
+Ensure-StudioImage "tracknode-studio-build:latest" { docker build -t tracknode-studio-build -f docker/studio-build/Dockerfile docker/studio-build } "Site builder" (Join-Path $PSScriptRoot "docker/studio-build")
+Ensure-StudioImage "tracknode-studio-audit:latest" { docker build -t tracknode-studio-audit docker/studio-audit } "Browser audit" (Join-Path $PSScriptRoot "docker/studio-audit")
 & docker @compose run --rm --no-deps openhands --check
 Assert-Exit "SDK check"
 $pageArgs=@()

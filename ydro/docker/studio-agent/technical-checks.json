@@ -9,6 +9,7 @@
   "noExternalRequests",
   "completeSections",
   "headerNavigation",
+  "navigationRuntime",
   "heroCTA",
   "serviceCards",
   "heroFraming",

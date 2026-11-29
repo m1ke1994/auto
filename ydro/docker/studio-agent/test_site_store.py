@@ -8,7 +8,7 @@ from site_store import SiteStore
 class StoreTests(unittest.TestCase):
     def test_paths(self):
         store=SiteStore()
-        for path in ("../secret","/proc/self/environ","src/../x.js","src/.env","package.json","src/main.js","src/landing-progress.js","src\\x.vue","src/a.sh"):
+        for path in ("../secret","/proc/self/environ","src/../x.js","src/.env","package.json","src/main.js","src/landing-progress.js","src/tn-navigation.js","src\\x.vue","src/a.sh"):
             with self.subTest(path=path), self.assertRaises(ValueError):
                 store.write(path,"x")
         store.write("src/components/Hero.vue","<template><h1>Hero</h1></template>")
@@ -31,6 +31,11 @@ class StoreTests(unittest.TestCase):
                 self.assertIn("<title>Beauty Atelier</title>",html)
                 self.assertIn('name="description"',html)
                 self.assertIn("src/landing-progress.js",z.namelist())
+                self.assertIn("src/tn-navigation.js",z.namelist())
+                main=z.read("src/main.js").decode()
+                self.assertIn("import {installMobileNavigation}",main)
+                self.assertIn("installMobileNavigation();",main)
+                self.assertEqual(json.loads(z.read("public/tn-navigation-contract.json"))["version"],1)
                 self.assertIn("src/components/CinemaModel.vue",z.namelist())
                 self.assertIn("src/cinematic-motion.js",z.namelist())
                 self.assertIn("src/components/SceneCarousel.vue",z.namelist())
