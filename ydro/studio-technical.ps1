@@ -16,8 +16,15 @@ $compose=@("compose","--env-file",".env.studio.local","-p","tracknode20-agent","
 $prompt64=[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($Prompt))
 $checksPath=Join-Path $PSScriptRoot "docker/studio-agent/technical-checks.json"
 if (!(Test-Path -LiteralPath $checksPath -PathType Leaf)) { throw "Shared technical-repair allowlist is missing: $checksPath" }
-$repairableChecks=@(Get-Content -LiteralPath $checksPath -Raw -Encoding UTF8 | ConvertFrom-Json)
-if ($repairableChecks.Count -eq 0 -or @($repairableChecks | Where-Object { $_ -isnot [string] -or [string]::IsNullOrWhiteSpace($_) }).Count -gt 0) {
+$checksJson=Get-Content -LiteralPath $checksPath -Raw -Encoding UTF8
+$repairableChecks=@(ConvertFrom-Json -InputObject $checksJson)
+$invalidRepairableChecks=@()
+foreach($check in $repairableChecks){
+    if($check -isnot [string] -or [string]::IsNullOrWhiteSpace([string]$check)){
+        $invalidRepairableChecks+=([string]$check)
+    }
+}
+if ($repairableChecks.Count -eq 0 -or $invalidRepairableChecks.Count -gt 0) {
     throw "Shared technical-repair allowlist is invalid: $checksPath"
 }
 for ($attempt=0; $attempt -le $MaxTechnicalRepairs; $attempt++) {
