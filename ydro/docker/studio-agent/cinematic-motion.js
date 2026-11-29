@@ -201,7 +201,7 @@ export function stableFilmCameraTrack(corners,yaw,pitch,start,turn,aspect,fov=38
 }
 /** Slightly tighter mobile framing compensates for the reduced viewport's conservative fit. */
 export function filmCameraDistanceScale(viewportWidth=Infinity){
-  return Number.isFinite(viewportWidth)&&viewportWidth<=760?.92:1
+  return Number.isFinite(viewportWidth)&&viewportWidth <= 760 ? 0.92 : 1
 }
 
 export function filmCameraDistance(track,progress){
