@@ -637,12 +637,14 @@ class StudioTests(APITestCase):
             engine="cinematic",generation_status="complete",run_directory="delete-main")
 
         output=Path(settings.STUDIO_OUTPUT_ROOT)
-        for run_name in ("delete-main","block-edit-delete-candidate"):
-            dist=output/run_name/"dist"
-            dist.mkdir(parents=True)
-            (dist/"index.html").write_text("<h1>Site</h1>",encoding="utf-8")
-        (output/"block-edit-delete-candidate"/"studio-result.json").write_text(
-            json.dumps({"technical_passed":True,"status":"skipped"}),encoding="utf-8")
+        dist=output/"delete-main"/"dist"
+        dist.mkdir(parents=True)
+        (dist/"index.html").write_text("<h1>Site</h1>",encoding="utf-8")
+        # A failed candidate may not pass edit_state() validation, but its
+        # run_directory in the worker status file still belongs to this project.
+        failed_candidate=output/"block-edit-delete-candidate"/"quality-report"
+        failed_candidate.mkdir(parents=True)
+        (failed_candidate/"quality-report.json").write_text('{"failed":true}',encoding="utf-8")
 
         jobs=Path(settings.STUDIO_JOB_ROOT)
         for folder in ("pending","running","status","logs"):

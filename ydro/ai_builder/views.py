@@ -1,4 +1,5 @@
 import io
+import json
 import logging
 import shutil
 import zipfile
@@ -76,26 +77,43 @@ def _cleanup_project_artifacts(job_ids, run_names):
             logger.exception("Could not remove Studio run directory %s", target)
 
 
+def _job_run_name(job_id):
+    """Read the worker's preserved run name even when candidate validation failed."""
+    path = job_root() / "status" / f"{job_id}.json"
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError, TypeError):
+        return ""
+    if not isinstance(data, dict) or data.get("project_id") != str(job_id):
+        return ""
+    name = data.get("run_directory", "")
+    return name if isinstance(name, str) and RUN_NAME.fullmatch(name) else ""
+
+
 def _project_run_names(project, edits):
-    names = {project.run_directory}
+    names = {project.run_directory, _job_run_name(project.pk)}
     names.update(project.versions.values_list("run_directory", flat=True))
     for edit in edits:
         names.add(edit.base_run)
-        names.add(edit_state(edit).get("run_directory", ""))
+        names.add(_job_run_name(edit.pk))
     return {name for name in names if isinstance(name, str) and RUN_NAME.fullmatch(name)}
 
 
 def _shared_project_run_names(project, run_names):
     if not run_names:
         return set()
-    shared = set(Project.objects.exclude(pk=project.pk).filter(
-        run_directory__in=run_names).values_list("run_directory", flat=True))
+    other_projects = Project.objects.exclude(pk=project.pk).only("id", "run_directory")
+    shared = set(other_projects.filter(run_directory__in=run_names).values_list("run_directory", flat=True))
+    for other in other_projects:
+        candidate = _job_run_name(other.pk)
+        if candidate in run_names:
+            shared.add(candidate)
     shared.update(ProjectVersion.objects.exclude(project_id=project.pk).filter(
         run_directory__in=run_names).values_list("run_directory", flat=True))
-    shared.update(BlockEdit.objects.exclude(project_id=project.pk).filter(
-        base_run__in=run_names).values_list("base_run", flat=True))
-    for edit in BlockEdit.objects.exclude(project_id=project.pk).select_related("project"):
-        candidate = edit_state(edit).get("run_directory", "")
+    other_edits = BlockEdit.objects.exclude(project_id=project.pk).only("id", "base_run")
+    shared.update(other_edits.filter(base_run__in=run_names).values_list("base_run", flat=True))
+    for edit in other_edits:
+        candidate = _job_run_name(edit.pk)
         if candidate in run_names:
             shared.add(candidate)
     return shared
