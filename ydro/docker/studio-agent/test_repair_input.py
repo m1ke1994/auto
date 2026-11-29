@@ -28,6 +28,31 @@ class RepairTests(unittest.TestCase):
             self.assertIn("chair",new.models.rejected)
             with self.assertRaises(ValueError):
                 new.models.save("chair")
+    def test_restore_keeps_uploaded_editor_images(self):
+        import hashlib
+        import io
+        from PIL import Image
+        with tempfile.TemporaryDirectory() as d:
+            path=Path(d)/"site.zip"
+            old=SiteStore(MediaLibrary(""),ModelLibrary())
+            old.write("src/App.vue","<template><main>Site</main></template>")
+            old.write("src/style.css","main { color: red; }")
+            old.set_plan("Preserve the original art direction and user photographs. "*2)
+            stream=io.BytesIO()
+            Image.new("RGB",(32,32),"red").save(stream,format="WEBP")
+            data=stream.getvalue()
+            name="public/tn-editor-media/"+hashlib.sha256(data).hexdigest()+".webp"
+            old.media.assets[name]=data
+            old.export(path,"test")
+            new=SiteStore(MediaLibrary(""),ModelLibrary())
+            restore(new,path)
+            self.assertEqual(new.media.assets[name],data)
+            self.assertEqual(new.media.downloads,0)
+            output=Path(d)/"restored.zip"
+            new.export(output,"test")
+            with zipfile.ZipFile(output) as archive:
+                self.assertEqual(archive.read(name),data)
+
     def test_reject_unsafe_archive(self):
         with tempfile.TemporaryDirectory() as d:
             p=Path(d)/"site.zip"
