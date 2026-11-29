@@ -5,6 +5,7 @@ import {
   heroFilmProgress, pinnedFilmFrame, centeredViewOffset, smoothScrollProgress,
   scrollFrameElapsed, modelPixelRatio, needsTransformPin, stableFilmCameraTrack,
   filmCameraDistance, filmCameraDistanceScale, filmCameraPose, filmCaptionOpacity, resolvedFilmDirection,
+  clampFilmCompositionShift,
 } from './cinematic-motion.js'
 
 test('all presets are bounded, deterministic and genuinely distinct',()=>{
@@ -70,6 +71,16 @@ test('full viewport pin, five captions, full turn and release',()=>{
   assert.ok(at(900).angle<at(1800).angle)
 })
 
+test('compact-product drift is clamped before it can clip the viewport',()=>{
+  const halfExtent=.8956,requested=-.065
+  const shift=clampFilmCompositionShift(requested,halfExtent)
+  assert.ok(Math.abs(shift)<Math.abs(requested))
+  assert.ok(halfExtent+2*Math.abs(shift)<=.96+1e-9)
+  assert.ok(Math.abs(shift+.0322)<1e-9)
+  assert.equal(clampFilmCompositionShift(.035,.98),0)
+  assert.equal(clampFilmCompositionShift(.035,.95),.005)
+})
+
 test('film camera performs a reversible orbit, dolly and light sweep',()=>{
   const poses=[0,.25,.5,.75,1].map(filmCameraPose)
   assert.equal(poses[0].yaw,0)
@@ -115,7 +126,14 @@ test('stable film camera includes the runtime dolly in its projected coverage gu
         const distance=filmCameraDistance(track,progress)*pose.distance*filmCameraDistanceScale(viewportWidth)
         const xs=points.map(p=>p[0]/((distance-p[2])*th))
         const ys=points.map(p=>p[1]/((distance-p[2])*tv))
-        coverage.push(Math.max(Math.max(...xs)-Math.min(...xs),Math.max(...ys)-Math.min(...ys))/2)
+        const extentX=(Math.max(...xs)-Math.min(...xs))/2
+        const extentY=(Math.max(...ys)-Math.min(...ys))/2
+        const horizontalShift=clampFilmCompositionShift(pose.shift||0,extentX)
+        const verticalShift=clampFilmCompositionShift(.035,extentY)
+        assert.ok(extentX+2*Math.abs(horizontalShift)<=.96+1e-6,'horizontal product drift clips at aspect '+aspect)
+        assert.ok(extentY+2*Math.abs(verticalShift)<=.96+1e-6,'vertical product drift clips at aspect '+aspect)
+        assert.ok(Math.min(...points.map(p=>distance-p[2]))>.01,'model crosses the camera near plane at aspect '+aspect)
+        coverage.push(Math.max(extentX,extentY))
       }
       assert.ok(Math.min(...coverage)>=.55,`coverage dropped below browser acceptance: ${Math.min(...coverage)} at aspect ${aspect}`)
       assert.ok(Math.max(...coverage)<=.98,`coverage clipped at aspect ${aspect}: ${Math.max(...coverage)}`)

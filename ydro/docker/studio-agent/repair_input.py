@@ -217,7 +217,7 @@ def technical_notes(path):
         failed=[k for k,v in checks.items() if not v]
         require(all(k in TECHNICAL_CHECKS for k in failed),"Non-repairable or unknown audit failure.")
         metrics=d.get("metrics") if isinstance(d.get("metrics"),dict) else {}
-        scalar_keys=("fraction","progress","targetProgress","objectYaw","turn","direction","coverage","clipped","framed",
+        scalar_keys=("fraction","progress","targetProgress","objectYaw","turn","direction","coverage","clipped","framed","compositionShift",
                      "screenTop","screenHeight","viewportHeight","screenWidth","viewportWidth","cameraMode","cameraDistance",
                      "pinMode","screenPosition","bufferResizes","bufferWidth","bufferHeight","canvasHeight","canvasWidth")
         film_samples=[]

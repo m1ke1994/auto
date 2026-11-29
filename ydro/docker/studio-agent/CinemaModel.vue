@@ -3,7 +3,7 @@ import { ref, onMounted, onBeforeUnmount } from 'vue'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
-import { MOTION_PRESETS, LIGHTING_PRESETS, presetShots, heroMotionShots, cameraTrackProgress, heroFilmProgress, pinnedFilmFrame, centeredViewOffset, smoothScrollProgress, scrollFrameElapsed, modelPixelRatio, needsTransformPin, stableFilmCameraTrack, filmCameraDistance, filmCameraDistanceScale, filmCameraPose, filmCaptionOpacity, resolvedFilmDirection } from '../cinematic-motion.js'
+import { MOTION_PRESETS, LIGHTING_PRESETS, presetShots, heroMotionShots, cameraTrackProgress, heroFilmProgress, pinnedFilmFrame, centeredViewOffset, clampFilmCompositionShift, smoothScrollProgress, scrollFrameElapsed, modelPixelRatio, needsTransformPin, stableFilmCameraTrack, filmCameraDistance, filmCameraDistanceScale, filmCameraPose, filmCaptionOpacity, resolvedFilmDirection } from '../cinematic-motion.js'
 
 const props = defineProps({
   modelPath: { type: String, required: true },
@@ -274,14 +274,22 @@ function renderFrame(timestamp) {
   camera.lookAt(target)
   camera.updateMatrixWorld()
   if(centeredFilm){
-    // Center the projected object, not just its canvas or its world-space pivot.
-    // Recompute for each angle to handle asymmetric geometry and perspective.
+    // setViewOffset persists between frames. Measure from the base projection,
+    // otherwise centering compounds the previous scroll frame's product drift.
+    if(camera.view?.enabled)camera.clearViewOffset()
     const initial=posedCorners.map(v=>v.clone().project(camera))
     const w=renderWidth,h=renderHeight
-    const [x,y]=centeredViewOffset(initial.map(p=>p.x),initial.map(p=>p.y),w,h)
+    const xs=initial.map(p=>p.x),ys=initial.map(p=>p.y)
+    const [x,y]=centeredViewOffset(xs,ys,w,h)
     const product=filmRoot.dataset.tnFilmComposition==='product'&&!motionQuery.matches
-    const shift=product?(filmDirection==='legacy'?Math.sin(current*2*Math.PI)*.065:filmPose.shift):0
-    camera.setViewOffset(w,h,x-shift*w,y+(product?.035*h:0),w,h)
+    const extentX=(Math.max(...xs)-Math.min(...xs))/2
+    const extentY=(Math.max(...ys)-Math.min(...ys))/2
+    const requestedShift=product?(filmDirection==='legacy'?Math.sin(current*2*Math.PI)*.065:finite(filmPose.shift,0)):0
+    const requestedVerticalShift=product ? .035 : 0
+    const shift=product?clampFilmCompositionShift(requestedShift,extentX):0
+    const verticalShift=product?clampFilmCompositionShift(requestedVerticalShift,extentY):0
+    host.value.dataset.tnModelCompositionShift=[shift,verticalShift].map(v=>v.toFixed(4)).join(',')
+    camera.setViewOffset(w,h,x-shift*w,y+verticalShift*h,w,h)
   }
   if(stableCamera&&groundPlane)groundPlane.rotation.z=modelYaw
   if(props.ground&&!stableCamera)renderer.shadowMap.needsUpdate=true

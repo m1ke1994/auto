@@ -124,6 +124,14 @@ export function centeredViewOffset(xs,ys,width,height) {
   return [(Math.min(...xs)+Math.max(...xs))*width/4,-(Math.min(...ys)+Math.max(...ys))*height/4]
 }
 
+/** Keep editorial product drift inside a safe normalized-device-coordinate margin. */
+export function clampFilmCompositionShift(shift,halfExtent,safeEdge=.96) {
+  const edge=clamp(finite(safeEdge,.96),.5,.99)
+  const extent=Math.max(0,finite(halfExtent,edge))
+  const limit=Math.max(0,(edge-extent)/2)
+  return clamp(finite(shift,0),-limit,limit)
+}
+
 /** Frame-rate independent, bounded scroll easing. Exact endpoints after settling. */
 export function smoothScrollProgress(current,target,elapsedMs) {
   const end=clamp(finite(target,0),0,1)
