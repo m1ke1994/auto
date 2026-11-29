@@ -67,26 +67,45 @@ def generate(name,prompt,style="auto",instruction="",previous=None):
         payload["thinking"]={"type":"disabled"}
         payload["response_format"]={"type":"json_object"}
     response=None
-    for attempt in range(2):
+    data=None
+    retryable_statuses=(408,425,429,500,502,503,504)
+    max_attempts=3
+    for attempt in range(max_attempts):
         try:
             response=requests.post(url,headers=headers,json=payload,timeout=(8,90),allow_redirects=False)
-        except (requests.Timeout,requests.ConnectionError):
-            if attempt==0:
-                time.sleep(1)
+        except requests.RequestException as exc:
+            if attempt+1<max_attempts:
+                time.sleep(min(4,2**attempt))
                 continue
-            raise GenerationError("AI API временно недоступен после одной безопасной повторной попытки. Предыдущая версия сохранена.")
-        if response.status_code in (408,425,429,500,502,503,504) and attempt==0:
-            time.sleep(1)
-            continue
+            raise GenerationError("AI API временно недоступен после трёх попыток. Предыдущая версия сохранена.") from exc
+
+        if response.status_code in retryable_statuses:
+            if attempt+1<max_attempts:
+                retry_after=None
+                try:
+                    retry_after=float(response.headers.get("Retry-After",""))
+                except (TypeError,ValueError):
+                    pass
+                delay=min(8,max(0,retry_after)) if retry_after is not None else min(4,2**attempt)
+                time.sleep(delay)
+                continue
+            raise GenerationError("AI API временно недоступен (HTTP "+str(response.status_code)+") после трёх попыток. Предыдущая версия сохранена.")
         if not response.ok:
             raise GenerationError("AI API вернул HTTP "+str(response.status_code)+". Проверьте настройки и баланс.")
+        if len(response.content or b"")>200000:
+            raise GenerationError("Ответ AI превышает допустимый размер.")
+        try:
+            data=response.json()
+        except (requests.RequestException,ValueError) as exc:
+            if attempt+1<max_attempts:
+                time.sleep(min(4,2**attempt))
+                continue
+            raise GenerationError("AI API трижды вернул некорректный JSON. Предыдущая версия сохранена.") from exc
         break
     try:
-        if response is None or not response.ok:
+        if response is None or not response.ok or not isinstance(data,dict):
             raise GenerationError("AI API не вернул успешный ответ.")
-        if len(response.content)>200000:
-            raise GenerationError("Ответ AI превышает допустимый размер.")
-        choice=response.json()["choices"][0]
+        choice=data["choices"][0]
         if choice.get("finish_reason")=="length":
             raise GenerationError("AI не завершил ответ. Попробуйте сократить запрос.")
         content=choice["message"]["content"].strip()
