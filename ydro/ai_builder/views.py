@@ -576,10 +576,25 @@ class ManualChangeInput(serializers.Serializer):
         return attrs
 
 
+class StructureInput(serializers.Serializer):
+    action = serializers.ChoiceField(choices=("add","up","down","delete"))
+    section_id = serializers.RegexField(r"^[a-z][a-z0-9-]{0,47}$")
+    title = serializers.CharField(min_length=2,max_length=120,required=False)
+    body = serializers.CharField(min_length=10,max_length=1200,required=False)
+
+
 class ManualEditInput(serializers.Serializer):
     expected_version = serializers.UUIDField()
     source_fingerprint = serializers.RegexField(r"^[0-9a-f]{64}$")
-    changes = ManualChangeInput(many=True, min_length=1, max_length=12)
+    changes = ManualChangeInput(many=True, min_length=1, max_length=12, required=False)
+    structure = StructureInput(required=False)
+
+    def validate(self, attrs):
+        if ("changes" in attrs)==("structure" in attrs):
+            raise serializers.ValidationError("Provide either visual changes or one structure operation.")
+        if "structure" in attrs:
+            attrs["changes"]=[{"structure":attrs.pop("structure")}]
+        return attrs
 
 
 class VisualFields(StudioView):
@@ -597,11 +612,13 @@ class VisualFields(StudioView):
             fields = public_fields(files)
             from .editor_media import public_images
             images = public_images(files)
+            from .editor_structure import structure_catalog
+            structure = structure_catalog(files)
         except (OSError, ValueError, UnicodeError, zipfile.BadZipFile, RuntimeError, NotImplementedError):
             return Response({"detail": "Исходники недоступны для ручного редактирования."}, status=409)
         from .manual_edit import STYLE_CHOICES, COLOR_PROPERTIES
         return Response({"expected_version": version["id"], "source_fingerprint": fingerprint(files),
-                         "fields": fields, "images": images, "style_choices": {k: sorted(v) for k,v in STYLE_CHOICES.items()},
+                         "fields": fields, "images": images, "structure": structure, "style_choices": {k: sorted(v) for k,v in STYLE_CHOICES.items()},
                          "color_properties": sorted(COLOR_PROPERTIES)})
 
 
@@ -617,6 +634,7 @@ class VisualSave(StudioView):
         data.is_valid(raise_exception=True)
         payload = data.validated_data
         image_edit=any("image_b64" in c for c in payload["changes"])
+        structure_edit=payload["changes"][0].get("structure")
         if image_edit and len(payload["changes"]) != 1:
             return Response({"detail":"Заменяйте одно изображение за одну правку."}, status=400)
         if any('styles' in c for c in payload['changes']) and not worker_health()['visual_style_available']:
@@ -641,9 +659,14 @@ class VisualSave(StudioView):
             apply_changes(files, payload["source_fingerprint"], payload["changes"])
         except (OSError, ValueError, UnicodeError, zipfile.BadZipFile, RuntimeError, NotImplementedError):
             message = "Изображение или исходная версия не прошли проверку. Выберите JPEG, PNG или WebP и проверьте описание." if image_edit else "Текст или исходная версия не прошли проверку. Используйте обычный текст и обновите редактор."
+            if structure_edit:
+                message="Раздел защищён, связан с другими элементами или операция недоступна для этой версии."
             return Response({"detail": message}, status=400)
+        instruction="Замена изображения (без ИИ)" if image_edit else "Ручное редактирование (без ИИ)"
+        if structure_edit:
+            label={"add":"Добавление","up":"Перемещение вверх","down":"Перемещение вниз","delete":"Удаление"}[structure_edit["action"]]
+            instruction=f"{label} раздела {structure_edit['section_id']} (без ИИ)"
         edit = BlockEdit.objects.create(project=p, block="manual", base_run=p.run_directory,
-                                       base_stage=p.generation_stage,
-                                       instruction="Замена изображения (без ИИ)" if image_edit else "Ручное редактирование (без ИИ)")
+                                       base_stage=p.generation_stage,instruction=instruction)
         transaction.on_commit(lambda: queue_edit(edit, manual=payload))
         return Response(project_data(p, True), status=202)
