@@ -499,6 +499,45 @@ class StudioTests(APITestCase):
         self.assertEqual(self.client.post(url+"visual-save/",payload,format="json").status_code,409)
 
 
+    @override_settings(STUDIO_CINEMATIC_ENABLED=True)
+    def test_editor_structure_candidate_keeps_active_version(self):
+        import zipfile
+        from django.conf import settings
+        from .models import Project
+        root=Path(settings.STUDIO_OUTPUT_ROOT)/"original"
+        (root/"dist").mkdir(parents=True)
+        (root/"dist"/"index.html").write_text("Original")
+        archive=root/"tracknode-agent-site.zip"
+        source='<template><main><section id="home" data-tn-section="home">Home</section><section id="contacts" data-tn-section="contacts">Contacts</section></main></template>'
+        with zipfile.ZipFile(archive,"w") as z:
+            z.writestr("tracknode-agent.json",json.dumps({"engine":"openhands-sdk"}))
+            z.writestr("src/App.vue",source)
+            z.writestr("src/style.css","body{}")
+        p=Project.objects.create(owner=self.a,name="Structure",prompt="Test",engine="cinematic",run_directory="original")
+        url=f"/api/studio/projects/{p.id}/"
+        catalog=self.client.get(url+"visual-fields/").data
+        self.assertTrue(catalog["structure"]["can_add"])
+        self.assertFalse(catalog["structure"]["sections"][0]["can_delete"])
+        payload={"expected_version":catalog["expected_version"],"source_fingerprint":catalog["source_fingerprint"]}
+        bad={**payload,"structure":{"action":"delete","section_id":"home"}}
+        self.assertEqual(self.client.post(url+"visual-save/",bad,format="json").status_code,400)
+        operation={"action":"add","section_id":"custom-story","title":"Story","body":"A new section with real text."}
+        self.client.force_authenticate(self.b)
+        self.assertEqual(self.client.post(url+"visual-save/",{**payload,"structure":operation},format="json").status_code,404)
+        self.client.force_authenticate(self.a)
+        self.assertFalse(p.block_edits.exists())
+        with self.captureOnCommitCallbacks(execute=True):
+            result=self.client.post(url+"visual-save/",{**payload,"structure":operation},format="json")
+        self.assertEqual(result.status_code,202)
+        edit=p.block_edits.get()
+        job=json.loads((Path(settings.STUDIO_JOB_ROOT)/"pending"/f"{edit.id}.json").read_text())
+        self.assertEqual(job["changes"],[{"structure":operation}])
+        p.refresh_from_db()
+        self.assertEqual(p.run_directory,"original")
+        with zipfile.ZipFile(archive) as z:
+            self.assertEqual(z.read("src/App.vue").decode(),source)
+
+
     @override_settings(STUDIO_WORKER_REQUIRED=True)
     def test_visual_worker_feature_gate(self):
         from django.utils import timezone
