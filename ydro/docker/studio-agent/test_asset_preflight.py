@@ -43,14 +43,22 @@ class PreflightTests(unittest.TestCase):
             choose_review({"reviews":[]},["candidate-1"])
     def test_invalid_plan(self):
         with self.assertRaises(ValueError):
-            validate_plan({"mode":"immersive","subject":"car","queries":[],"required":True,"use_model":False,"direction":"A sufficiently long direction"})
+            validate_plan({"mode":"immersive","subject":"car","queries":[],"required":True,"use_model":True,"direction":"A sufficiently long direction"})
+    def test_planner_cannot_force_required_model(self):
+        data={"mode":"immersive","subject":"coffee cup","queries":["coffee cup","ceramic cup"],"required":True,"use_model":True,"direction":"A distinctive editorial composition with readable copy."}
+        optional=validate_plan(data)
+        self.assertTrue(optional["use_model"])
+        self.assertFalse(optional["required"])
+        explicit=validate_plan(data,force_model=True)
+        self.assertTrue(explicit["required"])
+
     def test_normalize_harmless_format_variations(self):
         data={"mode":" Immersive ","subject":"car","queries":["realistic sports car (PBR)","car/coupe","extra query"],"required":"true","use_model":True,"direction":"A distinctive editorial composition. "*30,"extra":"ignored"}
         plan=validate_plan(data)
         self.assertEqual(plan["mode"],"immersive")
         self.assertEqual(plan["queries"],["realistic sports car PBR","car coupe","extra query"])
         self.assertEqual(len(plan["direction"]),600)
-        self.assertIs(plan["required"],True)
+        self.assertIs(plan["required"],False)
     def test_explicit_mode_and_required_override(self):
         data={"mode":"other","subject":"car","queries":"sports coupe","required":False,"use_model":False,"direction":"A distinct full-screen composition."}
         plan=validate_plan(data,hero="immersive",force_model=True)
@@ -58,7 +66,7 @@ class PreflightTests(unittest.TestCase):
         self.assertEqual(plan["mode"],"immersive")
     def test_required_without_query_fails(self):
         with self.assertRaises(ValueError):
-            validate_plan({"mode":"immersive","subject":"car","queries":[],"required":True,"use_model":True,"direction":"A distinct full-screen composition."})
+            validate_plan({"mode":"immersive","subject":"car","queries":[],"required":True,"use_model":True,"direction":"A distinct full-screen composition."},force_model=True)
 
     def test_thumbnail_host_and_model_binding(self):
         uid="a"*32
