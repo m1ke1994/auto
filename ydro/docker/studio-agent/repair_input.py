@@ -159,10 +159,44 @@ if not isinstance(_technical_checks,list) or not _technical_checks or any(not is
     raise RuntimeError("Invalid shared technical-repair allowlist.")
 TECHNICAL_CHECKS=frozenset(_technical_checks)
 
+def bounded_page_failures(audit, device, checks):
+    """Accept only a complete route audit; never repair a missing manifest."""
+    if "multipage" not in checks:
+        require(not audit.get("pagePlan"),"Multipage device audit missing.")
+        return []
+    from site_pages import contract
+    plan=audit.get("pagePlan")
+    require(audit.get("multipageVersion")==1 and isinstance(plan,list) and 2<=len(plan)<=6
+            and all(isinstance(p,dict) for p in plan),"Invalid multipage audit plan.")
+    expected=contract([{"slug":p.get("slug"),"title":p.get("title")} for p in plan[1:]])["pages"]
+    require(plan==expected,"Invalid multipage audit plan.")
+    rows=device.get("pages")
+    require(isinstance(rows,list) and len(rows)==len(plan) and all(isinstance(r,dict) for r in rows),
+            "Incomplete multipage device audit.")
+    require([r.get("file") for r in rows]==[p["file"] for p in expected],"Incomplete or mismatched page list.")
+    failures=[]
+    for row in rows:
+        result=row.get("checks")
+        require(isinstance(result,dict) and bool(result) and all(
+            isinstance(k,str) and re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,63}",k) and type(v) is bool
+            for k,v in result.items()),"Invalid page audit checks.")
+        failed=[k for k,v in result.items() if not v]
+        require(type(row.get("passed")) is bool and row["passed"]== (not failed),"Inconsistent page audit.")
+        if failed:
+            raw_issues=row.get("issues")
+            issues=[x[:240] for x in raw_issues[:3] if isinstance(x,str)] if isinstance(raw_issues,list) else []
+            raw_links=row.get("brokenLinks")
+            links=[{k:x[k][:180] for k in ("raw","file","fragment") if isinstance(x.get(k),str)}
+                   for x in raw_links[:5] if isinstance(x,dict)] if isinstance(raw_links,list) else []
+            failures.append({"file":row["file"],"failed":failed,"issues":issues,"brokenLinks":links})
+    require(checks["multipage"]== (not failures),"Inconsistent multipage audit result.")
+    return failures
+
+
 def technical_notes(path):
     """Validate bounded diagnostics, never accept a raw prompt as repair control."""
     p=Path(path)
-    require(0<p.stat().st_size<=512*1024,"Invalid technical report size.")
+    require(0<p.stat().st_size<=2*1024*1024,"Invalid technical report size.")
     report=json.loads(p.read_text(encoding="utf-8-sig"))
     require(isinstance(report,dict) and report.get("kind")=="tracknode-technical-failure","Expected technical failure report.")
     stage=report.get("stage")
@@ -196,7 +230,7 @@ def technical_notes(path):
             if not isinstance(value,dict):
                 return None
             return {key:value[key] for key in keys if key in value and isinstance(value[key],(str,int,float,bool,type(None)))}
-        detail={"name":d["name"],"failed":failed,"overflow":metrics.get("overflow"),
+        detail={"name":d["name"],"failed":failed,"pageFailures":bounded_page_failures(audit,d,checks),"overflow":metrics.get("overflow"),
                 "errors":d.get("errors",[]),"missing":d.get("missing",[]),
                 "heroFraming":d.get("heroFraming",[]),
                 "overflowCandidates":[s.get("overflowCandidates",[]) for s in d.get("steps",[]) if isinstance(s,dict)][:5],
@@ -208,4 +242,20 @@ def technical_notes(path):
                 "tabletFilm":compact_record(d.get("tabletFilm"),("overflow","clipped","top","width","height","viewportWidth","viewportHeight"))}
         notes.append(detail)
     require(any(d["failed"] for d in notes),"No failed technical check.")
-    return json.dumps({"stage":stage,"devices":notes},ensure_ascii=False)[:18000]
+    # Keep valid, bounded JSON rather than truncating in the middle of a
+    # device or failing route. Compact optional diagnostics first.
+    payload={"stage":stage,"devices":notes}
+    serialized=json.dumps(payload,ensure_ascii=False,separators=(",",":"))
+    if len(serialized)>18000:
+        payload["devices"]=[{k:d[k] for k in (
+            "name","failed","pageFailures","overflow","filmSamples","filmRelease","shortFilm","tabletFilm"
+        )} for d in notes]
+        serialized=json.dumps(payload,ensure_ascii=False,separators=(",",":"))
+    if len(serialized)>18000:
+        payload["devices"]=[{"name":d["name"],"failed":d["failed"],
+            "pageFailures":[{"file":p["file"],"failed":p["failed"]} for p in d["pageFailures"]],
+            "filmSamples":[{k:sample[k] for k in ("fraction","coverage","clipped","framed") if k in sample}
+                for sample in d["filmSamples"]]} for d in notes]
+        serialized=json.dumps(payload,ensure_ascii=False,separators=(",",":"))
+    require(len(serialized)<=18000,"Technical diagnostics exceed bounded repair context.")
+    return serialized

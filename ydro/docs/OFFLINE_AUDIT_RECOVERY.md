@@ -39,3 +39,14 @@ quality-report-attempt-1. Normal functional rejections are not silently
 retried; final acceptance still requires the regular auditor to pass. The
 Windows manual pipeline smoke simulates a screenshot timeout and verifies
 that only the second passed report becomes the active candidate.
+
+## Multipage repair eligibility
+
+A complete route audit may now enter the existing one-attempt technical repair
+instead of failing immediately on a secondary page. The shared allowlist
+also covers tablet layout, captions and about-metrics markup. Python verifies
+all planned routes and per-page check consistency before passing bounded route
+diagnostics to the agent. A missing/stale manifest or runtime-only failure
+still cannot trigger a blind paid repair. All routes are rebuilt and audited
+again. The Windows fixture verifies one dispatch and preservation of the
+original archive; it does not call an AI provider.

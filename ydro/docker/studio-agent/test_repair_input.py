@@ -114,6 +114,38 @@ class RepairTests(unittest.TestCase):
             self.assertAlmostEqual(mobile["filmSamples"][0]["coverage"],.5242)
             self.assertEqual(mobile["filmRelease"]["viewport"],844)
 
+    def test_multipage_failure_retains_route_and_rejects_incomplete_audit(self):
+        from site_pages import contract
+        plan=contract([{"slug":"teachers","title":"Teachers"}])["pages"]
+        def rows(ok):
+            return [
+                {"file":"index.html","checks":{"http":True},"passed":True},
+                {"file":"teachers.html","checks":{"http":True,"navigationClick":ok},"passed":ok,
+                 "issues":["No visible return link"] if not ok else [],
+                 "brokenLinks":[{"raw":"./wrong.html","file":"wrong.html"}] if not ok else []},
+            ]
+        audit={"passed":False,"multipageVersion":1,"pagePlan":plan,"checks":[
+            {"name":"desktop","checks":{"multipage":False},"pages":rows(False)},
+            {"name":"mobile","checks":{"multipage":True},"pages":rows(True)}]}
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)/"failure.json"
+            def save():
+                p.write_text(json.dumps({"kind":"tracknode-technical-failure","stage":"audit","audit":audit}),encoding="utf-8")
+            save()
+            note=json.loads(technical_notes(p))["devices"][0]["pageFailures"][0]
+            self.assertEqual(note["file"],"teachers.html")
+            self.assertEqual(note["failed"],["navigationClick"])
+            self.assertEqual(note["issues"],["No visible return link"])
+            audit["checks"][0]["pages"][1]["file"]="../outside.html"
+            save()
+            with self.assertRaises(ValueError):
+                technical_notes(p)
+            audit["checks"][0]["pages"]=rows(False)
+            audit["checks"][0]["pages"][1]["passed"]=True
+            save()
+            with self.assertRaises(ValueError):
+                technical_notes(p)
+
     def test_technical_diagnostics_reject_infrastructure(self):
         with tempfile.TemporaryDirectory() as d:
             p=Path(d)/"failure.json"

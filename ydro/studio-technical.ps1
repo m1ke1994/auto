@@ -144,7 +144,7 @@ for ($attempt=0; $attempt -le $MaxTechnicalRepairs; $attempt++) {
                 if($pageFailures.Count){
                     $message=($pageFailures -join '; ')
                     if($message.Length -gt 1000){$message=$message.Substring(0,1000)}
-                    throw "MULTIPAGE_AUDIT_FAILED [$message]. No paid retry. Report: $reportPath"
+                    Write-Warning "MULTIPAGE_AUDIT_FAILED [$message]. Report: $reportPath"
                 }
             }
             $failed=@(foreach ($device in $audit.checks) {
@@ -158,7 +158,7 @@ for ($attempt=0; $attempt -le $MaxTechnicalRepairs; $attempt++) {
             $diagnostic=@{kind="tracknode-technical-failure";stage="audit";audit=$audit}
         }
     }
-    [IO.File]::WriteAllText($failure,($diagnostic | ConvertTo-Json -Depth 40),[Text.UTF8Encoding]::new($false))
+    [IO.File]::WriteAllText($failure,($diagnostic | ConvertTo-Json -Depth 40 -Compress),[Text.UTF8Encoding]::new($false))
     if ($attempt -ge $MaxTechnicalRepairs) {
         $summary=$diagnostic.stage
         if ($diagnostic.stage -eq "audit") {

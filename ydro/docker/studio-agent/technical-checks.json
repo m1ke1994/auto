@@ -28,5 +28,9 @@
   "publicContacts",
   "heroFilm",
   "heroBackgroundCenter",
-  "heroFullTurn"
+  "heroFullTurn",
+  "multipage",
+  "tabletFilm",
+  "heroCaptions",
+  "aboutMetrics"
 ]
