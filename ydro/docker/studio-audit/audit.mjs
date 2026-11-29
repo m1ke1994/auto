@@ -19,7 +19,9 @@ const contactContract=await readFile(resolve(root,'tn-contact-contract.json'),'u
 const navigationContract=await readFile(resolve(root,'tn-navigation-contract.json'),'utf8').then(JSON.parse).catch(()=>null);
 report.navigationRuntime=navigationContract?.version||0;
 const pageManifest=await readFile(resolve(root,'tn-pages-contract.json'),'utf8').catch(error=>{if(error.code==='ENOENT')return null;throw error});
-const capture=createCapture(report,{budgetMs:pageManifest?480000:240000});
+// WebGL hero films can legitimately need several compositor retries per frame.
+// Keep a finite bound, but do not exhaust it before the second device starts.
+const capture=createCapture(report,{budgetMs:pageManifest?720000:720000});
 let browser;
 let stage='browser launch';
 try {
@@ -327,6 +329,8 @@ try {
         details.stage='buttons';
         const button=c.locator('[data-tn-carousel-next]');
         if(count>=(sceneContract?.version===1?3:2)&&await button.isEnabled()){
+          await button.scrollIntoViewIfNeeded({timeout:3000});
+          await page.waitForTimeout(100);
           await button.click({timeout:3000});
           await page.waitForFunction(({i,before})=>{
             const node=document.querySelectorAll('[data-tn-carousel]')[i];

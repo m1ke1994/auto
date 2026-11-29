@@ -40,6 +40,14 @@ test('total time budget bounds subsequent captures',async()=>{
   assert.equal(calls,2);
   assert.equal(report.screenshotFailures[1].attempts,0);
 });
+test('long WebGL audit budgets remain finite and cover both devices',async()=>{
+  const report={};let clock=0;
+  const shot=createCapture(report,{...options,budgetMs:720000,now:()=>clock,timeouts:[30000,45000]});
+  const page={screenshot:async({timeout:t})=>{clock+=t;}};
+  assert.equal(await shot(page,'desktop-hero-film-0.png'),true);
+  assert.equal(await shot(page,'mobile-0.png'),true);
+  assert.equal(clock,60000);
+});
 test('functional success cannot hide missing screenshots or failed checks',()=>{
   const report={checks:['desktop','mobile'].map(name=>({name,checks:{rendered:true}})),screenshots:[],screenshotFailures:[]};
   finalizeAudit(report);
