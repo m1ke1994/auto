@@ -33,7 +33,8 @@ const heroModes=[['auto','Автовыбор композиции'],['immersive'
 const revision=computed(()=>current.value?.revisions?.find(r=>r.id===selected.value))
 const previewHtml=computed(()=>revision.value?.html.replaceAll('href="#page-', 'href="about:srcdoc#page-') || '')
 const blockCatalog=ref(null),blockCatalogError=ref('')
-const blockOptions=computed(()=>blockCatalog.value?.blocks?.map(b=>[b.id,b.label])||[])
+const blockOptions=computed(()=>blockCatalog.value?.blocks?.map(b=>[b.id,b.label,b.page||'home'])||[])
+const editorPageBlocks=computed(()=>blockOptions.value.filter(b=>b[2]===previewPage.value||b[2]==='shared'))
 const scopeWorkerUnavailable=computed(()=>config.value.worker?.required&&!config.value.worker?.scope_edit_available)
 const blockAvailable=computed(()=>blockCatalog.value?.expected_version===activeVersion.value?.id&&blockOptions.value.some(b=>b[0]===targetBlock.value))
 const inspectorTab=ref('edit'), expandedPreview=ref(false)
@@ -177,7 +178,7 @@ function saveVisual(){
   run(async()=>{
     const data=await http.post(base+current.value.id+'/visual-save/',{expected_version:visualCatalog.value.expected_version,source_fingerprint:visualCatalog.value.source_fingerprint,changes:visualChanges.value})
     // Preserve the draft until acceptance; rejection or a failed build can be edited again.
-    persistVisualDraft();apply(data.data);resetVisual();inspectorTab.value='edit';compareVersion.value='candidate';await refresh()
+    persistVisualDraft();apply(data.data);inspectorTab.value='edit';compareVersion.value='candidate';await refresh()
   })
 }
 async function loadBlockCatalog(){
@@ -193,7 +194,21 @@ async function loadBlockCatalog(){
     if(current.value?.id===id){blockCatalog.value=null;blockCatalogError.value='Не удалось прочитать доступные разделы сайта.'}
   }
 }
-function submitBlock(){if(!blockAvailable.value||scopeWorkerUnavailable.value)return;run(async()=>{
+function selectEditorPage(slug){
+  if(!previewPages.value.some(p=>p.slug===slug))return
+  previewPage.value=slug;visualSelected.value='';visualFilter.value='';visualNote.value=''
+}
+function editScope(id){
+  const block=blockOptions.value.find(b=>b[0]===id);if(!block)return
+  targetBlock.value=id;inspectorTab.value='edit';historyPreview.value=null;historyCompare.value=false
+  if(block[2]!=='shared')selectEditorPage(block[2])
+}
+function retryInstruction(edit){
+  if(!edit||edit.status!=='failed'||!blockOptions.value.some(b=>b[0]===edit.block))return
+  editScope(edit.block);blockInstruction.value=edit.instruction
+}
+const editStatusLabel=e=>({accepted:'Принято',discarded:'Отклонено',rolled_back:'Отменено',queue_failed:'Ошибка очереди',pending:({queued:'В очереди',running:'В работе',complete:'Готов к просмотру',failed:'Ошибка'})[e.status]||'Ожидает'})[e.decision]||e.status
+function submitBlock(){if(!blockAvailable.value||scopeWorkerUnavailable.value||!blockInstruction.value.trim()||activeJob.value||editingBlock.value||candidateReady.value)return;run(async()=>{
   const id=current.value.id
   apply((await http.post(base+id+'/blocks/'+targetBlock.value+'/regenerate/',{expected_version:activeVersion.value.id,instruction:blockInstruction.value,upgrade_motion:targetBlock.value==='home'&&upgradeMotion.value})).data)
   compareVersion.value='candidate';blockInstruction.value='';await refresh()
@@ -407,6 +422,7 @@ function openPreview(){if(previewSrc.value)window.open(previewSrc.value.split('?
       <div v-if="cinematic" class="inspector-tabs" aria-label="Панель проекта">
         <button type="button" :class="{active:inspectorTab==='visual'}" :aria-pressed="inspectorTab==='visual'" :disabled="busy||editingBlock||candidateReady||generating||current.generation_status!=='complete'" @click="visualCatalog?inspectorTab='visual':openVisual()">Визуально <i v-if="visualChanges.length" class="draft-dot" aria-label="Есть черновик"></i></button>
         <button type="button" :class="{active:inspectorTab==='edit'}" :aria-pressed="inspectorTab==='edit'" @click="inspectorTab='edit'">ИИ-правка</button>
+        <button type="button" :class="{active:inspectorTab==='pages'}" :aria-pressed="inspectorTab==='pages'" :disabled="busy||editingBlock||candidateReady||generating||current.generation_status!=='complete'" @click="inspectorTab='pages'">Страницы</button>
         <button type="button" :class="{active:inspectorTab==='versions'}" :aria-pressed="inspectorTab==='versions'" :disabled="busy||editingBlock||candidateReady||generating" @click="inspectorTab='versions'">Версии</button>
         <button type="button" :class="{active:inspectorTab==='info'}" :aria-pressed="inspectorTab==='info'" @click="inspectorTab='info'">О проекте</button>
       </div></div>
@@ -436,6 +452,16 @@ function openPreview(){if(previewSrc.value)window.open(previewSrc.value.split('?
         <p v-if="visualNote" class="muted" role="status">{{visualNote}}</p>
         <p v-if="visualWorkerUnavailable" class="notice error">Для сохранения необходимо обновить обработчик Studio.</p>
       </section>
+      <section v-if="cinematic&&inspectorTab==='pages'&&current.generation_status==='complete'" class="editor-pages-panel">
+        <div class="section-heading"><strong>Структура сайта</strong><small>{{previewPages.length}}</small></div>
+        <div class="editor-page-list"><button v-for="p in previewPages" :key="p.slug" type="button" :class="{active:previewPage===p.slug}" :aria-pressed="previewPage===p.slug" @click="selectEditorPage(p.slug)"><strong>{{p.title}}</strong><small>{{p.slug==='home'?'index.html':p.slug+'.html'}}</small></button></div>
+        <div class="section-heading"><strong>Разделы выбранной страницы</strong></div>
+        <p v-if="blockCatalogError" role="alert" class="notice error">{{blockCatalogError}} <button type="button" @click="loadBlockCatalog">Повторить</button></p>
+        <p v-else-if="!editorPageBlocks.length" class="muted">Нет доступных разделов для безопасной правки.</p>
+        <div class="editor-scope-list"><button v-for="b in editorPageBlocks" :key="b[0]" type="button" @click="editScope(b[0])"><span>{{b[1]}}</span><small>{{b[2]==='shared'?'Общий блок':'ИИ-правка'}}</small></button></div>
+        <button type="button" :disabled="busy" @click="visualCatalog?inspectorTab='visual':openVisual()">Редактировать текст и оформление</button>
+        <p class="muted">Выбирайте существующие страницы и блоки. Изменение структуры страниц пока не поддерживается.</p>
+      </section>
       <section v-if="cinematic&&inspectorTab==='versions'&&current.generation_status==='complete'" class="version-history">
         <div class="section-heading"><span>История версий</span><button type="button" class="text-button" @click="historyPreview=null">Текущая</button></div>
         <p v-if="!current.versions?.length" class="muted">История появится после создания сайта.</p>
@@ -450,13 +476,15 @@ function openPreview(){if(previewSrc.value)window.open(previewSrc.value.split('?
       </section>
       <template v-if="!cinematic"><button class="primary" :disabled="busy" @click="newProject(current)">Создать полноценный сайт</button><h3>История изменений</h3><div class="revision-list"><button v-for="r in current.revisions" :key="r.id" :disabled="busy" :class="{active:r.id===selected}" @click="selected=r.id">{{r.instruction}}</button></div><form @submit.prevent="edit"><label>Изменение<textarea v-model="instruction" required maxlength="8000" rows="3" placeholder="Например: сделай тёмный дизайн"></textarea></label><button :disabled="busy||!config.configured||!revision">Создать версию</button></form></template>
       <div v-else-if="cinematic&&current.generation_status==='complete'" v-show="inspectorTab==='edit'||candidateReady||editingBlock" class="block-editor">
-        <div class="section-heading"><span>Редактирование блоков</span></div>
+        <div class="section-heading"><span>AI-ассистент</span><small v-if="activeVersion">Версия {{activeVersion.number}}</small></div>
+        <p class="editor-hint">Выберите раздел и опишите изменение обычными словами. Действующий сайт не изменится, пока вы не примете результат.</p>
         <p v-if="!current.source_archive_available" class="muted">Для правки нужен сохранённый исходный ZIP.</p>
         <template v-else>
           <p v-if="blockCatalogError" class="notice error">{{blockCatalogError}} <button type="button" @click="loadBlockCatalog">Повторить</button></p>
           <p v-else-if="!blockOptions.length&&!editingBlock&&!candidateReady" class="muted">Нет доступных однозначно определённых разделов или исходники ещё проверяются.</p>
           <p v-if="scopeWorkerUnavailable" class="notice error">Для ИИ-правок обновите обработчик Studio.</p>
-          <label v-if="!editingBlock&&!candidateReady&&blockOptions.length" class="block-picker">Раздел сайта<select v-model="targetBlock" :disabled="busy" aria-label="Раздел сайта"><option v-for="b in blockOptions" :key="b[0]" :value="b[0]">{{b[1]}}</option></select></label>
+          <div v-if="current.block_edits?.length" class="editor-chat" aria-label="История команд ИИ"><article v-for="e in [...current.block_edits].reverse()" :key="e.id" class="editor-chat-entry"><div class="editor-chat-request"><small>{{blockOptions.find(b=>b[0]===e.block)?.[1]||(e.block==='manual'?'Визуальная правка':e.block)}}</small><p>{{e.instruction}}</p></div><div class="editor-chat-result"><strong>{{editStatusLabel(e)}}</strong><p v-if="e.status==='failed'&&e.error">{{e.error}}</p><button v-if="e.status==='failed'&&!editingBlock&&!candidateReady&&blockOptions.some(b=>b[0]===e.block)" type="button" :disabled="busy" @click="retryInstruction(e)">Повторить команду</button></div></article></div>
+          <label v-if="!editingBlock&&!candidateReady&&blockOptions.length" class="block-picker">Раздел сайта<select v-model="targetBlock" :disabled="busy" aria-label="Раздел сайта" @change="editScope(targetBlock)"><option v-for="b in blockOptions" :key="b[0]" :value="b[0]">{{b[1]}}</option></select></label>
           <form v-if="!editingBlock&&!candidateReady" id="studio-ai-edit" @submit.prevent="submitBlock">
             
             <label>Что изменить?<textarea v-model="blockInstruction" required maxlength="4000" rows="3" placeholder="Опишите, что хотите изменить…"></textarea></label>
@@ -474,7 +502,7 @@ function openPreview(){if(previewSrc.value)window.open(previewSrc.value.split('?
           <div v-if="editingBlock" role="status" class="notice block-live-status"><div class="block-live-heading"><strong>{{blockPhaseNames[blockEdit.stage]||'Выполняется правка'}}</strong><span>{{blockProgress}}%</span></div><div class="progress-track"><span :style="{width:blockProgress+'%'}"/></div><small>Последнее подтверждение движка: {{blockEventAge}} назад. Статус обновляется автоматически.</small><p v-if="blockEventStale" class="block-stale">Движок пока не сообщил новый этап. Проверяем выполнение — не запускайте повторную правку.</p></div>
           <div v-if="blockEdit?.status==='failed'" class="notice error">Правка не завершилась. Исходный сайт сохранён. <span v-if="blockEdit.error">{{blockEdit.error}}</span></div>
 <div v-if="candidateReady" class="notice"><strong>Новый вариант собран</strong><p class="muted">Сравните результат с действующим сайтом. Изменения вступят в силу только после принятия.</p></div>
-          <details v-if="current.block_edits?.length" class="block-history"><summary>История правок</summary><article v-for="e in current.block_edits" :key="e.id"><strong>{{blockOptions.find(b=>b[0]===e.block)?.[1]||e.block}}</strong><small>{{({pending:e.status==='failed'?'Ошибка':e.status==='complete'?'Готов к просмотру':'В работе',accepted:'Принято',discarded:'Отклонено',rolled_back:'Отменено'})[e.decision]}}</small><p class="brief-text">{{e.instruction}}</p><button v-if="e.decision==='accepted'&&current.preview_version===e.candidate_run" :disabled="busy||editingBlock||candidateReady" @click="decideBlock(e.id,'rollback')">Откатить версию</button></article></details>
+          <details v-if="current.block_edits?.length" class="block-history"><summary>Управление принятыми правками</summary><article v-for="e in current.block_edits" :key="e.id"><strong>{{blockOptions.find(b=>b[0]===e.block)?.[1]||e.block}}</strong><small>{{({pending:e.status==='failed'?'Ошибка':e.status==='complete'?'Готов к просмотру':'В работе',accepted:'Принято',discarded:'Отклонено',rolled_back:'Отменено'})[e.decision]}}</small><p class="brief-text">{{e.instruction}}</p><button v-if="e.decision==='accepted'&&current.preview_version===e.candidate_run" :disabled="busy||editingBlock||candidateReady" @click="decideBlock(e.id,'rollback')">Откатить версию</button></article></details>
         </template>
       </div>
       <div v-else-if="generating" class="muted small-info">Можно закрыть страницу — создание продолжится.</div>
@@ -490,7 +518,7 @@ function openPreview(){if(previewSrc.value)window.open(previewSrc.value.split('?
         <small>{{draftStored?'Черновик хранится в этой вкладке. ':''}}Действующий сайт сохранится до принятия версии.</small>
       </div>
       <div v-else-if="cinematic&&inspectorTab==='edit'&&current.generation_status==='complete'&&current.source_archive_available&&!editingBlock" class="inspector-footer">
-        <small>Используется один платный запрос.</small>
+        <small>ИИ-правка расходует токены. Отправка начинается только по вашей команде.</small>
         <button type="submit" form="studio-ai-edit" class="primary" :disabled="busy||activeJob||scopeWorkerUnavailable||!blockAvailable||!config.cinematic_enabled||!blockInstruction.trim()">Применить изменения</button>
       </div>
     </aside>
@@ -653,4 +681,17 @@ function openPreview(){if(previewSrc.value)window.open(previewSrc.value.split('?
 
 .draft-tools{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
 .draft-tools button{flex:1}
+
+/* Studio editor workspace, scoped to this module. */
+.inspector-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.inspector-tabs button{min-width:0;text-align:center;padding:8px 4px}
+.editor-pages-panel,.editor-page-list,.editor-scope-list{display:grid;gap:8px;min-width:0}
+.editor-page-list button,.editor-scope-list button{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;flex-wrap:wrap;width:100%;min-width:0}
+.editor-page-list small,.editor-scope-list small,.editor-chat-entry small{color:var(--muted);font-size:11px;overflow-wrap:anywhere}
+.editor-chat{display:grid;gap:12px;max-height:300px;overflow:auto;overscroll-behavior:contain;padding:2px 3px 8px;min-width:0}
+.editor-chat-entry{display:grid;gap:6px;min-width:0}
+.editor-chat-request,.editor-chat-result{padding:9px 10px;border-radius:10px;overflow-wrap:anywhere;min-width:0}
+.editor-chat-request{background:#263955;margin-left:12px}
+.editor-chat-result{border:1px solid var(--line);margin-right:12px;font-size:12px}
+.editor-chat-entry p{margin:5px 0;font-size:12px;white-space:pre-wrap}
 </style>
