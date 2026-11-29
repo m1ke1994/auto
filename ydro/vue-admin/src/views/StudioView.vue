@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import http from '../api/http'
 import { BACKEND_URL } from '../config/env'
+import { cleanDraft, saveDraft, loadDraft, clearDraft, recordUndo, moveHistory } from '../studio/editorDraft.js'
 
 const projects=ref([]), current=ref(null), name=ref(''), prompt=ref(''), instruction=ref(''), selected=ref(null), busy=ref(false), error=ref(''), device=ref('100%')
 const deletedProjectIds=ref(new Set())
@@ -37,6 +38,7 @@ const scopeWorkerUnavailable=computed(()=>config.value.worker?.required&&!config
 const blockAvailable=computed(()=>blockCatalog.value?.expected_version===activeVersion.value?.id&&blockOptions.value.some(b=>b[0]===targetBlock.value))
 const inspectorTab=ref('edit'), expandedPreview=ref(false)
 const visualCatalog=ref(null), visualDraft=ref({}), visualSelected=ref(''), visualNote=ref(''), visualFilter=ref(''), visualFrame=ref(null)
+const visualUndo=ref([]), visualRedo=ref([]), draftStored=ref(true)
 const visualFields=computed(()=>visualCatalog.value?.fields||[])
 const visibleVisualFields=computed(()=>visualFields.value.filter(f=>!current.value?.pages?.length||!f.page||f.page==='shared'||f.page===previewPage.value))
 const filteredVisualFields=computed(()=>visibleVisualFields.value.filter(f=>!visualFilter.value||f.text.toLowerCase().includes(visualFilter.value.toLowerCase())))
@@ -79,12 +81,34 @@ function restoreVersion(v){
   if(!activeVersion.value||v.current||!v.restorable||activeJob.value||candidateReady.value)return
   if(!window.confirm('Восстановить версию '+v.number+'? Текущая версия останется в истории.'))return
   run(async()=>{
-    apply((await http.post(base+current.value.id+'/versions/'+v.id+'/restore/',{expected_version:activeVersion.value.id})).data)
+    const id=current.value.id, version=activeVersion.value.id
+    const restored=(await http.post(base+id+'/versions/'+v.id+'/restore/',{expected_version:version})).data
+    const storage=browserDraftStorage();if(storage)clearDraft(storage,id,version)
+    apply(restored)
     resetVisual();historyPreview.value=null;await refresh()
   })
 }
 function resetVisual(){
-  visualCatalog.value=null;visualDraft.value={};visualSelected.value='';visualNote.value='';visualFilter.value=''
+  visualCatalog.value=null;visualDraft.value={};visualSelected.value='';visualNote.value='';visualFilter.value='';visualUndo.value=[];visualRedo.value=[];draftStored.value=true
+}
+function browserDraftStorage(){try{return window.sessionStorage}catch{return null}}
+function persistVisualDraft(){
+  const storage=browserDraftStorage()
+  draftStored.value=!!storage&&saveDraft(storage,current.value?.id,visualCatalog.value,visualDraft.value)
+}
+function setVisualDraft(next){
+  const normalized=cleanDraft(visualCatalog.value,next)
+  if(JSON.stringify(normalized)===JSON.stringify(visualDraft.value))return
+  visualUndo.value=recordUndo(visualUndo.value,visualDraft.value);visualRedo.value=[]
+  visualDraft.value=normalized;persistVisualDraft();sendVisualDraft()
+}
+function undoVisual(){
+  const step=moveHistory(visualUndo.value,visualRedo.value,visualDraft.value);if(!step)return
+  visualUndo.value=step.from;visualRedo.value=step.to;visualDraft.value=step.draft;persistVisualDraft();sendVisualDraft()
+}
+function redoVisual(){
+  const step=moveHistory(visualRedo.value,visualUndo.value,visualDraft.value);if(!step)return
+  visualRedo.value=step.from;visualUndo.value=step.to;visualDraft.value=step.draft;persistVisualDraft();sendVisualDraft()
 }
 function openVisual(){
   run(async()=>{
@@ -92,7 +116,11 @@ function openVisual(){
     const id=current.value.id, version=activeVersion.value?.id
     const catalog=(await http.get(base+id+'/visual-fields/')).data
     if(current.value?.id!==id||activeVersion.value?.id!==version||catalog.expected_version!==version)return
-    visualCatalog.value=catalog;inspectorTab.value='visual'
+    visualCatalog.value=catalog
+    const storage=browserDraftStorage();draftStored.value=!!storage
+    visualDraft.value=storage?loadDraft(storage,id,catalog):{}
+    if(Object.keys(visualDraft.value).length)visualNote.value='Черновик восстановлен для текущей версии.'
+    inspectorTab.value='visual'
   })
 }
 function sendVisualDraft(){
@@ -134,8 +162,7 @@ function receiveVisual(e){
 function setVisualText(value){
   if(!visualField.value)return
   if(!Object.hasOwn(visualDraft.value,visualField.value.id)&&visualChanges.value.length>=12){visualNote.value='За один раз можно изменить до 12 полей.';return}
-  visualDraft.value={...visualDraft.value,[visualField.value.id]:{...visualDraft.value[visualField.value.id],text:value}}
-  sendVisualDraft()
+  setVisualDraft({...visualDraft.value,[visualField.value.id]:{...visualDraft.value[visualField.value.id],text:value}})
 }
 function setVisualStyle(key,value){
   const field=visualField.value
@@ -143,13 +170,14 @@ function setVisualStyle(key,value){
   if(!Object.hasOwn(visualDraft.value,field.id)&&visualChanges.value.length>=12){visualNote.value='За один раз можно изменить до 12 полей.';return}
   const styles={...currentVisualStyles.value}
   if(value)styles[key]=value;else delete styles[key]
-  visualDraft.value={...visualDraft.value,[field.id]:{...visualDraft.value[field.id],styles}}
-  sendVisualDraft()
+  setVisualDraft({...visualDraft.value,[field.id]:{...visualDraft.value[field.id],styles}})
 }
 function saveVisual(){
+  if(!visualChanges.value.length||visualChanges.value.some(c=>c.text.trim().length<2)||activeJob.value||editingBlock.value||candidateReady.value)return
   run(async()=>{
     const data=await http.post(base+current.value.id+'/visual-save/',{expected_version:visualCatalog.value.expected_version,source_fingerprint:visualCatalog.value.source_fingerprint,changes:visualChanges.value})
-    apply(data.data);resetVisual();inspectorTab.value='edit';compareVersion.value='candidate';await refresh()
+    // Preserve the draft until acceptance; rejection or a failed build can be edited again.
+    persistVisualDraft();apply(data.data);resetVisual();inspectorTab.value='edit';compareVersion.value='candidate';await refresh()
   })
 }
 async function loadBlockCatalog(){
@@ -193,8 +221,10 @@ function applyHeroFilm(){if(!blockAvailable.value||scopeWorkerUnavailable.value)
   compareVersion.value='candidate';await refresh()
 })}
 function decideBlock(editId,action){run(async()=>{
-  apply((await http.post(base+current.value.id+'/block-edits/'+editId+'/'+action+'/')).data)
-  resetVisual();historyPreview.value=null;compareVersion.value='candidate';await refresh()
+  const id=current.value.id, version=activeVersion.value?.id
+  const data=(await http.post(base+id+'/block-edits/'+editId+'/'+action+'/')).data
+  if(action==='accept'||action==='rollback'){const storage=browserDraftStorage();if(storage)clearDraft(storage,id,version)}
+  apply(data);resetVisual();historyPreview.value=null;compareVersion.value='candidate';await refresh()
 })}
 const cinematic=computed(()=>current.value?.engine==='cinematic')
 const generating=computed(()=>['queued','running'].includes(current.value?.generation_status))
@@ -271,6 +301,7 @@ function deleteProject(project){
   if(!window.confirm(message))return
   run(async()=>{
     await http.delete(base+project.id+'/')
+    const storage=browserDraftStorage();if(storage)clearDraft(storage,project.id)
     deletedProjectIds.value=new Set([...deletedProjectIds.value,project.id])
     projects.value=projects.value.filter(item=>item.id!==project.id)
     if(isCurrent){
@@ -281,9 +312,9 @@ function deleteProject(project){
     }
   })
 }
-function open(id){if(visualChanges.value.length&&id!==current.value?.id&&!window.confirm('Отбросить несохранённый черновик?'))return;expandedPreview.value=false;inspectorTab.value='edit';historyPreview.value=null;showPrompt.value=false;targetBlock.value='home';blockInstruction.value='';upgradeMotion.value=false;compareVersion.value='candidate';run(async()=>apply((await http.get(base+id+'/')).data))}
+function open(id){if(visualChanges.value.length&&id!==current.value?.id&&!draftStored.value&&!window.confirm('Хранилище недоступно. Отбросить несохранённый черновик?'))return;expandedPreview.value=false;inspectorTab.value='edit';historyPreview.value=null;showPrompt.value=false;targetBlock.value='home';blockInstruction.value='';upgradeMotion.value=false;compareVersion.value='candidate';run(async()=>apply((await http.get(base+id+'/')).data))}
 function newProject(from=null){
-  if(visualChanges.value.length&&!window.confirm('Отбросить несохранённый черновик?'))return
+  if(visualChanges.value.length&&!draftStored.value&&!window.confirm('Хранилище недоступно. Отбросить несохранённый черновик?'))return
   resetVisual();expandedPreview.value=false;blockCatalog.value=null;blockCatalogError.value='';inspectorTab.value='edit'
   siteKind.value=from?.site_type || (from?.pages?.length?'multipage':'landing');pagePlan.value=(from?.pages||[]).map(p=>({...p}));previewPage.value='home'
   engine.value='cinematic';style.value='auto';assetStyle.value='realistic';heroMode.value='auto';requireModel.value=false
@@ -386,6 +417,8 @@ function openPreview(){if(previewSrc.value)window.open(previewSrc.value.split('?
       </div>
       <section v-if="visualMode" class="visual-editor">
         <div class="section-heading"><strong>Текст и оформление</strong></div>
+        <div class="draft-tools"><button type="button" :disabled="busy||!visualUndo.length" @click="undoVisual">Отменить</button><button type="button" :disabled="busy||!visualRedo.length" @click="redoVisual">Повторить</button></div>
+        <p v-if="!draftStored&&visualChanges.length" class="notice error">Хранилище браузера недоступно. Сохраните изменения перед закрытием страницы.</p>
         <p class="editor-hint">Нажмите текст на сайте или найдите его в списке. Изменения появятся в предпросмотре.</p>
         <input v-model="visualFilter" placeholder="Поиск текста" aria-label="Поиск текста">
         <label>Элемент<select v-model="visualSelected"><option value="">Выберите текст</option><option v-for="f in filteredVisualFields" :key="f.id" :value="f.id">{{f.section}} · {{f.text.slice(0,90)}}</option></select></label>
@@ -453,8 +486,8 @@ function openPreview(){if(previewSrc.value)window.open(previewSrc.value.split('?
       </div>
       <div v-else-if="visualMode" class="inspector-footer">
         <div class="footer-caption" aria-live="polite"><strong>{{visualChanges.length ? 'Черновик · '+visualChanges.length+' / 12' : 'Нет изменений'}}</strong><span>Без ИИ</span></div>
-        <div class="decision-actions"><button :disabled="busy||!visualChanges.length" @click="visualDraft={};sendVisualDraft()">Сбросить</button><button class="primary" :disabled="busy||activeJob||visualWorkerUnavailable||!visualChanges.length||visualChanges.some(c=>c.text.trim().length<2)" @click="saveVisual">Собрать версию</button></div>
-        <small>Действующий сайт сохранится до принятия версии.</small>
+        <div class="decision-actions"><button :disabled="busy||!visualChanges.length" @click="setVisualDraft({})">Сбросить</button><button class="primary" :disabled="busy||activeJob||visualWorkerUnavailable||!visualChanges.length||visualChanges.some(c=>c.text.trim().length<2)" @click="saveVisual">Собрать версию</button></div>
+        <small>{{draftStored?'Черновик хранится в этой вкладке. ':''}}Действующий сайт сохранится до принятия версии.</small>
       </div>
       <div v-else-if="cinematic&&inspectorTab==='edit'&&current.generation_status==='complete'&&current.source_archive_available&&!editingBlock" class="inspector-footer">
         <small>Используется один платный запрос.</small>
@@ -617,4 +650,7 @@ function openPreview(){if(previewSrc.value)window.open(previewSrc.value.split('?
 .preview-pages select{margin:0;width:clamp(120px,22vw,250px);max-width:100%;min-width:0;padding:6px 8px}
 .preview-pages small{color:var(--muted);font-size:11px;overflow-wrap:anywhere}
 @container(max-width:420px){.kind-choices,.page-plan-row{grid-template-columns:minmax(0,1fr)}.preview-pages{flex-wrap:wrap}}
+
+.draft-tools{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.draft-tools button{flex:1}
 </style>
