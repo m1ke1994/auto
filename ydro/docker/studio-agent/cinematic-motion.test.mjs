@@ -75,10 +75,11 @@ test('compact-product drift is clamped before it can clip the viewport',()=>{
   const halfExtent=.8956,requested=-.065
   const shift=clampFilmCompositionShift(requested,halfExtent)
   assert.ok(Math.abs(shift)<Math.abs(requested))
-  assert.ok(halfExtent+2*Math.abs(shift)<=.96+1e-9)
-  assert.ok(Math.abs(shift+.0322)<1e-9)
-  assert.equal(clampFilmCompositionShift(.035,.98),0)
-  assert.ok(Math.abs(clampFilmCompositionShift(.035,.95)-.005)<1e-12)
+  assert.ok(halfExtent+2*Math.abs(shift)<=1+1e-9)
+  assert.ok(2*Math.abs(shift)>.1,'preserve the audited horizontal motion beat')
+  assert.ok(Math.abs(shift+.0522)<1e-9)
+  assert.ok(Math.abs(clampFilmCompositionShift(.035,.98)-.01)<1e-12)
+  assert.ok(Math.abs(clampFilmCompositionShift(.035,.95)-.025)<1e-12)
 })
 
 test('film camera performs a reversible orbit, dolly and light sweep',()=>{
@@ -130,8 +131,8 @@ test('stable film camera includes the runtime dolly in its projected coverage gu
         const extentY=(Math.max(...ys)-Math.min(...ys))/2
         const horizontalShift=clampFilmCompositionShift(pose.shift||0,extentX)
         const verticalShift=clampFilmCompositionShift(.035,extentY)
-        assert.ok(extentX+2*Math.abs(horizontalShift)<=.96+1e-6,'horizontal product drift clips at aspect '+aspect)
-        assert.ok(extentY+2*Math.abs(verticalShift)<=.96+1e-6,'vertical product drift clips at aspect '+aspect)
+        assert.ok(extentX+2*Math.abs(horizontalShift)<=1+1e-6,'horizontal product drift clips at aspect '+aspect)
+        assert.ok(extentY+2*Math.abs(verticalShift)<=1+1e-6,'vertical product drift clips at aspect '+aspect)
         assert.ok(Math.min(...points.map(p=>distance-p[2]))>.01,'model crosses the camera near plane at aspect '+aspect)
         coverage.push(Math.max(extentX,extentY))
       }

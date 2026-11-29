@@ -125,8 +125,8 @@ export function centeredViewOffset(xs,ys,width,height) {
 }
 
 /** Keep editorial product drift inside a safe normalized-device-coordinate margin. */
-export function clampFilmCompositionShift(shift,halfExtent,safeEdge=.96) {
-  const edge=clamp(finite(safeEdge,.96),.5,.99)
+export function clampFilmCompositionShift(shift,halfExtent,safeEdge=1) {
+  const edge=clamp(finite(safeEdge,1),.5,1)
   const extent=Math.max(0,finite(halfExtent,edge))
   const limit=Math.max(0,(edge-extent)/2)
   return clamp(finite(shift,0),-limit,limit)
