@@ -119,12 +119,71 @@ class SiteStore:
         self.models.rejected.add(key)
         self.self_review=""
 
+    def source_issues(self, profile=None):
+        """One source contract for the agent, review and final export.
+
+        Compile a disposable copy before checking the generated film. The
+        actual files and approved assets are never mutated by a quality probe.
+        """
+        profile=profile or self.profile or "premium"
+        files=self.files
+        caption_count=None
+        compiler_issues=[]
+        if profile=="cinema" and self.models and self.models.credits:
+            from block_edit import apply_hero_film, primary_hero_film, BlockEditError, FilmMarkup, find_block
+            from storyboard import validate_hero_options
+            vue={k:v for k,v in files.items() if k.endswith(".vue")}
+            if primary_hero_film(vue):
+                try:
+                    options=validate_hero_options((self.storyboard or {}).get("hero",{}))
+                    # Explicit copy is authoritative; otherwise use five
+                    # distinct storyboard captions, not arbitrary headings.
+                    captions=options.get("captions")
+                    if captions is None and self.scene_required:
+                        captions=[c["caption"] for c in (self.storyboard or {}).get("chapters",[])]
+                        if len(captions)!=5:
+                            raise BlockEditError("Provide five storyboard captions for the primary Hero.")
+                        try:
+                            captions=validate_hero_options({"captions":captions})["captions"]
+                        except ValueError:
+                            raise BlockEditError("Provide five distinct storyboard captions (2–145 characters each) or explicit storyboard.hero.captions.") from None
+                    if captions is not None:
+                        options["captions"]=captions
+                    if "src/style.css" not in files:
+                        raise BlockEditError("Add src/style.css before compiling the primary Hero.")
+                    probe={k:v.encode("utf-8") for k,v in files.items()}
+                    probe["STORYBOARD.json"]=json.dumps(self.storyboard or {}).encode()
+                    probe["tracknode-agent.json"]=b"{}"
+                    compiled=apply_hero_film(probe,options)
+                    files={k:compiled[k].decode("utf-8") for k in files}
+                    name,start,end=find_block({k:v for k,v in files.items() if k.endswith(".vue")},"home")
+                    nodes=FilmMarkup(files[name][start:end]).nodes
+                    caption_count=len(captions) if captions is not None else sum("data-tn-film-caption" in n["attrs"] for n in nodes)
+                except BlockEditError as exc:
+                    compiler_issues.append("Hero compiler: "+str(exc))
+                except (ValueError,KeyError,IndexError,TypeError):
+                    compiler_issues.append("Hero compiler: invalid static layout or storyboard options; use one static home, stage, content layer and model.")
+            elif re.search(r"<CinemaModel\b",files.get("src/App.vue","")) and not re.search(r"""model-role\s*=\s*['"]accent['"]""",files.get("src/App.vue","")):
+                compiler_issues.append("Hero compiler: the primary model must belong to one unique, non-nested static home section.")
+        issues=quality_issues(files,profile,compiled_caption_count=caption_count)+self.model_issues()+self.scene_issues()+self.page_issues()+compiler_issues
+        try:
+            self.validate()
+        except ValueError as exc:
+            issues.append(str(exc))
+        return list(dict.fromkeys(issues))
+
+    def hero_options_for_export(self):
+        options=dict((self.storyboard or {}).get("hero",{}))
+        if "captions" not in options and self.scene_required:
+            options["captions"]=[c["caption"] for c in (self.storyboard or {}).get("chapters",[])]
+        return options
+
     def set_review(self, content, *, origin="agent"):
         if origin not in ("agent","automated_structural"):
             raise ValueError("Invalid source review origin.")
         self.validate()
         if self.profile:
-            issues = quality_issues(self.files,self.profile)+self.model_issues()+self.scene_issues()+self.page_issues()
+            issues = self.source_issues(self.profile)
             if issues:
                 raise ValueError("Fix before review: " + " | ".join(issues))
         if not 40 <= len(content.strip()) <= 6000:
@@ -180,7 +239,7 @@ class SiteStore:
         if not checkpoint:
             self.validate()
         if profile is not None and not checkpoint:
-            issues = quality_issues(self.files,profile)+self.model_issues()+self.scene_issues()+self.page_issues()
+            issues = self.source_issues(profile)
             if issues:
                 raise ValueError("Source quality gate: " + " | ".join(issues))
             if self.models and self.models.credits:
@@ -306,7 +365,7 @@ export function installContacts(){
             from block_edit import apply_hero_film, primary_hero_film
             if primary_hero_film(self.files):
                 # Never silently publish a split-column primary hero.
-                bundle=apply_hero_film({k:v.encode("utf-8") if isinstance(v,str) else v for k,v in bundle.items()})
+                bundle=apply_hero_film({k:v.encode("utf-8") if isinstance(v,str) else v for k,v in bundle.items()},self.hero_options_for_export())
         dest = Path(output)
         # Refuse to overwrite a previous artifact or a symlink.
         with dest.open("xb") as stream, zipfile.ZipFile(stream,"w",zipfile.ZIP_DEFLATED) as archive:

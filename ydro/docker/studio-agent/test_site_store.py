@@ -140,6 +140,36 @@ const options = { scrub: true }
             files["src/App.vue"]="<template><main /></template>"
             self.assertFalse(any("Remove Lenis" in issue for issue in quality_issues(files,"cinema")))
 
+    def test_primary_hero_uses_compiled_storyboard_captions(self):
+        from models3d import ModelLibrary
+        from quality import quality_issues
+        from test_site_pages import fixture
+        store=fixture()
+        store.set_pages([])
+        for name in list(store.files):
+            if name.startswith("src/pages/"):
+                del store.files[name]
+        store.models=ModelLibrary()
+        model_path="tn-models/headphones/model.gltf"
+        store.models.credits["headphones"]={"path":model_path}
+        store.profile="cinema"
+        store.scene_required=True
+        layouts=("full_bleed","sticky_story","horizontal_gallery","quote_scene","finale")
+        sections=("home","about","services","benefits","contacts")
+        captions=["Precision sound","Quiet engineering","Material details","Pure listening","Made for you"]
+        store.set_storyboard(dict(concept="Headphones and sound architecture",rhythm="Editorial product lighting",chapters=[
+            dict(section=k,layout=l,visual="Product photography",caption=c,start="Opening frame",end="Closing frame",transition="Slow dissolve",mobile="Readable stacked visual")
+            for k,l,c in zip(sections,layouts,captions)]))
+        app=store.files["src/App.vue"].replace('<h1>School home</h1>', '<div class="hero-stage"><CinemaModel model-path="'+model_path+'" label="Wireless headphones" /></div><div class="hero-content"><h1>School home</h1></div>')
+        store.write("src/App.vue",app)
+        self.assertTrue(any("scroll captions" in issue for issue in quality_issues(store.files,"cinema")))
+        issues=store.source_issues()
+        self.assertFalse(any("captions" in issue or "Hero compiler:" in issue for issue in issues),issues)
+        self.assertNotIn("tn-film-captions",store.files["src/App.vue"])
+        self.assertTrue(any("ScrollTrigger" in issue for issue in issues))
+        store.write("src/App.vue",app.replace('class="hero-stage"','class="other-stage"'))
+        self.assertTrue(any("Hero compiler:" in issue for issue in store.source_issues()))
+
     def test_quality_gate(self):
         from quality import quality_issues
         store=SiteStore()

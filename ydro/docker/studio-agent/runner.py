@@ -64,7 +64,9 @@ class SiteFileExecutor(ToolExecutor[SiteFileAction, SiteFileObservation]):
                 message="Storyboard saved. Implement the planned scene rhythm and trusted components."
             elif action.operation == "quality_check":
                 print("STUDIO_STAGE: source quality check",flush=True)
-                issues=quality_issues(STORE.files,STORE.profile or "premium")+STORE.model_issues()+STORE.scene_issues()+STORE.page_issues()
+                issues=STORE.source_issues(STORE.profile or "premium")
+                for issue in issues:
+                    print("STUDIO_SOURCE_ISSUE: "+issue[:500],flush=True)
                 message="Source structural checks passed (not browser or visual verification)." if not issues else "\n".join(issues)
             elif action.operation == "review":
                 STORE.set_review(action.content)
@@ -374,7 +376,7 @@ def main():
             stage="source_gate"
             # Structural validation is deterministic; do not spend another API call
             # solely to obtain an agent-authored note after an otherwise complete run.
-            if not args.repair and STORE.design_brief and not STORE.self_review:
+            if STORE.design_brief and not STORE.self_review:
                 try:
                     STORE.set_review("Automated structural checks passed. Agent final self-review was not completed. Compilation, browser behavior, performance and artistic quality remain unverified.",origin="automated_structural")
                     print("STUDIO_SOURCE_REVIEW: deterministic structural fallback; AI self-review absent",flush=True)
@@ -382,14 +384,19 @@ def main():
                     pass
             try:
                 STORE.export("/output/source-final.tmp",model,args.profile)
-            except ValueError:
-                issues=quality_issues(STORE.files,args.profile)+STORE.model_issues()+STORE.scene_issues()+STORE.page_issues()
+            except ValueError as exc:
+                issues=STORE.source_issues(args.profile)
+                from block_edit import BlockEditError
+                if isinstance(exc,BlockEditError):
+                    issues.append("Hero compiler: "+str(exc))
                 if not STORE.design_brief: issues.append("Missing art direction.")
                 if not STORE.self_review: issues.append("Missing final self-review.")
                 if not issues: issues=["Source validation failed: inspect required files and final review."]
                 diagnostic=" | ".join(issues)[:12000]
                 if Path("/output/source-checkpoint.zip").is_file():
                     Path("/output/source-failure.json").write_text(json.dumps({"kind":"tracknode-technical-failure","stage":"source","diagnostic":diagnostic},ensure_ascii=False),encoding="utf-8")
+                    for issue in issues:
+                        print("STUDIO_SOURCE_ISSUE: "+issue[:500],flush=True)
                     print("STUDIO_FAILURE: source gate; checkpoint preserved",flush=True)
                     raise SystemExit(42) from None
                 raise

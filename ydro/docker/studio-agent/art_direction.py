@@ -49,17 +49,20 @@ def procedural_preset(plan, brief):
     return None
 
 def classify_hero_subject(plan, brief=""):
-    """Classify the visual subject from the brief; never infer scale from a GLB's normalized bounds."""
-    text=(str(plan.get("subject", ""))+" "+brief).lower()
-    if any(x in text for x in ("здан", "архитект", "фасад", "интерьер", "резиденц", "отел", "hotel", "architecture", "building", "interior", "facade")):
-        return "architecture"
+    """Classify the selected subject first; marketing copy is secondary evidence."""
     import re
-    if any(x in text for x in ("автомоб", "машин", "мотоцикл", "яхт", "корабл", "самолет", "самолёт", "мебел", "станок", "vehicle", "motorcycle", "yacht", "aircraft", "furniture")) or re.search(r"\b(?:car|cars|automobile|automobiles)\b", text):
-        return "large_object"
-    if any(x in text for x in ("тюбик", "флакон", "баночк", "бутыл", "часы", "кольц", "упаков", "космет", "гаджет", "tube", "bottle", "watch", "ring", "packaging", "cosmetic", "product")):
-        return "small_object"
-    if any(x in text for x in ("ландшафт", "природ", "пейзаж", "городск", "пространств", "landscape", "environment", "cityscape")):
-        return "environment"
+    patterns=(
+        ("small_object", r"\b(?:headphones?|earbuds?|earphones?|headsets?|microcontrollers?|microchips?|chips?|processors?|semiconductors?|microphones?|smartphones?|phones?|gadgets?|cameras?|speakers?|laptops?|tablets?|pendants?|lamps?|bottles?|tubes?|jars?|watches|watch|rings?|cosmetics?|perfume|packaging)\b|наушник|гарнитур|микроконтроллер|микросхем|процессор|полупроводник|микрофон|смартфон|гаджет|тюбик|флакон|баночк|бутыл|часы|кольц|упаков|космет|светильник"),
+        ("large_object", r"\b(?:car|cars|automobiles?|vehicles?|motorcycles?|yachts?|aircraft|furniture|machinery)\b|автомоб|машин|мотоцикл|яхт|корабл|самол[её]т|мебел|станок"),
+        ("architecture", r"\b(?:buildings?|architecture|interiors?|facades?|residences?|hotels?)\b|здани|архитектур|фасад|интерьер|резиденц|отел"),
+        ("environment", r"\b(?:landscapes?|environments?|cityscapes?|forests?)\b|ландшафт|природ|пейзаж|городск|пространств"),
+    )
+    for text in (str(plan.get("subject","")),brief):
+        # A product's architecture or an interior background must not change
+        # the physical category of a clearly identified compact object.
+        for category,pattern in patterns:
+            if re.search(pattern,text,re.I):
+                return category
     return "abstract_scene"
 
 
@@ -143,7 +146,7 @@ Trusted components in src/components (do not write or overwrite them):
 For new Cinema, render both trusted components in real middle chapters, not hidden/offscreen dummy components. In existing repair preserve prior layout. Scene components are optional for standard/premium. Visual freedom remains in typography, slot contents, animation, palette and framing.
 
 CINEMATIC HERO MOTION V2 — mandatory art-direction rules:
-Classify the main subject using the supplied CINEMATIC DIRECTION RECOMMENDATION. Treat max_rotation_deg=360 as the current Studio default for the primary full-screen Hero film; only reduce it when the user explicitly requests a shorter turn.
+Classify the main subject using the supplied CINEMATIC DIRECTION RECOMMENDATION. The trusted film compiler determines the actual subject-specific turn (stationary architecture, restrained product or vehicle reveal); do not implement a separate rotation from a numeric recommendation.
 - LARGE OBJECTS (cars, motorcycles, yachts, substantial furniture, machinery): keep the object center-stage or intentionally offset left/right. Do not shrink it into a side thumbnail. Compose readable copy in the opposite negative-space area. Prefer camera orbit/angle changes, parallax, controlled light reveal, reflections and contact shadows. A slow model turn may cover at most 180 degrees.
 - ARCHITECTURE/buildings/interiors: treat the subject as a space, not a turntable asset. Keep the scene centered or offset, move the camera through a restrained viewpoint/parallax change, reveal facade/interior lighting and depth. No forced object spin.
 - SMALL PRODUCTS (tube, bottle, jar, watch, ring, compact device): use title-first/editorial product direction. Large opening typography may lead; let the product drift smoothly left/right across scroll chapters, with restrained scale and gentle yaw. Use soft light sweeps and material highlights; avoid continuous spinning.
@@ -158,7 +161,7 @@ Legacy HeroObjectStage.vue remains in old archives only. Do not import it for a 
 CINEMATIC ENGINE 2 — original composition, not a template:
 Choose a visual narrative and role for the actual model. Large primary objects: immersive_xl (full-width stage), museum_focus (centered), editorial_split/asymmetric_split, detail_editorial (safe detail emphasis without clipping), environment_stage, chapter_transformation or layered_depth. Small accent objects: floating_edges, kept outside text and CTA safe zones; use compact wrappers and alternate sides or chapter placement. Use at most two live model instances at once, reuse a single persistent stage with wrapper transforms for cross-chapter movement; do not duplicate canvases for decoration. CSS/GSAP may translate/scale the wrapper within its chapter for edge travel and depth parallax, with responsive bounds, never a horizontal page scrollbar. Do not use floating vehicles as decoration; keep grounded objects physically plausible.
 Trusted CinemaModel props: motion-preset (custom/default, orbit_soft, orbit_dramatic, turntable, front_reveal, fly_by, detail_focus, parallax_massive, idle_float, edge_spin_soft, light_sweep, hero_turn), :opening-yaw (from approved model), :motion-strength (.25–1.25), lighting (studio, softbox, dramatic, editorial, silhouette), model-role (primary or accent). Presets are scroll-driven, not continuous autoplay; idle_float is a scroll-linked lift and gentle rotation, only with :ground="false" for appropriate objects. For a composed motion sequence provide 2–8 explicit shots, which override preset keyframes, each with at,yaw,pitch,distance,target and optional modelYaw (degrees, independent object rotation), lift (normalized vertical offset, ignored with ground), light (key-light azimuth offset in degrees). Runtime clamps values and fits transformed bounds. Do not combine camera motion with a second Three.js loop. Use the inspected opening yaw and choose subsequent angles appropriate to the subject. Small accents may use a compact stage (desktop >=12vw wide and >=100px high, mobile >=25vw and >=100px); large primary hero retains full framing requirements. A required model still must be recognizable in home. On mobile simplify motion and reposition objects away from text; reduced motion must remain static and readable.
-PRIMARY HERO MOTION: for a real primary Sketchfab object use the trusted full-screen background film contract: section id=home with one direct div.hero-stage containing exactly one primary CinemaModel, and one direct div.hero-content containing the h1, .hero-eyebrow, real .hero-sub and .hero-actions. The exporter assigns subject-specific framing, a native scroll track and bounded model turn from storyboard.hero and the model label. The runtime owns camera, light and captions. Include five short subject-specific captions in the .tn-film-captions overlay with ordered literal intervals spanning 0 to 1 for source review. If storyboard.hero.captions is provided, the exporter uses that explicit copy. Caption timing, position and fades are compiled by the trusted export step. Do not duplicate the H1 or leave all captions visible together. The main H1 remains semantic and readable; captions are a separate cinematic layer. Text is layered above the model, not in a side column. Keep one canvas and local fallback. Native sticky and the trusted renderer own the film; no GSAP pinning, movement, scaling, clipping or competing transforms on the hero root, screen, model or copy. No Lenis, scroll interception, scroll snapping, or CSS scroll-behavior:smooth on pages with CinemaModel; use native scroll and GSAP only for later editorial layers. Preserve native scroll and inverse motion. On mobile keep the same composition; reduced-motion users get a static readable version. Use the inspected opening yaw, real local asset and existing brand palette. Do not invent text or statistics.
+PRIMARY HERO MOTION: for a real primary Sketchfab object use the trusted full-screen background film contract: section id=home with one direct div.hero-stage containing exactly one primary CinemaModel, and one direct div.hero-content containing the h1, .hero-eyebrow, real .hero-sub and .hero-actions. The exporter assigns subject-specific framing, a native scroll track and bounded model turn from storyboard.hero and the model label. The runtime owns camera, light and captions. Provide five distinct short subject-specific captions in storyboard.hero.captions (or one to five when the brief explicitly asks for a shorter sequence). The trusted compiler creates the .tn-film-captions overlay, literal intervals, positions and fades. Do not hand-code a second caption overlay, intervals or competing animation. The source quality check runs the same compiler before accepting the source. Do not duplicate the H1 or leave all captions visible together. The main H1 remains semantic and readable; captions are a separate cinematic layer. Text is layered above the model, not in a side column. Keep one canvas and local fallback. Native sticky and the trusted renderer own the film; no GSAP pinning, movement, scaling, clipping or competing transforms on the hero root, screen, model or copy. No Lenis, scroll interception, scroll snapping, or CSS scroll-behavior:smooth on pages with CinemaModel; use native scroll and GSAP only for later editorial layers. Preserve native scroll and inverse motion. On mobile keep the same composition; reduced-motion users get a static readable version. Use the inspected opening yaw, real local asset and existing brand palette. Do not invent text or statistics.
 For Cinema, develop at least three genuinely different chapter compositions after the hero: e.g. editorial split, full-bleed image with restrained text, sticky detail narrative, asymmetrical service layout, purposeful final CTA. Keep the actual business sections and service cards, but do not repeat the same card grid, background, photo or text/image split throughout. Prefer distinct relevant photographs for different sections; deliberate reuse only when it advances a narrative. Use coordinated palette changes, light, depth and editorial scale, not arbitrary gradients or constant spinning. Give the footer and contact scene a designed resolution. For the centered background film, protect overlaid text with contrast and sensible typography without moving the model off center. Other compositions keep essential copy clear of the projected object. Set shared max-width/grid gutters; use min-width:0 on grid/flex items and localized overflow:clip only on intentional decorative stages. Never mask clipped important content with global overflow hiding. Keep anchors clear of the sticky header with scroll-margin-top. Preserve native vertical scrolling and all business requirements.
 
 MANDATORY COMPLETE BUSINESS LANDING CONTRACT (all profiles, not a fixed visual template):
@@ -195,7 +198,7 @@ Profile: """ + PROFILES[profile] + "\n\nMedia: " + media + "\n\n" + sketchfab + 
 HERO_DIRECTIONS = {
     "large-static": (0, r"building|architecture|interior|здани|архитектур|интерьер"),
     "large-dynamic": (90, r"\b(?:car|cars|yacht|aircraft|airplane|vehicle)\b|автомобил|яхт|самол[её]т"),
-    "compact-product": (120, r"pendant|lamp|bottle|perfume|watch|cosmetic|светильник|подвес|флакон|косметик"),
+    "compact-product": (120, r"\b(?:headphones?|earbuds?|earphones?|headsets?|microcontrollers?|microchips?|chips?|processors?|semiconductors?|microphones?|smartphones?|gadgets?|pendants?|lamps?|bottles?|perfume|watch|watches|cosmetics?|tubes?|jars?|rings?)\b|наушник|гарнитур|микроконтроллер|микросхем|процессор|микрофон|смартфон|светильник|подвес|флакон|косметик"),
     "organic": (25, r"\b(?:plant|flower|tree|coral)\b|растени|цветок|дерево"),
     "abstract": (150, r"abstract|sculpture|абстрак|скульптур"),
     "human-scale": (45, r"furniture|chair|sofa|equipment|мебел|диван|кресло|оборудован"),
@@ -210,6 +213,7 @@ def classify_film_subject(label, concept=""):
         matches = {key for key, (_, pattern) in HERO_DIRECTIONS.items() if re.search(pattern, subject, re.I)}
         if "compact-product" in matches:
             matches.discard("abstract")
+            matches.discard("large-static")
         if len(matches) == 1:
             return matches.pop()
         if matches:

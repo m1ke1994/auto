@@ -8,3 +8,14 @@ docker build -t tracknode-studio-audit docker/studio-audit
 .\studio-audit-existing.ps1 -RunDirectory ".\studio-agent-output\<existing-run>" -Profile cinema
 ```
 The Docker build executes the capture regression tests and validates the main auditor syntax. The new command tests an existing dist without rebuilding the website, opening a credential-bearing agent, or modifying its original source or reports. Every rerun creates a separate audit-recheck-* folder. An incomplete report is not an approved source archive or a visual acceptance. Do not copy a checkpoint into a publishable archive merely to work around self-review.
+
+## Source gate and primary Hero compilation
+
+The approved model's explicit subject takes precedence over marketing words in
+the brief (e.g. headphones and sound architecture are a compact product).
+Source quality checks compile the primary Hero on a disposable copy before
+checking it; the final export uses the same storyboard caption options. The
+compiler owns caption timing and markup, while the agent owns the design,
+actual content and assets. Structural failures remain failures, with compiler
+and source details printed in the job log and surfaced in the final error.
+This does not change budgets or allow automatic paid retries.

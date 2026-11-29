@@ -6,7 +6,7 @@ REQUIRED_SECTIONS = ("home", "about", "services", "benefits", "contacts")
 def literal_attribute(tag, name, value):
     return bool(re.search(r"(?<![\w:-])" + re.escape(name) + r"\s*=\s*(['\"])" + re.escape(value) + r"\1", tag))
 
-def quality_issues(files, profile):
+def quality_issues(files, profile, *, compiled_caption_count=None):
     issues=[]
     app=files.get("src/App.vue","")
     footer=files.get("src/components/SiteFooter.vue","")
@@ -75,8 +75,9 @@ def quality_issues(files, profile):
             if not re.search(r'class\s*=\s*["\'][^"\']*\btn-film-captions\b',home):
                 issues.append("Add the five-beat .tn-film-captions overlay to the Hero.")
             caption_tags=re.findall(r'<[^>]*\bdata-tn-film-caption\b[^>]*>',home)
-            if len(caption_tags)!=5:
-                issues.append("The film Hero must contain exactly five independent scroll captions.")
+            expected=compiled_caption_count if compiled_caption_count is not None else 5
+            if len(caption_tags)!=expected or not 1<=expected<=5:
+                issues.append(f"The film Hero requires {expected} independent scroll captions (1–5).")
             else:
                 intervals=[]
                 for tag in caption_tags:
@@ -90,8 +91,8 @@ def quality_issues(files, profile):
                         intervals=[]
                         break
                     intervals.append((a,b))
-                if len(intervals)!=5 or intervals[0][0]!=0 or intervals[-1][1]!=1 or any(intervals[i][1]>intervals[i+1][0] for i in range(4)):
-                    issues.append("Hero captions need five ordered, non-overlapping scroll intervals spanning 0–100%.")
+                if len(intervals)!=expected or intervals[0][0]!=0 or (expected>1 and intervals[-1][1]!=1) or any(intervals[i][1]>intervals[i+1][0] for i in range(expected-1)):
+                    issues.append("Hero captions need ordered, non-overlapping scroll intervals.")
         # A custom desktop SceneStory visual is not enough: each chapter needs a
         # matching mobile visual slot or the mobile story silently renders empty.
         if re.search(r"<SceneStory\b",app) and re.search(r"<template\s+#visual\b",app):

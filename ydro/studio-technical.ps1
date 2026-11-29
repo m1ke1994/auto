@@ -137,7 +137,13 @@ for ($attempt=0; $attempt -le $MaxTechnicalRepairs; $attempt++) {
                 }
             }) -join ", ")
         }
-        throw "TECHNICAL_REPAIR_LIMIT_REACHED [$summary]: $run; previous versions preserved. No paid retry."
+        $detail=''
+        if($diagnostic.stage -eq 'source' -and $diagnostic.diagnostic){
+            $detail=([string]$diagnostic.diagnostic -replace '[\r\n]+',' ')
+            if($detail.Length -gt 1000){$detail=$detail.Substring(0,1000)}
+            Write-Host "STUDIO_SOURCE_FAILURE: $detail"
+        }
+        throw "TECHNICAL_REPAIR_LIMIT_REACHED [$summary]: $detail $run; previous versions preserved. No paid retry."
     }
     $next=(New-Item -ItemType Directory -Path (Join-Path (Split-Path -Parent $run) ("technical-repair-"+[guid]::NewGuid().ToString("N")))).FullName
     Write-Host "TECHNICAL_REPAIR_ATTEMPT: $($attempt+1)/$MaxTechnicalRepairs; stage=$($diagnostic.stage)"

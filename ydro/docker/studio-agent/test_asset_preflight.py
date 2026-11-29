@@ -8,6 +8,12 @@ class PreflightTests(unittest.TestCase):
         self.assertEqual(classify_hero_subject({"subject":"luxury residence"}, "architecture and interior"), "architecture")
         self.assertEqual(classify_hero_subject({"subject":"cosmetic tube"}, "small product"), "small_object")
         self.assertEqual(classify_hero_subject({"subject":"forest"}, "landscape environment"), "environment")
+        for subject in ("isolated premium wireless over-ear headphones","microcontroller","наушники","микросхема"):
+            self.assertEqual(classify_hero_subject({"subject":subject},"Architecture of sound, интерьер, building"),"small_object")
+        from art_direction import classify_film_subject
+        self.assertEqual(classify_film_subject("Wireless headphones","Sound architecture"),"compact-product")
+        self.assertEqual(classify_film_subject("Microcontroller","Architecture of silicon"),"compact-product")
+        self.assertEqual(classify_hero_subject({"subject":"modern building"},"a boutique for headphones"),"architecture")
 
         selected={"quality_tier":"premium","yaw":135}
         large=cinematic_direction({"subject":"sports car","mode":"cinematic"},selected,"sports car")
