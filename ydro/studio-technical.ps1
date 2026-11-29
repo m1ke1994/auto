@@ -82,12 +82,30 @@ for ($attempt=0; $attempt -le $MaxTechnicalRepairs; $attempt++) {
             Write-Host "SOURCE_AND_BUILD_READY: $run"
             Write-Host "Preview folder: $dist"
             Write-StudioProgress $ProgressFile "auditing"
-            $null=New-Item -ItemType Directory -Path $report
-            docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --memory 2g --cpus 3 --pids-limit 256 --shm-size 256m --tmpfs "/tmp:rw,exec,size=512m,mode=1777" -v "$($dist):/site:ro" -v "$($report):/report" tracknode-studio-audit $Profile | Out-Host
-            $auditExit=$LASTEXITCODE
-            $reportPath=Join-Path $report "quality-report.json"
-            if (!(Test-Path -LiteralPath $reportPath -PathType Leaf)) { throw "Browser audit infrastructure failure ($auditExit); no paid repair: $run" }
-            $audit=Get-Content -LiteralPath $reportPath -Raw -Encoding UTF8 | ConvertFrom-Json
+            # Retry a transient browser/screenshot failure once on the same
+            # immutable build, before considering any paid source repair.
+            # Keep both complete reports; never retry a normal functional rejection.
+            for($auditAttempt=0;$auditAttempt -lt 2;$auditAttempt++){
+                $null=New-Item -ItemType Directory -Path $report
+                docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --memory 2g --cpus 3 --pids-limit 256 --shm-size 256m --tmpfs "/tmp:rw,exec,size=512m,mode=1777" -v "$($dist):/site:ro" -v "$($report):/report" tracknode-studio-audit $Profile | Out-Host
+                $auditExit=$LASTEXITCODE
+                $reportPath=Join-Path $report "quality-report.json"
+                $audit=$null
+                if(Test-Path -LiteralPath $reportPath -PathType Leaf){
+                    try{$audit=Get-Content -LiteralPath $reportPath -Raw -Encoding UTF8 | ConvertFrom-Json}
+                    catch{Write-Warning 'Browser audit report unreadable; retaining diagnostic files.'}
+                }
+                $transient=(!$audit) -or ($audit.passed -ne $true -and (
+                    @($audit.screenshotFailures | Where-Object {$_}).Count -gt 0 -or
+                    ($audit.error -and $audit.error -match '(?i)timeout|target closed|browser.*closed|page.*crash|context.*closed|connection.*closed')
+                ))
+                if(!$transient -or $auditAttempt -eq 1){break}
+                $previousReport=Join-Path $run 'quality-report-attempt-1'
+                if(Test-Path -LiteralPath $previousReport){throw "Audit retry directory already exists; original report preserved: $previousReport"}
+                Move-Item -LiteralPath $report -Destination $previousReport
+                Write-Warning "OFFLINE_AUDIT_RETRY: same build; first report preserved: $previousReport"
+            }
+            if(!$audit){throw "Browser audit infrastructure failure ($auditExit); no paid repair: $run"}
             if($expectedPages.Count){
                 $expectedFiles=@('index.html')+@($expectedPages|ForEach-Object{$_.slug+'.html'})
                 if($audit.multipageVersion -ne 1 -or @($audit.pagePlan).Count -ne $expectedFiles.Count -or @($audit.checks).Count -ne 2){

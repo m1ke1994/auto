@@ -34,6 +34,8 @@ try{
         hero_mode='auto';base_run='original';source_fingerprint=('a'*64)
         changes=@(@{id=('b'*32);text='New title'})
     }
+    $auditCountFile=Join-Path $tmp 'fixture-audit-count.txt'
+    [IO.File]::WriteAllText($auditCountFile,'0')
     function docker {
         $global:LASTEXITCODE=0
         if($args[0] -eq 'info'){return}
@@ -52,7 +54,14 @@ try{
             $report=@($args | Where-Object {$_ -is [string] -and $_.EndsWith(':/report')})
             if($current.stage -ne 'auditing' -or $report.Count -ne 1){throw 'Audit stage missing'}
             $output=$report[0].Substring(0,$report[0].Length-8)
-            Write-StudioJson (Join-Path $output 'quality-report.json') @{passed=$true}
+            $count=1+[int][IO.File]::ReadAllText($auditCountFile)
+            [IO.File]::WriteAllText($auditCountFile,[string]$count)
+            if($count -eq 1){
+                Write-StudioJson (Join-Path $output 'quality-report.json') @{passed=$false;functionalPassed=$true;screenshotsComplete=$false;screenshotFailures=@(@{file='desktop-0.png';error='timeout'})}
+                $global:LASTEXITCODE=1
+            }elseif($count -eq 2){
+                Write-StudioJson (Join-Path $output 'quality-report.json') @{passed=$true;functionalPassed=$true;screenshotsComplete=$true}
+            }else{throw 'Unexpected third audit attempt'}
         }else{throw 'Unexpected fixture container'}
     }
     & (Join-Path $tmp 'studio-watch.ps1') -Once
@@ -62,6 +71,10 @@ try{
     }
     $candidate=Join-Path (Join-Path $tmp 'studio-agent-output') $state.run_directory
     if(!(Test-Path -LiteralPath (Join-Path $candidate 'dist/index.html'))){throw 'Candidate missing'}
+    if([IO.File]::ReadAllText($auditCountFile) -ne '2'){throw 'Expected exactly one offline audit retry'}
+    $first=Get-Content -LiteralPath (Join-Path $candidate 'quality-report-attempt-1/quality-report.json') -Raw | ConvertFrom-Json
+    $final=Get-Content -LiteralPath (Join-Path $candidate 'quality-report/quality-report.json') -Raw | ConvertFrom-Json
+    if($first.passed -ne $false -or $final.passed -ne $true){throw 'Audit retry did not retain both results'}
     if((Get-FileHash -LiteralPath $archive).Hash -ne $before){throw 'Original archive changed'}
     if([IO.File]::ReadAllText((Join-Path $base 'dist/index.html')) -ne '<h1>Original</h1>'){throw 'Original preview changed'}
     if(!(Test-Path -LiteralPath (Join-Path $jobs "running/$id.json.done"))){throw 'Job not archived'}

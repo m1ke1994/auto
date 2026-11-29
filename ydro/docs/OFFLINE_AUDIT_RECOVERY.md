@@ -29,3 +29,13 @@ is retained. After refreshing the runtime, studio-recover-camera.ps1 can rebuild
 an earlier cinema export in a new run directory, replacing only the trusted
 camera files. Normal build and browser checks are mandatory. The report now
 identifies exact film samples with framing violations, with unchanged limits.
+
+## Transient browser audit recovery
+
+The technical pipeline now runs one additional offline browser audit on the
+same build after a missing/unreadable report, screenshot capture failure or
+recognized browser timeout/crash. The first report is kept in
+quality-report-attempt-1. Normal functional rejections are not silently
+retried; final acceptance still requires the regular auditor to pass. The
+Windows manual pipeline smoke simulates a screenshot timeout and verifies
+that only the second passed report becomes the active candidate.
