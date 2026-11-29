@@ -254,7 +254,7 @@ def technical_notes(path):
         detail={"name":d["name"],"failed":failed,"pageFailures":bounded_page_failures(audit,d,checks),"navigation":navigation,"overflow":metrics.get("overflow"),
                 "errors":d.get("errors",[]),"missing":d.get("missing",[]),
                 "heroFraming":d.get("heroFraming",[]),
-                "overflowCandidates":[s.get("overflowCandidates",[]) for s in d.get("steps",[]) if isinstance(s,dict)][:5],
+                "overflowCandidates":[{"fraction":step.get("actual"),"overflow":step.get("horizontalOverflow"),"elements": [compact_record(c,("tag","id","className","left","right","width","position","minWidth","whiteSpace","transform","excess")) for c in step.get("overflowCandidates",[])[:5] if isinstance(c,dict)]} for step in d.get("steps",[])[:5] if isinstance(step,dict) and step.get("overflowCandidates")],
                 "sections":d.get("sections",[]),"sceneDiagnostics":d.get("sceneDiagnostics",{}),
                 "film":compact_record(d.get("film"),("enabled","pinned","compact","smooth","stableCamera","product")),
                 "filmSamples":film_samples,
@@ -269,11 +269,12 @@ def technical_notes(path):
     serialized=json.dumps(payload,ensure_ascii=False,separators=(",",":"))
     if len(serialized)>18000:
         payload["devices"]=[{k:d[k] for k in (
-            "name","failed","pageFailures","navigation","overflow","filmSamples","filmRelease","shortFilm","tabletFilm"
+            "name","failed","pageFailures","navigation","overflow","overflowCandidates","filmSamples","filmRelease","shortFilm","tabletFilm"
         )} for d in notes]
         serialized=json.dumps(payload,ensure_ascii=False,separators=(",",":"))
     if len(serialized)>18000:
         payload["devices"]=[{"name":d["name"],"failed":d["failed"],"navigation":d["navigation"],
+            "overflow":d["overflow"],"overflowCandidates":[{"overflow":step["overflow"],"elements":step["elements"][:2]} for step in d["overflowCandidates"][:2]],
             "pageFailures":[{"file":p["file"],"failed":p["failed"]} for p in d["pageFailures"]],
             "filmSamples":[{k:sample[k] for k in ("fraction","coverage","clipped","framed") if k in sample}
                 for sample in d["filmSamples"]]} for d in notes]
