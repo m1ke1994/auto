@@ -10,6 +10,9 @@ try{
     foreach($name in @('studio-watch.ps1','studio-worker-io.ps1','studio-validate-scripts.ps1','studio-manual-edit.ps1','studio-technical.ps1','studio-progress.ps1','start-studio.ps1')){
         Copy-Item -LiteralPath (Join-Path $PSScriptRoot $name) -Destination $tmp
     }
+    $allowlistDir=Join-Path $tmp 'docker/studio-agent'
+    $null=New-Item -ItemType Directory -Force -Path $allowlistDir
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'docker/studio-agent/technical-checks.json') -Destination (Join-Path $allowlistDir 'technical-checks.json')
     . (Join-Path $tmp 'studio-worker-io.ps1')
     $jobs=Join-Path $tmp 'studio-jobs'
     foreach($name in @('pending','running','status','logs')){
