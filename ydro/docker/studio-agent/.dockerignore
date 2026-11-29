@@ -23,6 +23,7 @@
 !visual_critic.py
 !test_visual_critic.py
 !repair_input.py
+!technical-checks.json
 !test_repair_input.py
 !asset_preflight.py
 !test_asset_preflight.py
