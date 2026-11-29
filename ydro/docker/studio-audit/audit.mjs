@@ -75,7 +75,13 @@ try {
         const scale=fill?new DOMMatrixReadOnly(getComputedStyle(fill).transform).a:null;
         const layers=[...document.querySelectorAll('[data-tn-motion]')].slice(0,20).map(e=>{const s=getComputedStyle(e);return [s.transform,s.opacity,s.clipPath,s.filter].join('|');});
         const horizontalOverflow=Math.max(0,r.scrollWidth-r.clientWidth);
-        const overflowCandidates=horizontalOverflow>2?[...document.querySelectorAll('main *')].filter(e=>{const b=e.getBoundingClientRect();return b.width>0&&b.right>r.clientWidth+2;}).slice(0,12).map(e=>({tag:e.tagName.toLowerCase(),id:e.id||'',className:typeof e.className==='string'?e.className.slice(0,100):''})):[]; 
+        const overflowCandidates=horizontalOverflow>2?[...document.querySelectorAll('body *')].filter(e=>{
+          const b=e.getBoundingClientRect();
+          return b.width>0&&b.height>0&&(b.right>r.clientWidth+2||b.left< -2);
+        }).map(e=>{
+          const b=e.getBoundingClientRect(),s=getComputedStyle(e);
+          return {tag:e.tagName.toLowerCase(),id:e.id||'',className:typeof e.className==='string'?e.className.slice(0,100):'',left:Math.round(b.left),right:Math.round(b.right),width:Math.round(b.width),position:s.position,minWidth:s.minWidth,whiteSpace:s.whiteSpace,transform:s.transform.slice(0,120),excess:Math.round(Math.max(b.right-r.clientWidth,-b.left,0))};
+        }).sort((a,b)=>b.excess-a.excess).slice(0,12):[];
         return {actual,scale,top:rect?.top??null,width:rect?.width??0,viewport:innerWidth,layers,horizontalOverflow,overflowCandidates};
       });
       const models=await page.locator('[data-tn-model]').evaluateAll(nodes=>nodes.map((n,index)=>({index,path:n.dataset.tnModel,state:n.dataset.tnModelState,frames:Number(n.dataset.tnFrames||0),pose:n.dataset.tnCameraPose||'',motionPose:n.dataset.tnModelMotionPose||n.dataset.tnCameraPose||'',nativeMotion:!!n.dataset.tnModelMotionPose,preset:n.dataset.tnMotionPreset||'custom',progress:Number(n.dataset.tnCameraProgress||0),canvas:!!n.querySelector('canvas')})));
