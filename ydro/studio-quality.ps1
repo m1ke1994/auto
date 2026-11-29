@@ -6,7 +6,7 @@ param(
     [switch]$RebuildImages,
     [switch]$AllowVisualWarnings,
     [ValidateRange(0,1)][int]$MaxRepairs=0,
-    [ValidateRange(0,1)][int]$MaxTechnicalRepairs=0,
+    [ValidateRange(0,1)][int]$MaxTechnicalRepairs=1,
     [ValidateSet("auto","immersive","product","split","cinematic","editorial","environment")][string]$HeroMode="auto",
     [switch]$RequireModel,
     [string]$PreflightDirectory="",
@@ -73,10 +73,57 @@ if ($ContactsJson -and $ContactsJson -ne '{}') {
     if ($ContactsJson.Length -gt 3000) { throw 'Contact data exceeds limit' }
     $contactArgs=@('--contacts-b64',[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($ContactsJson)))
 }
-& docker @compose run --rm --no-deps -v "$($preflight):/preflight:ro" -v "$($out):/output" openhands --preflight --profile $Profile --asset-style $AssetStyle --prompt-b64 $prompt64 @contactArgs @pageArgs
-$generationExit=$LASTEXITCODE
+$generationAttempt=0
+while ($true) {
+    $generationLog=Join-Path $out "generation.log"
+    $previousPreference=$ErrorActionPreference
+    try {
+        # Preserve native stderr in the attempt log without treating successful
+        # provider/BuildKit diagnostics as terminating PowerShell errors.
+        $ErrorActionPreference="Continue"
+        & docker @compose run --rm --no-deps -v "$($preflight):/preflight:ro" -v "$($out):/output" openhands --preflight --profile $Profile --asset-style $AssetStyle --prompt-b64 $prompt64 @contactArgs @pageArgs 2>&1 |
+            ForEach-Object { "$_" } | Tee-Object -FilePath $generationLog | Out-Host
+        $generationExit=$LASTEXITCODE
+    } finally { $ErrorActionPreference=$previousPreference }
+
+    $checkpoint=Join-Path $out "source-checkpoint.zip"
+    $sourceFailure=Join-Path $out "source-failure.json"
+    $generationLogText=if(Test-Path -LiteralPath $generationLog -PathType Leaf){Get-Content -LiteralPath $generationLog -Raw -Encoding UTF8}else{""}
+    if ($generationExit -eq 0 -or ($generationExit -eq 42 -and (Test-Path -LiteralPath $sourceFailure -PathType Leaf))) { break }
+
+    $nonRecoverablePattern='(?i)(AuthenticationError|status_code\s*=\s*(401|403)|invalid api key|unauthorized|ENOSPC|ENOMEM|EACCES|EPERM|out of memory|no space left|docker daemon|OCI runtime|failed to start container)'
+    if ($generationLogText -match $nonRecoverablePattern) {
+        throw "AI generation stopped on an authentication or infrastructure error ($generationExit); no paid retry. Diagnostics preserved: $out"
+    }
+
+    if ($generationExit -in @(1,124) -and (Test-Path -LiteralPath $checkpoint -PathType Leaf)) {
+        if (!(Test-Path -LiteralPath $sourceFailure -PathType Leaf)) {
+            $details=@($generationLogText -split "\r?\n" | Where-Object { $_ -match '(?i)(OpenHands generation failed|LLM request failed|exception_type=|status_code=|STUDIO_SOURCE_ISSUE|STUDIO_FAILURE)' } | Select-Object -Last 12) -join [Environment]::NewLine
+            if ($details.Length -gt 4000) { $details=$details.Substring($details.Length-4000) }
+            $diagnostic="OpenHands stopped with exit code $generationExit after saving a recoverable checkpoint. Continue from this checkpoint, preserve completed source and approved assets, complete missing source-contract requirements, run quality_check and record the final review. Do not restart art direction or repeat asset searches."
+            if ($details) { $diagnostic+=[Environment]::NewLine+"Provider/runner diagnostics: "+$details }
+            $failurePayload=@{kind="tracknode-technical-failure";stage="source";diagnostic=$diagnostic}
+            [IO.File]::WriteAllText($sourceFailure,($failurePayload | ConvertTo-Json -Depth 4),[Text.UTF8Encoding]::new($false))
+        }
+        Write-Warning "GENERATION_CHECKPOINT_RECOVERY: continuing from saved source checkpoint; one bounded technical repair is available."
+        break
+    }
+
+    $transientPattern='(?i)(litellm\.exceptions\.(InternalServerError|RateLimitError|ServiceUnavailableError|Timeout|APIConnectionError)|status_code\s*=\s*(408|425|429|500|502|503|504)|HTTP\s*(408|425|429|500|502|503|504)|temporarily unavailable|connection reset|connection error|read timeout|timed out|TLS handshake)'
+    $transient=($generationExit -eq 124) -or ($generationLogText -match $transientPattern)
+    if (!$transient -or $generationAttempt -ge 1) {
+        throw "AI generation failed ($generationExit); no safe automatic retry remains. Any checkpoint and diagnostics are preserved: $out"
+    }
+
+    $generationAttempt++
+    $delay=[int][Math]::Min(30,8*[Math]::Pow(2,$generationAttempt-1))
+    Write-Warning "TRANSIENT_PROVIDER_RETRY: attempt $($generationAttempt+1)/2 after $delay seconds; previous output is preserved."
+    Start-Sleep -Seconds $delay
+    $out=(New-Item -ItemType Directory -Path (Join-Path $PWD ("studio-agent-output/" + [guid]::NewGuid().ToString())) -Force).FullName
+    Write-Host "Retry output: $out"
+}
 if ($generationExit -ne 0 -and ($generationExit -ne 42 -or !(Test-Path -LiteralPath (Join-Path $out "source-failure.json")))) {
-    throw "AI generation failed ($generationExit); checkpoint, if any, preserved: $out. No automatic paid retry for API or infrastructure errors."
+    throw "AI generation failed ($generationExit); checkpoint, if any, preserved: $out"
 }
 $out = & (Join-Path $PSScriptRoot "studio-technical.ps1") -RunDirectory $out -Prompt $Prompt -Profile $Profile -AssetStyle $AssetStyle -MaxTechnicalRepairs $MaxTechnicalRepairs -ProgressFile $ProgressFile
 $dist=Join-Path $out "dist"
