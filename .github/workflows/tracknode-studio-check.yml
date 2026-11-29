@@ -16,6 +16,21 @@ on:
       - 'ydro/requirements.txt'
       - 'ydro/docker-compose*.yml'
       - '.github/workflows/tracknode-studio-check.yml'
+  pull_request:
+    branches: [tracknode-2.0]
+    paths:
+      - 'ydro/ai_builder/**'
+      - 'ydro/config/**'
+      - 'ydro/vue-admin/**'
+      - 'ydro/docker/studio-agent/**'
+      - 'ydro/docker/studio-audit/**'
+      - 'ydro/docker/studio-build/**'
+      - 'ydro/studio-e2e/**'
+      - 'ydro/studio-*.ps1'
+      - 'ydro/start-studio.ps1'
+      - 'ydro/requirements.txt'
+      - 'ydro/docker-compose*.yml'
+      - '.github/workflows/tracknode-studio-check.yml'
   workflow_dispatch:
 
 permissions:

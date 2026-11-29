@@ -14,7 +14,20 @@ Set-Location $PSScriptRoot
 $run=(Resolve-Path -LiteralPath $RunDirectory).Path
 $compose=@("compose","--env-file",".env.studio.local","-p","tracknode20-agent","-f","docker-compose.openhands.yml")
 $prompt64=[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($Prompt))
-$repairableChecks=@("rendered","noHorizontalOverflow","footer","progress","noBrokenImages","noJsErrors","noMissingAssets","noExternalRequests","completeSections","headerNavigation","heroCTA","serviceCards","heroFraming","heroImportedModel","cameraChanges","modelMotionChanges","scenes","scrollMotion","sceneComponents","carouselControls","carouselRuntime","noVisibleHorizontalScrollbars","storyProgress","storyVisuals","heroLayout","heroObjectLayout","publicContacts","heroFilm","heroBackgroundCenter","heroFullTurn")
+$checksPath=Join-Path $PSScriptRoot "docker/studio-agent/technical-checks.json"
+if (!(Test-Path -LiteralPath $checksPath -PathType Leaf)) { throw "Shared technical-repair allowlist is missing: $checksPath" }
+$checksJson=Get-Content -LiteralPath $checksPath -Raw -Encoding UTF8
+$parsedChecks=ConvertFrom-Json -InputObject $checksJson
+$repairableChecks=@()
+foreach($check in $parsedChecks){
+    if($check -isnot [string] -or [string]::IsNullOrWhiteSpace($check)){
+        throw "Shared technical-repair allowlist contains a non-string or empty entry: $checksPath"
+    }
+    $repairableChecks+= $check
+}
+if ($repairableChecks.Count -lt 10 -or $repairableChecks -notcontains "rendered" -or $repairableChecks -notcontains "heroFilm") {
+    throw "Shared technical-repair allowlist is invalid: $checksPath"
+}
 for ($attempt=0; $attempt -le $MaxTechnicalRepairs; $attempt++) {
     $archive=Join-Path $run "tracknode-agent-site.zip"
     $failure=Join-Path $run "technical-failure.json"

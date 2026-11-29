@@ -154,12 +154,10 @@ def photo_repair_allowed(model_credits, notes):
     )
 
 
-TECHNICAL_CHECKS=frozenset({
-    "rendered","noHorizontalOverflow","footer","progress","noBrokenImages",
-    "noJsErrors","noMissingAssets","noExternalRequests","completeSections",
-    "headerNavigation","heroCTA","serviceCards","heroFraming","heroImportedModel",
-    "cameraChanges","modelMotionChanges","scenes","scrollMotion","sceneComponents","carouselControls","storyProgress","storyVisuals","heroLayout","heroObjectLayout"
-})
+_technical_checks=json.loads(Path(__file__).with_name("technical-checks.json").read_text(encoding="utf-8"))
+if not isinstance(_technical_checks,list) or not _technical_checks or any(not isinstance(x,str) or not x for x in _technical_checks) or len(_technical_checks)!=len(set(_technical_checks)):
+    raise RuntimeError("Invalid shared technical-repair allowlist.")
+TECHNICAL_CHECKS=frozenset(_technical_checks)
 
 def technical_notes(path):
     """Validate bounded diagnostics, never accept a raw prompt as repair control."""
@@ -185,11 +183,29 @@ def technical_notes(path):
         failed=[k for k,v in checks.items() if not v]
         require(all(k in TECHNICAL_CHECKS for k in failed),"Non-repairable or unknown audit failure.")
         metrics=d.get("metrics") if isinstance(d.get("metrics"),dict) else {}
+        scalar_keys=("fraction","progress","targetProgress","objectYaw","turn","direction","coverage","clipped","framed",
+                     "screenTop","screenHeight","viewportHeight","screenWidth","viewportWidth","cameraMode","cameraDistance",
+                     "pinMode","screenPosition","bufferResizes","bufferWidth","bufferHeight","canvasHeight","canvasWidth")
+        film_samples=[]
+        raw_samples=d.get("filmSamples")
+        if isinstance(raw_samples,list):
+            for sample in raw_samples[:10]:
+                if isinstance(sample,dict):
+                    film_samples.append({key:sample[key] for key in scalar_keys if key in sample and isinstance(sample[key],(str,int,float,bool,type(None)))})
+        def compact_record(value,keys):
+            if not isinstance(value,dict):
+                return None
+            return {key:value[key] for key in keys if key in value and isinstance(value[key],(str,int,float,bool,type(None)))}
         detail={"name":d["name"],"failed":failed,"overflow":metrics.get("overflow"),
                 "errors":d.get("errors",[]),"missing":d.get("missing",[]),
                 "heroFraming":d.get("heroFraming",[]),
                 "overflowCandidates":[s.get("overflowCandidates",[]) for s in d.get("steps",[]) if isinstance(s,dict)][:5],
-                "sections":d.get("sections",[]),"sceneDiagnostics":d.get("sceneDiagnostics",{})}
+                "sections":d.get("sections",[]),"sceneDiagnostics":d.get("sceneDiagnostics",{}),
+                "film":compact_record(d.get("film"),("enabled","pinned","compact","smooth","stableCamera","product")),
+                "filmSamples":film_samples,
+                "filmRelease":compact_record(d.get("filmRelease"),("top","bottom","viewport")),
+                "shortFilm":compact_record(d.get("shortFilm"),("top","height","hostTop","hostHeight","viewport","progress","clipped")),
+                "tabletFilm":compact_record(d.get("tabletFilm"),("overflow","clipped","top","width","height","viewportWidth","viewportHeight"))}
         notes.append(detail)
     require(any(d["failed"] for d in notes),"No failed technical check.")
     return json.dumps({"stage":stage,"devices":notes},ensure_ascii=False)[:18000]
