@@ -164,6 +164,24 @@ class RepairTests(unittest.TestCase):
             self.assertEqual(mobile["navigation"]["menuInteraction"]["error"],"menu did not open")
             self.assertEqual(mobile["navigation"]["links"][1],{"id":"about","visible":False})
 
+    def test_mobile_overflow_keeps_element_geometry_after_compaction(self):
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)/"failure.json"
+            data={"kind":"tracknode-technical-failure","stage":"audit","audit":{"passed":False,"checks":[
+                {"name":"desktop","checks":{"noHorizontalOverflow":True}},
+                {"name":"mobile","checks":{"noHorizontalOverflow":False},
+                 "metrics":{"overflow":115},"sections":["x"*20000],
+                 "steps":[{"actual":0.25,"horizontalOverflow":115,"overflowCandidates":[
+                     {"tag":"div","className":"hero-stage","left":-20,"right":505,"width":525,"position":"absolute","transform":"matrix(1.16,0,0,1.16,0,0)","excess":115}]}]}]}}
+            p.write_text(json.dumps(data),encoding="utf-8")
+            notes=json.loads(technical_notes(p))
+            mobile=next(device for device in notes["devices"] if device["name"]=="mobile")
+            self.assertEqual(mobile["overflow"],115)
+            step=mobile["overflowCandidates"][0]
+            self.assertEqual(step["overflow"],115)
+            self.assertEqual(step["elements"][0]["className"],"hero-stage")
+            self.assertEqual(step["elements"][0]["right"],505)
+
     def test_technical_diagnostics_reject_infrastructure(self):
         with tempfile.TemporaryDirectory() as d:
             p=Path(d)/"failure.json"
