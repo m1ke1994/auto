@@ -144,6 +144,15 @@ def make_agent(key, model):
         api_key=SecretStr(key),
         usage_id="tracknode-agent",
         max_output_tokens=8192,
+        # Keep SDK retries inside the worker's 900s hard job deadline.
+        # 2 bounded retries with 120s per-call timeout leave room for
+        # checkpointing and the next agent iteration instead of being killed
+        # midway through the SDK's default 5 x 300s retry window.
+        num_retries=2,
+        timeout=120,
+        retry_min_wait=2,
+        retry_max_wait=8,
+        retry_multiplier=2,
         input_cost_per_token=input_rate / 1_000_000,
         output_cost_per_token=output_rate / 1_000_000,
         litellm_extra_body={"thinking":{"type":"disabled"}},
