@@ -14,7 +14,7 @@ class OfflineRecoveryTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d)
             store=SiteStore()
-            store.set_plan("A clear editorial layout for the original site, with an accessible menu.")
+            store.set_plan("A clear editorial layout for the original site, with an accessible menu, consistent typography and readable content on mobile.")
             store.write("src/style.css","body{color:red}")
             source=root/"checkpoint.zip"
             self.assertTrue(store.checkpoint(source,"fixture","standard"))
@@ -28,7 +28,7 @@ class OfflineRecoveryTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d)
             store=fixture()
-            store.set_plan("A clear editorial layout for the original school site, with an accessible menu.")
+            store.set_plan("A clear editorial layout for the original school site, with an accessible menu, consistent typography and readable content on mobile.")
             source=root/"checkpoint.zip"
             self.assertTrue(store.checkpoint(source,"fixture","standard"))
             original=source.read_bytes()
