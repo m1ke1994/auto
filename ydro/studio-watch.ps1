@@ -81,7 +81,8 @@ function Recover-InterruptedJobs {
                 Write-State $id $recovered
                 Write-Host "STUDIO_JOB_RESULT_RECOVERED: $id"
             }else{
-                Write-State $id @{status='failed';stage='failed';error='Studio worker interrupted. Original website preserved. Start a new edit manually.';run_directory=''}
+                $preservedRun=Get-PreservedRunName (Join-Path $running ($id+'.result.txt'))
+                Write-State $id @{status='failed';stage='failed';error='Studio worker interrupted. Original website preserved. Diagnostic attempt retained.';run_directory=$preservedRun}
             }
         }
         # Unique name preserves the original job even if a .done file already exists.
