@@ -233,6 +233,18 @@ def apply_changes(files, expected, changes):
         raise ManualEditError("Source version changed")
     if not isinstance(changes, list) or not 1 <= len(changes) <= MAX_CHANGES:
         raise ManualEditError("Invalid change count")
+    if any(isinstance(change, dict) and "structure" in change for change in changes):
+        if len(changes)!=1 or set(changes[0])!={"structure"}:
+            raise ManualEditError("One structure operation per candidate")
+        if __package__:
+            from .editor_structure import apply_structure
+        else:
+            from editor_structure import apply_structure
+        result=apply_structure(files,changes[0]["structure"])
+        meta=json.loads(result["tracknode-agent.json"])
+        meta.update(build_verified=False,visual_verified=False,manual_edit=True)
+        result["tracknode-agent.json"]=json.dumps(meta,ensure_ascii=False).encode("utf-8")
+        return result
     # Image edits are a separate single-file operation. They use the same
     # fingerprint, immutable candidate archive and offline build as text edits.
     if any(isinstance(change, dict) and "image_b64" in change for change in changes):
