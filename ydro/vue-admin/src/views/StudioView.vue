@@ -5,6 +5,7 @@ import { BACKEND_URL } from '../config/env'
 
 const projects=ref([]), current=ref(null), name=ref(''), prompt=ref(''), instruction=ref(''), selected=ref(null), busy=ref(false), error=ref(''), device=ref('100%')
 const deletedProjectIds=ref(new Set())
+const publicContacts=ref({phone:'',email:'',address:'',yandex_map:''})
 const engine=ref('cinematic'), style=ref('auto'), assetStyle=ref('realistic'), heroMode=ref('auto'), requireModel=ref(false)
 const siteKind=ref('landing'), pagePlan=ref([]), previewPage=ref('home')
 const newPage=()=>({slug:'',title:''})
@@ -289,10 +290,11 @@ function newProject(from=null){
   name.value=from?from.name+' — Cinema':''
   name.value=name.value.slice(0,120)
   prompt.value=from?.prompt||''
+  publicContacts.value={phone:'',email:'',address:'',yandex_map:'',...(from?.contacts||{})}
   current.value=null;selected.value=null;error.value='';showPrompt.value=false
 }
 function create(){if(engine.value==='cinematic'&&activeJob.value)return;if(pagePlanError.value){error.value=pagePlanError.value;return}if(engine.value==='cinematic'&&siteKind.value==='multipage'&&multiUnavailable.value){error.value='Обновите Worker и образы генератора.';return;}run(async()=>{
-  const payload={name:name.value,prompt:prompt.value,style:style.value,engine:engine.value,site_type:siteKind.value,asset_style:assetStyle.value,hero_mode:heroMode.value,require_model:requireModel.value,pages:engine.value==='cinematic'&&siteKind.value==='multipage'?pagePlan.value.map(p=>({slug:p.slug,title:p.title.trim()})):[]}
+  const payload={name:name.value,prompt:prompt.value,style:style.value,engine:engine.value,site_type:siteKind.value,contacts:engine.value==='cinematic'?Object.fromEntries(Object.entries(publicContacts.value).filter(([,v])=>typeof v==='string'&&v.trim()).map(([k,v])=>[k,v.trim()])):{},asset_style:assetStyle.value,hero_mode:heroMode.value,require_model:requireModel.value,pages:engine.value==='cinematic'&&siteKind.value==='multipage'?pagePlan.value.map(p=>({slug:p.slug,title:p.title.trim()})):[]}
   apply((await http.post(base,payload,{timeout:engine.value==='cinematic'?15000:105000})).data)
   showPrompt.value=false;await refresh();name.value='';prompt.value=''
 })}
@@ -348,6 +350,12 @@ function openPreview(){if(previewSrc.value)window.open(previewSrc.value.split('?
     <label>Название<input v-model="name" required maxlength="120" placeholder="Например, NOIR CHRONOS"></label>
     <label>Описание<textarea v-model="prompt" required maxlength="8000" rows="6" placeholder="Опишите бизнес, аудиторию, дизайн, разделы и публичные контакты (если нужны)."></textarea><small class="field-count">{{prompt.length}} / 8000</small></label>
     <template v-if="engine==='cinematic'">
+      <details class="advanced"><summary>Контакты и Яндекс Карты <span>Необязательно</span></summary>
+        <div class="choice-grid"><label>Телефон<input v-model.trim="publicContacts.phone" maxlength="32" type="tel" placeholder="+7"></label><label>Email<input v-model.trim="publicContacts.email" maxlength="180" type="email"></label></div>
+        <label>Публичный адрес офиса<input v-model.trim="publicContacts.address" maxlength="250" :required="!!publicContacts.yandex_map" placeholder="Город, улица, дом"></label>
+        <label>Ссылка на виджет Яндекс Карт<input v-model.trim="publicContacts.yandex_map" type="url" maxlength="1000" placeholder="https://api-maps.yandex.ru/frame/v1/-/…"></label>
+        <p class="muted">В Яндекс Картах найдите офис или поставьте метку → Поделиться → Виджет с картой → скопируйте только адрес src из iframe. Карта загружается по нажатию посетителя.</p>
+      </details>
       <details class="advanced"><summary>Дополнительные настройки <span>Композиция</span></summary>
         <div class="choice-grid"><label>Первый экран<select v-model="heroMode"><option v-for="h in heroModes" :key="h[0]" :value="h[0]">{{h[1]}}</option></select></label><label>Стиль изображений<select v-model="assetStyle"><option value="realistic">Реалистичный</option><option value="stylized">Стилизованный</option></select></label></div>
         <label class="check"><input v-model="requireModel" type="checkbox"> Обязательно использовать 3D-модель.</label>
