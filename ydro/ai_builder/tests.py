@@ -454,6 +454,51 @@ class StudioTests(APITestCase):
             self.assertNotIn(b"tn-visual-select",b"".join(normal.streaming_content))
 
 
+    @override_settings(STUDIO_CINEMATIC_ENABLED=True)
+    def test_visual_editor_upload_is_a_versioned_owner_only_candidate(self):
+        import base64
+        import io
+        import uuid
+        import zipfile
+        from django.conf import settings
+        from PIL import Image
+        from .models import Project
+        root=Path(settings.STUDIO_OUTPUT_ROOT)/"original"
+        (root/"dist").mkdir(parents=True)
+        (root/"dist"/"index.html").write_text("Original")
+        archive=root/"tracknode-agent-site.zip"
+        with zipfile.ZipFile(archive,"w") as z:
+            z.writestr("tracknode-agent.json",json.dumps({"engine":"openhands-sdk"}))
+            z.writestr("src/App.vue",'<template><section id="home" data-tn-section="home"><h1>Original</h1><img :src="heroImage" alt="Old photo"/></section></template>')
+        p=Project.objects.create(owner=self.a,name="Media",prompt="Test",engine="cinematic",run_directory="original")
+        url=f"/api/studio/projects/{p.id}/"
+        catalog=self.client.get(url+"visual-fields/").data
+        field=catalog["images"][0]
+        self.assertEqual(field["alt"],"Old photo")
+        buf=io.BytesIO()
+        Image.new("RGB",(32,32),"red").save(buf,format="PNG")
+        change={"id":field["id"],"text":"New photo","image_b64":base64.b64encode(buf.getvalue()).decode()}
+        payload={"expected_version":catalog["expected_version"],"source_fingerprint":catalog["source_fingerprint"],"changes":[change]}
+        self.client.force_authenticate(self.b)
+        self.assertEqual(self.client.post(url+"visual-save/",payload,format="json").status_code,404)
+        self.client.force_authenticate(self.a)
+        self.assertEqual(self.client.post(url+"visual-save/",{**payload,"expected_version":str(uuid.uuid4())},format="json").status_code,409)
+        self.assertEqual(self.client.post(url+"visual-save/",{**payload,"changes":[{**change,"image_b64":"invalid!"}]},format="json").status_code,400)
+        self.assertFalse(p.block_edits.exists())
+        before=archive.read_bytes()
+        with self.captureOnCommitCallbacks(execute=True):
+            result=self.client.post(url+"visual-save/",payload,format="json")
+        self.assertEqual(result.status_code,202)
+        edit=p.block_edits.get()
+        job=json.loads((Path(settings.STUDIO_JOB_ROOT)/"pending"/f"{edit.id}.json").read_text())
+        self.assertTrue(job["manual_edit"])
+        self.assertEqual(job["changes"],[change])
+        p.refresh_from_db()
+        self.assertEqual(p.run_directory,"original")
+        self.assertEqual(archive.read_bytes(),before)
+        self.assertEqual(self.client.post(url+"visual-save/",payload,format="json").status_code,409)
+
+
     @override_settings(STUDIO_WORKER_REQUIRED=True)
     def test_visual_worker_feature_gate(self):
         from django.utils import timezone
@@ -533,6 +578,7 @@ class StudioTests(APITestCase):
             url=f"/api/studio/projects/{p.id}/blocks/"
             data=self.client.get(url).data
             self.assertEqual([b["id"] for b in data["blocks"]],["teachers-and-mentors"])
+            self.assertEqual(data["blocks"][0]["page"],"home")
             payload={"instruction":"Improve design","expected_version":data["expected_version"]}
             self.assertEqual(self.client.post(url+"faq/regenerate/",payload,format="json").status_code,400)
             self.assertEqual(self.client.post(url+"teachers-and-mentors/regenerate/",{**payload,"expected_version":str(uuid.uuid4())},format="json").status_code,409)
