@@ -3,7 +3,7 @@ import { ref, onMounted, onBeforeUnmount } from 'vue'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
-import { MOTION_PRESETS, LIGHTING_PRESETS, presetShots, heroMotionShots, cameraTrackProgress, heroFilmProgress, pinnedFilmFrame, centeredViewOffset, clampFilmCompositionShift, smoothScrollProgress, scrollFrameElapsed, modelPixelRatio, needsTransformPin, stableFilmCameraTrack, filmCameraDistance, filmCameraDistanceScale, filmCameraPose, filmCaptionOpacity, resolvedFilmDirection } from '../cinematic-motion.js'
+import { MOTION_PRESETS, LIGHTING_PRESETS, presetShots, heroMotionShots, cameraTrackProgress, heroFilmProgress, pinnedFilmFrame, centeredViewOffset, clampFilmCompositionShift, smoothScrollProgress, scrollFrameElapsed, modelPixelRatio, needsTransformPin, stableFilmCameraTrack, filmCameraDistance, filmCameraPose, filmCaptionOpacity, resolvedFilmDirection } from '../cinematic-motion.js'
 
 const props = defineProps({
   modelPath: { type: String, required: true },
@@ -255,7 +255,7 @@ function renderFrame(timestamp) {
   let distance
   if(stableCamera){
     if(!cameraTrack)cameraTrack=stableFilmCameraTrack(corners.map(c=>c.toArray()),shots[0].yaw,shots[0].pitch,shots[0].modelYaw,filmTurn,camera.aspect,camera.fov,filmDirection)
-    distance=filmCameraDistance(cameraTrack,current)*(fullFilm?filmPose.distance:1)*filmCameraDistanceScale(innerWidth)
+    distance=filmCameraDistance(cameraTrack,current)*(fullFilm?filmPose.distance:1)
     host.value.dataset.tnModelCameraMode=cameraTrack.mode
     host.value.dataset.tnModelCameraDistance=distance.toFixed(5)
   } else {

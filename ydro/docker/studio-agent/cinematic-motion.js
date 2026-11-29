@@ -207,10 +207,6 @@ export function stableFilmCameraTrack(corners,yaw,pitch,start,turn,aspect,fov=38
   const minCoverage=Math.min(...samples.map((s,i)=>coverage(s,distances[i])))
   return {distances,mode:blend===1?'fixed':'track',minCoverage}
 }
-/** Slightly tighter mobile framing compensates for the reduced viewport's conservative fit. */
-export function filmCameraDistanceScale(viewportWidth=Infinity){
-  return Number.isFinite(viewportWidth)&&viewportWidth <= 760 ? 0.92 : 1
-}
 
 export function filmCameraDistance(track,progress){
   const index=clamp(progress,0,1)*(track.distances.length-1)

@@ -4,7 +4,7 @@ import {
   MOTION_PRESETS, LIGHTING_PRESETS, presetShots, heroMotionShots, cameraTrackProgress,
   heroFilmProgress, pinnedFilmFrame, centeredViewOffset, smoothScrollProgress,
   scrollFrameElapsed, modelPixelRatio, needsTransformPin, stableFilmCameraTrack,
-  filmCameraDistance, filmCameraDistanceScale, filmCameraPose, filmCaptionOpacity, resolvedFilmDirection,
+  filmCameraDistance, filmCameraPose, filmCaptionOpacity, resolvedFilmDirection,
   clampFilmCompositionShift,
 } from './cinematic-motion.js'
 
@@ -124,7 +124,7 @@ test('stable film camera includes the runtime dolly in its projected coverage gu
           const rx=x*c+z*s,rz=z*c-x*s
           return [rx*cy-rz*sy,-rx*sy*sp+y*cp-rz*cy*sp,rx*sy*cp+y*sp+rz*cy*cp]
         })
-        const distance=filmCameraDistance(track,progress)*pose.distance*filmCameraDistanceScale(viewportWidth)
+        const distance=filmCameraDistance(track,progress)*pose.distance
         const xs=points.map(p=>p[0]/((distance-p[2])*th))
         const ys=points.map(p=>p[1]/((distance-p[2])*tv))
         const extentX=(Math.max(...xs)-Math.min(...xs))/2
@@ -137,7 +137,7 @@ test('stable film camera includes the runtime dolly in its projected coverage gu
         coverage.push(Math.max(extentX,extentY))
       }
       assert.ok(Math.min(...coverage)>=.55,`coverage dropped below browser acceptance: ${Math.min(...coverage)} at aspect ${aspect}`)
-      assert.ok(Math.max(...coverage)<=.98,`coverage clipped at aspect ${aspect}: ${Math.max(...coverage)}`)
+      assert.ok(Math.max(...coverage)<=.86,`camera fit must reserve room for product drift at aspect ${aspect}: ${Math.max(...coverage)}`)
       assert.ok(track.minCoverage>=.58-1e-6)
     }
   }
@@ -185,12 +185,10 @@ test('scroll easing converges in both directions without overshoot or endless RA
   assert.equal(smoothScrollProgress(.5,.5,16),.5)
   assert.ok(Math.abs(smoothScrollProgress(smoothScrollProgress(0,1,16),1,16)-smoothScrollProgress(0,1,32))<1e-10)
 })
-test('mobile stable-film framing uses a bounded tighter fit while desktop remains unchanged',()=>{
-  assert.equal(filmCameraDistanceScale(390),.92)
-  assert.equal(filmCameraDistanceScale(760),.92)
-  assert.equal(filmCameraDistanceScale(761),1)
-  assert.equal(filmCameraDistanceScale(1440),1)
-  assert.equal(filmCameraDistanceScale(Infinity),1)
+test('stable camera fit preserves the room required for compact-product drift',()=>{
+  const extent=.84,shift=clampFilmCompositionShift(.065,extent)
+  assert.equal(shift,.065)
+  assert.ok(extent+2*Math.abs(shift)<1)
 })
 
 test('drawing buffer is bounded and CSS viewport is independent of DPR',()=>{
