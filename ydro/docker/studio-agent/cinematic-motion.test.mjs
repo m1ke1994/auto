@@ -78,7 +78,7 @@ test('compact-product drift is clamped before it can clip the viewport',()=>{
   assert.ok(halfExtent+2*Math.abs(shift)<=.96+1e-9)
   assert.ok(Math.abs(shift+.0322)<1e-9)
   assert.equal(clampFilmCompositionShift(.035,.98),0)
-  assert.equal(clampFilmCompositionShift(.035,.95),.005)
+  assert.ok(Math.abs(clampFilmCompositionShift(.035,.95)-.005)<1e-12)
 })
 
 test('film camera performs a reversible orbit, dolly and light sweep',()=>{
