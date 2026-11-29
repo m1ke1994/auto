@@ -1,4 +1,6 @@
 """Restore only bounded, previously exported source and local credited assets."""
+import hashlib
+import io
 import json
 import re
 import stat
@@ -72,6 +74,23 @@ def restore(store,path,*,allow_checkpoint=False):
             require(m and type(c.get("id")) is int and int(m.group(1))==c["id"] and allowed_url(c.get("url"),{"www.pexels.com","pexels.com"}) and isinstance(c.get("photographer"),str) and p not in store.media.credits,"Invalid photo metadata.")
             store.media.assets[p]=read(p,MAX_OUTPUT)
             store.media.credits[p]={k:c[k] for k in ("path","id","photographer","url","alt","width","height") if k in c}
+        # User images are content-addressed, re-encoded WebP from the manual
+        # editor. They are not Pexels assets and never consume its quota.
+        user_images=[name for name in members if name.startswith("public/tn-editor-media/")]
+        require(len(user_images)<=30,"Too many user images.")
+        from PIL import Image
+        for name in user_images:
+            match=re.fullmatch(r"public/tn-editor-media/([a-f0-9]{64})\.webp",name)
+            require(match is not None,"Invalid user image path.")
+            raw=read(name,900000)
+            require(hashlib.sha256(raw).hexdigest()==match.group(1),"User image digest mismatch.")
+            try:
+                with Image.open(io.BytesIO(raw)) as image:
+                    require(image.format=="WEBP" and getattr(image,"n_frames",1)==1 and min(image.size)>=16 and max(image.size)<=1920,"Invalid user image.")
+                    image.load()
+            except (OSError,Image.DecompressionBombError) as exc:
+                raise ValueError("Invalid user image.") from exc
+            store.media.assets[name]=raw
         store.media.downloads=len(media)
         models=metadata("MODEL_CREDITS.json",[])
         require(isinstance(models,list) and len(models)<=2,"Invalid model credits.")
