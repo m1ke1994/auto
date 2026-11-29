@@ -70,3 +70,24 @@ so a supervisor that exits can be replaced even when Task Scheduler reports Read
 Existing task registration is updated when normal worker startup registers it again.
 The real-process Windows smoke test launches the actual idle watcher, replaces two
 supervisors and verifies the unchanged watcher PID. No Docker or AI is used in this test.
+
+
+## Bounded generation recovery
+
+The generation pipeline retries one recognized transient provider failure (HTTP
+408/425/429/5xx, connection failure or request timeout) only when no source
+checkpoint exists. The retry uses a fresh output directory; the failed attempt
+and its log are preserved. Authentication and infrastructure failures are not
+replayed as paid AI requests.
+
+If OpenHands exits after saving a source checkpoint, the pipeline does not
+discard completed files or restart art direction. It converts the interrupted
+run into a source-stage recovery request and allows one bounded technical
+repair. The same shared `docker/studio-agent/technical-checks.json` allowlist
+is consumed by PowerShell and Python, preventing the two repair gates from
+disagreeing about which audit failures are eligible.
+
+The worker allows at most one technical repair per generation. Visual-quality
+repairs remain opt-in, and publication still requires a successful technical
+audit. A failed recovery retains every attempt, checkpoint, build log and audit
+report; it is never marked complete merely because a preview exists.
