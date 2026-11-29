@@ -6,7 +6,7 @@ param(
     [switch]$RebuildImages,
     [switch]$AllowVisualWarnings,
     [ValidateRange(0,1)][int]$MaxRepairs=0,
-    [ValidateRange(0,1)][int]$MaxTechnicalRepairs=1,
+    [ValidateRange(0,3)][int]$MaxTechnicalRepairs=3,
     [ValidateSet("auto","immersive","product","split","cinematic","editorial","environment")][string]$HeroMode="auto",
     [switch]$RequireModel,
     [string]$PreflightDirectory="",
@@ -149,7 +149,7 @@ while ($true) {
             $failurePayload=@{kind="tracknode-technical-failure";stage="source";diagnostic=$diagnostic}
             [IO.File]::WriteAllText($sourceFailure,($failurePayload | ConvertTo-Json -Depth 4),[Text.UTF8Encoding]::new($false))
         }
-        Write-Warning "GENERATION_CHECKPOINT_RECOVERY: continuing from saved source checkpoint; one bounded technical repair is available."
+        Write-Warning "GENERATION_CHECKPOINT_RECOVERY: continuing from saved source checkpoint; bounded stage-specific technical repairs are available."
         break
     }
 
