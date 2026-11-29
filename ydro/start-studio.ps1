@@ -79,6 +79,10 @@ try {
     Invoke-StudioCompose exec -T backend python manage.py check
     Invoke-StudioCompose exec -T backend python manage.py showmigrations ai_builder
     if ($Test) {
+        Write-Host '[Test] Run AI builder backend tests'
+        Invoke-StudioCompose exec -T backend python manage.py test ai_builder --noinput
+    }
+    if ($Test) {
         Invoke-StudioCompose exec -T backend python manage.py test ai_builder --noinput
     }
     Invoke-StudioCompose ps
