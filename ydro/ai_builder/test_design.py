@@ -33,6 +33,31 @@ class DesignTests(SimpleTestCase):
         with self.assertRaises(GenerationError):
             generate("Поэт","Сайт")
 
+    @override_settings(STUDIO_AI_PROVIDER="deepseek", STUDIO_AI_KEY="test", STUDIO_AI_FOLDER="", STUDIO_AI_MODEL="deepseek-v4-pro")
+    @patch("ai_builder.provider.time.sleep")
+    @patch("ai_builder.provider.requests.post")
+    def test_deepseek_retries_one_transient_http_failure(self, post, sleep):
+        import json
+        spec=demo_spec("Поэт","Сайт")
+        transient=Mock(ok=False,status_code=503,content=b"temporary")
+        success=Mock(ok=True,status_code=200,content=b"ok")
+        success.json.return_value={"choices":[{"finish_reason":"stop","message":{"content":json.dumps(spec)}}]}
+        post.side_effect=[transient,success]
+        self.assertEqual(generate("Поэт","Сайт"),spec)
+        self.assertEqual(post.call_count,2)
+        sleep.assert_called_once_with(1)
+
+    @override_settings(STUDIO_AI_PROVIDER="deepseek", STUDIO_AI_KEY="test", STUDIO_AI_FOLDER="", STUDIO_AI_MODEL="deepseek-v4-pro")
+    @patch("ai_builder.provider.time.sleep")
+    @patch("ai_builder.provider.requests.post")
+    def test_deepseek_does_not_retry_authentication_failure(self, post, sleep):
+        response=Mock(ok=False,status_code=401,content=b"unauthorized")
+        post.return_value=response
+        with self.assertRaisesRegex(GenerationError,"HTTP 401"):
+            generate("Поэт","Сайт")
+        post.assert_called_once()
+        sleep.assert_not_called()
+
     def test_all_themes_render_css_and_preview(self):
         from .design import THEMES, css
         for theme in THEMES:

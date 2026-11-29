@@ -4,14 +4,25 @@ param(
     [ValidateSet("standard","premium","cinema")][string]$Profile="cinema",
     [ValidateSet("realistic","stylized")][string]$AssetStyle="realistic",
     [ValidateRange(0,1)][int]$MaxTechnicalRepairs=0,
-    [string]$ProgressFile=""
+    [string]$ProgressFile="",
+    [string]$ResultFile=""
 )
 # This helper expects prebuilt trusted agent/builder/audit images.
 # Only stdout return value is the technically passed run directory.
 $ErrorActionPreference="Stop"
 Set-Location $PSScriptRoot
 . (Join-Path $PSScriptRoot "studio-progress.ps1")
+function Write-RunPointer([string]$Directory) {
+    if (!$ResultFile) { return }
+    $target=[IO.Path]::GetFullPath($ResultFile)
+    $parent=Split-Path -Parent $target
+    if (!(Test-Path -LiteralPath $parent -PathType Container)) { throw "ResultFile parent does not exist: $parent" }
+    $temp=$target+".tmp"
+    [IO.File]::WriteAllText($temp,[IO.Path]::GetFullPath($Directory),[Text.UTF8Encoding]::new($false))
+    Move-Item -LiteralPath $temp -Destination $target -Force
+}
 $run=(Resolve-Path -LiteralPath $RunDirectory).Path
+Write-RunPointer $run
 $compose=@("compose","--env-file",".env.studio.local","-p","tracknode20-agent","-f","docker-compose.openhands.yml")
 $prompt64=[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($Prompt))
 $checksPath=Join-Path $PSScriptRoot "docker/studio-agent/technical-checks.json"
@@ -182,5 +193,6 @@ for ($attempt=0; $attempt -le $MaxTechnicalRepairs; $attempt++) {
     & docker @compose run --rm --no-deps -v "$($archive):/repair-source.zip:ro" -v "$($failure):/repair-review.json:ro" -v "$($next):/output" openhands --technical-repair --profile $Profile --asset-style $AssetStyle --prompt-b64 $prompt64 | Out-Host
     if ($LASTEXITCODE -ne 0) { throw "Technical repair failed ($LASTEXITCODE); all previous attempts and new checkpoint preserved: $next" }
     $run=$next
+    Write-RunPointer $run
 }
 throw "Technical pipeline ended without acceptance."

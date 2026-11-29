@@ -91,6 +91,20 @@ function Recover-InterruptedJobs {
     }
 }
 
+function Get-PreservedRunName([string]$ResultFile){
+    if(!(Test-Path -LiteralPath $ResultFile -PathType Leaf)){return ""}
+    try{
+        $raw=(Get-Content -LiteralPath $ResultFile -Raw -Encoding UTF8).Trim()
+        if(!$raw){return ""}
+        $root=(Resolve-Path -LiteralPath (Join-Path $PSScriptRoot "studio-agent-output")).Path
+        $resolved=(Resolve-Path -LiteralPath $raw).Path
+        if(![string]::Equals((Split-Path -Parent $resolved),$root,[StringComparison]::OrdinalIgnoreCase)){return ""}
+        $name=Split-Path -Leaf $resolved
+        if($name -notmatch "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$"){return ""}
+        return $name
+    }catch{return ""}
+}
+
 function Process-Job([IO.FileInfo]$File){
     if($File.BaseName -notmatch '^[0-9a-fA-F-]{36}$'){ Move-Item -LiteralPath $File.FullName -Destination ($File.FullName+'.invalid') -Force; return }
     $id=$File.BaseName
@@ -141,7 +155,8 @@ function Process-Job([IO.FileInfo]$File){
     }catch{
         $message=($_.Exception.Message -replace '[\r\n]+',' ').Trim()
         if($message.Length -gt 1800){$message=$message.Substring(0,1800)}
-        Write-State $id @{status='failed';stage='failed';error=$message;run_directory=''}
+        $preservedRun=Get-PreservedRunName $resultFile
+        Write-State $id @{status='failed';stage='failed';error=$message;run_directory=$preservedRun}
         $terminalWritten=$true
         Add-Content -LiteralPath $jobLog -Value ("`nSTUDIO_JOB_FAILED: "+$message) -Encoding UTF8
     }finally{

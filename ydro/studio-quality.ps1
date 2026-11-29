@@ -25,6 +25,15 @@ $compose = @("compose","--env-file",".env.studio.local","-p","tracknode20-agent"
 function Assert-Exit([string]$Step) {
     if ($LASTEXITCODE -ne 0) { throw "$Step failed ($LASTEXITCODE)" }
 }
+function Write-RunPointer([string]$Directory) {
+    if (!$ResultFile) { return }
+    $target=[IO.Path]::GetFullPath($ResultFile)
+    $parent=Split-Path -Parent $target
+    if (!(Test-Path -LiteralPath $parent -PathType Container)) { throw "ResultFile parent does not exist: $parent" }
+    $temp=$target+".tmp"
+    [IO.File]::WriteAllText($temp,[IO.Path]::GetFullPath($Directory),[Text.UTF8Encoding]::new($false))
+    Move-Item -LiteralPath $temp -Destination $target -Force
+}
 Write-StudioProgress $ProgressFile "preparing"
 function Ensure-StudioImage([string]$Image,[scriptblock]$Build,[string]$Label) {
     $exists=$false
@@ -66,6 +75,7 @@ if ($selection.status -notin @("approved","no_model")) { throw "Preflight did no
 if ($RequireModel -and $selection.status -ne "approved") { throw "Required model not approved" }
 $out = (New-Item -ItemType Directory -Path (Join-Path $PWD ("studio-agent-output/" + [guid]::NewGuid().ToString())) -Force).FullName
 Write-Host "Output: $out"
+Write-RunPointer $out
 Write-StudioProgress $ProgressFile "generating"
 $prompt64=[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($Prompt))
 $contactArgs=@()
@@ -128,6 +138,7 @@ while ($true) {
     Start-Sleep -Seconds $delay
     $out=(New-Item -ItemType Directory -Path (Join-Path $PWD ("studio-agent-output/" + [guid]::NewGuid().ToString())) -Force).FullName
     Write-Host "Retry output: $out"
+    Write-RunPointer $out
 }
 $recoverableCheckpoint=($generationExit -in @(1,42,124)) -and
     (Test-Path -LiteralPath (Join-Path $out "source-checkpoint.zip") -PathType Leaf) -and
@@ -135,7 +146,7 @@ $recoverableCheckpoint=($generationExit -in @(1,42,124)) -and
 if ($generationExit -ne 0 -and !$recoverableCheckpoint) {
     throw "AI generation failed ($generationExit); checkpoint, if any, preserved: $out"
 }
-$out = & (Join-Path $PSScriptRoot "studio-technical.ps1") -RunDirectory $out -Prompt $Prompt -Profile $Profile -AssetStyle $AssetStyle -MaxTechnicalRepairs $MaxTechnicalRepairs -ProgressFile $ProgressFile
+$out = & (Join-Path $PSScriptRoot "studio-technical.ps1") -RunDirectory $out -Prompt $Prompt -Profile $Profile -AssetStyle $AssetStyle -MaxTechnicalRepairs $MaxTechnicalRepairs -ProgressFile $ProgressFile -ResultFile $ResultFile
 $dist=Join-Path $out "dist"
 $report=Join-Path $out "quality-report"
 Write-StudioProgress $ProgressFile "visual-review"
@@ -176,8 +187,5 @@ if ($AllowVisualWarnings) {
 }
 Write-StudioProgress $ProgressFile "finalizing"
 if ($ResultFile) {
-    $target=[IO.Path]::GetFullPath($ResultFile)
-    $parent=Split-Path -Parent $target
-    if (!(Test-Path -LiteralPath $parent -PathType Container)) { throw "ResultFile parent does not exist" }
-    [IO.File]::WriteAllText($target,$out,[Text.UTF8Encoding]::new($false))
+    Write-RunPointer $out
 }

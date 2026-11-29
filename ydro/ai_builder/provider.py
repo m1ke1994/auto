@@ -1,4 +1,5 @@
 import json
+import time
 import requests
 from django.conf import settings
 from django.core.exceptions import ValidationError
@@ -65,10 +66,24 @@ def generate(name,prompt,style="auto",instruction="",previous=None):
         # Structured output needs non-thinking mode on the current DeepSeek API.
         payload["thinking"]={"type":"disabled"}
         payload["response_format"]={"type":"json_object"}
-    try:
-        response=requests.post(url,headers=headers,json=payload,timeout=(8,75),allow_redirects=False)
+    response=None
+    for attempt in range(2):
+        try:
+            response=requests.post(url,headers=headers,json=payload,timeout=(8,90),allow_redirects=False)
+        except (requests.Timeout,requests.ConnectionError):
+            if attempt==0:
+                time.sleep(1)
+                continue
+            raise GenerationError("AI API временно недоступен после одной безопасной повторной попытки. Предыдущая версия сохранена.")
+        if response.status_code in (408,425,429,500,502,503,504) and attempt==0:
+            time.sleep(1)
+            continue
         if not response.ok:
             raise GenerationError("AI API вернул HTTP "+str(response.status_code)+". Проверьте настройки и баланс.")
+        break
+    try:
+        if response is None or not response.ok:
+            raise GenerationError("AI API не вернул успешный ответ.")
         if len(response.content)>200000:
             raise GenerationError("Ответ AI превышает допустимый размер.")
         choice=response.json()["choices"][0]
