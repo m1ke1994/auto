@@ -124,7 +124,7 @@ function redoVisual(){
   visualRedo.value=step.from;visualUndo.value=step.to;visualDraft.value=step.draft;persistVisualDraft();sendVisualDraft()
 }
 function openVisual(tab='visual'){
-  if(visualCatalog.value?.expected_version===activeVersion.value?.id){inspectorTab.value=tab;historyPreview.value=null;historyCompare.value=false;return}
+  if(visualCatalog.value&&activeVersion.value&&visualCatalog.value.expected_version===activeVersion.value.id){inspectorTab.value=tab;historyPreview.value=null;historyCompare.value=false;return}
   run(async()=>{
     resetVisual();historyPreview.value=null;historyCompare.value=false
     const id=current.value.id, version=activeVersion.value?.id
@@ -207,13 +207,17 @@ async function prepareMedia(event){
   let bitmap
   try{
     if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>12*1024*1024)throw Error('Выберите JPEG, PNG или WebP до 12 МБ.')
-    if(file.size<=900000){
-      // Small files are validated and sanitized on the server; no canvas required.
+    if(file.size<=900000&&typeof createImageBitmap!=='function'){
+      // Older browsers can send a small file directly for server validation.
       const data=await blobAsBase64(file)
       if(token!==mediaReadToken)return
       mediaData.value=data;mediaPreview.value=URL.createObjectURL(file);return
     }
     bitmap=await createImageBitmap(file)
+    if(file.size<=900000&&bitmap.width*bitmap.height<=12000000&&Math.max(bitmap.width,bitmap.height)<=4096){
+      const data=await blobAsBase64(file);if(token!==mediaReadToken)return
+      mediaData.value=data;mediaPreview.value=URL.createObjectURL(file);return
+    }
     if(bitmap.width*bitmap.height>30000000||Math.max(bitmap.width,bitmap.height)>10000)throw Error('Слишком большое разрешение изображения.')
     const ratio=Math.min(1,1920/Math.max(bitmap.width,bitmap.height))
     const canvas=document.createElement('canvas');canvas.width=Math.max(16,Math.round(bitmap.width*ratio));canvas.height=Math.max(16,Math.round(bitmap.height*ratio))
@@ -369,12 +373,13 @@ async function refresh(){
   }catch(e){pollError.value=true;throw e}
   finally{polling=false}
 }
-onMounted(()=>{window.addEventListener('message',receiveVisual);run(async()=>{config.value=(await http.get('/api/studio/config/')).data;await refresh()})})
+function warnUnsavedDraft(event){if(visualChanges.value.length&&!draftStored.value){event.preventDefault();event.returnValue=''}}
+onMounted(()=>{window.addEventListener('beforeunload',warnUnsavedDraft);window.addEventListener('message',receiveVisual);run(async()=>{config.value=(await http.get('/api/studio/config/')).data;await refresh()})})
 const poll=setInterval(()=>{if(!busy.value&&(activeJob.value||generating.value||editingBlock.value||pollError.value))refresh().catch(()=>{})},3000)
 let checkingWorker=false
 const workerPoll=setInterval(async()=>{if(disposed||checkingWorker)return;checkingWorker=true;try{const next=(await http.get('/api/studio/config/')).data;if(!disposed)config.value=next}catch{}finally{checkingWorker=false}},5000)
 const clock=setInterval(()=>{now.value=Date.now()},1000)
-onBeforeUnmount(()=>{resetMedia();window.removeEventListener('message',receiveVisual);disposed=true;clearInterval(poll);clearInterval(clock);clearInterval(workerPoll)})
+onBeforeUnmount(()=>{resetMedia();window.removeEventListener('beforeunload',warnUnsavedDraft);window.removeEventListener('message',receiveVisual);disposed=true;clearInterval(poll);clearInterval(clock);clearInterval(workerPoll)})
 
 function switchProject(event){const id=event.target.value;event.target.value=current.value?.id||'';if(id&&id!==current.value?.id)open(id)}
 function deleteProject(project){
@@ -612,7 +617,7 @@ function openPreview(){if(previewSrc.value)window.open(previewSrc.value.split('?
     </aside>
     <main class="panel preview-panel">
       <div class="toolbar"><div class="preview-title"><strong>Предпросмотр</strong><small>{{candidateReady?(compareVersion==='candidate'?'Новая версия':'Действующая версия'):visualMode?'Режим редактирования':historicalVersion?'История':'Действующий сайт'}}</small></div><div class="devices"><button :class="{active:device==='100%'}" :aria-pressed="device==='100%'" @click="device='100%'" aria-label="Компьютер" title="Компьютер"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="13" rx="2"/><path d="M12 16v5m-4 0h8"/></svg></button><button :class="{active:device==='834px'}" :aria-pressed="device==='834px'" @click="device='834px'" aria-label="Планшет" title="Планшет"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M11 18h2"/></svg></button><button :class="{active:device==='390px'}" :aria-pressed="device==='390px'" @click="device='390px'" aria-label="Телефон" title="Телефон"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg></button></div><div class="actions"><button type="button" :aria-pressed="expandedPreview" @click="expandedPreview=!expandedPreview">{{expandedPreview?'Показать редактор':'Развернуть'}}</button><button v-if="cinematic" :disabled="!previewSrc" @click="openPreview">Открыть ↗</button><button v-else :disabled="busy||!revision" @click="publish">Утвердить локально</button><button :disabled="busy||(cinematic?(!previewSrc||!(historicalVersion?historicalVersion.source_archive_available:current.source_archive_available)):!revision)" @click="download">{{candidateReady?'ZIP действующей версии':historicalVersion?'ZIP версии '+historicalVersion.number:'Скачать ZIP'}}</button></div></div>
-      <div v-if="cinematic&&previewPages.length>1" class="preview-pages"><label>Страница<select v-model="previewPage" aria-label="Страница предпросмотра" @change="resetMedia();visualSelected='';visualFilter='';visualNote=''"><option v-for="p in previewPages" :key="p.slug" :value="p.slug">{{p.title}}</option></select></label><small>{{previewPages.length}} страниц · {{previewPage==='home'?'index.html':previewPage+'.html'}}</small></div>
+      <div v-if="cinematic&&previewPages.length>1" class="preview-pages"><label>Страница<select :value="previewPage" aria-label="Страница предпросмотра" @change="selectEditorPage($event.target.value);$event.target.value=previewPage"><option v-for="p in previewPages" :key="p.slug" :value="p.slug">{{p.title}}</option></select></label><small>{{previewPages.length}} страниц · {{previewPage==='home'?'index.html':previewPage+'.html'}}</small></div>
       <div v-if="editingBlock" class="preview-job-status" role="status"><span>{{blockPhaseNames[blockEdit.stage]||'Выполняется правка'}}</span><div class="progress-track"><span :style="{width:blockProgress+'%'}"/></div><strong>{{blockProgress}}%</strong></div>
       <div v-if="historicalVersion&&!candidateReady" class="version-preview-label"><span>Предпросмотр версии {{historicalVersion.number}} · действующий сайт не изменён</span><button class="text-button" @click="historyPreview=null">Вернуться</button></div>
       <div v-if="cinematic&&generating" class="waiting">
