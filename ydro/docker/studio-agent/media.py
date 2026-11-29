@@ -110,7 +110,7 @@ class MediaLibrary:
                 "alt":item["alt"],"url":item["url"],"width":image.width,"height":image.height}
         self.assets[path]=data
         self.credits[path]=credit
-        self.downloads=len(self.assets)
+        self.downloads=len(self.credits)
         return credit
 
     def replace(self, path, photo_id):
@@ -126,11 +126,11 @@ class MediaLibrary:
             return self.credits[path]
         old_asset=self.assets.pop(path)
         old_credit=self.credits.pop(path)
-        self.downloads=len(self.assets)
+        self.downloads=len(self.credits)
         try:
             return self.save(photo_id)
         except Exception:
             self.assets[path]=old_asset
             self.credits[path]=old_credit
-            self.downloads=len(self.assets)
+            self.downloads=len(self.credits)
             raise
