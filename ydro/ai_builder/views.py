@@ -123,6 +123,7 @@ class ContactInput(serializers.Serializer):
     phone=serializers.RegexField(r"^\+?[0-9 ()-]{5,32}$",required=False,allow_blank=True,max_length=32)
     email=serializers.EmailField(required=False,allow_blank=True,max_length=180)
     address=serializers.CharField(required=False,allow_blank=True,max_length=250)
+    yandex_map=serializers.CharField(required=False,allow_blank=True,max_length=1000)
     telegram=serializers.URLField(required=False,allow_blank=True,max_length=250)
     vk=serializers.URLField(required=False,allow_blank=True,max_length=250)
     whatsapp=serializers.URLField(required=False,allow_blank=True,max_length=250)
@@ -145,6 +146,15 @@ class ContactInput(serializers.Serializer):
                 url=urlsplit(attrs[key])
                 if url.scheme not in ("http","https") or not url.hostname or url.username or url.password or "\\" in attrs[key] or any(c.isspace() for c in attrs[key]):
                     raise serializers.ValidationError({key:"Укажите публичную ссылку http:// или https://."})
+        if attrs.get("yandex_map"):
+            value=attrs["yandex_map"]
+            try:
+                url=urlsplit(value)
+                valid=(url.scheme=="https" and url.netloc in ("api-maps.yandex.ru","yandex.ru") and ((url.netloc=="api-maps.yandex.ru" and re.fullmatch(r"/frame/v1/-/[A-Za-z0-9_-]+/?",url.path)) or (url.netloc=="yandex.ru" and url.path=="/map-widget/v1/")) and not url.fragment and not any(c.isspace() or c in "\\<>\"\'" for c in value))
+            except ValueError:
+                valid=False
+            if not valid or not attrs.get("address"):
+                raise serializers.ValidationError({"yandex_map":"Укажите адрес и HTTPS-ссылку src официального виджета Яндекс Карт."})
         return attrs
 
 class PageInput(serializers.Serializer):
