@@ -411,8 +411,17 @@ class Blocks(StudioView):
         labels={**BLOCKS,"teachers":"Преподаватели","reviews":"Отзывы","pricing":"Стоимость",
                 "faq":"Вопросы и ответы","blog":"Блог","schedule":"Расписание","subjects":"Предметы",
                 "results":"Результаты","gallery":"Галерея","portfolio":"Портфолио","team":"Команда"}
+        # A scope is only offered if the existing source parser has proved
+        # that it is unique and editable. Page grouping is presentation metadata.
+        pages={page["slug"]:page["title"] for page in p.pages}
+        blocks=[]
+        for key,(source,_,_) in sections.items():
+            slug=next((slug for slug in pages if source == "src/pages/"+slug+".vue"),None)
+            page="shared" if key in ("header","footer") else slug or "home"
+            label=pages[slug] if slug and key=="page-"+slug else labels.get(key,key.replace("-"," ").capitalize())
+            blocks.append({"id":key,"label":label,"page":page})
         return Response({"available":bool(sections and version),"expected_version":version["id"] if version else None,
-                         "blocks":[{"id":k,"label":labels.get(k,k.replace("-"," ").capitalize())} for k in sections]})
+                         "blocks":blocks})
 
 class RegenerateBlock(StudioView):
     @transaction.atomic
