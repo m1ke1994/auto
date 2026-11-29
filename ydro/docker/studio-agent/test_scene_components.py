@@ -7,6 +7,12 @@ STORY=(ROOT/"SceneStory.vue").read_text(encoding="utf-8")
 METRICS=(ROOT/"AboutMetrics.vue").read_text(encoding="utf-8")
 
 class SceneComponentTests(unittest.TestCase):
+    def test_photo_fallback_motion_does_not_transform_hero_container(self):
+        from art_direction import build_prompt
+        prompt = build_prompt("coffee shop", "cinema", media_enabled=False, sketchfab_enabled=False)
+        self.assertIn("animate only its clipped image/veil layers", prompt)
+        self.assertIn("transformed absolute containers expand document scrollWidth", prompt)
+
     def test_carousel_is_trusted_and_exported_for_every_profile(self):
         import json, tempfile, zipfile
         from site_store import SiteStore, RESERVED

@@ -151,7 +151,7 @@ Classify the main subject using the supplied CINEMATIC DIRECTION RECOMMENDATION.
 - ARCHITECTURE/buildings/interiors: treat the subject as a space, not a turntable asset. Keep the scene centered or offset, move the camera through a restrained viewpoint/parallax change, reveal facade/interior lighting and depth. No forced object spin.
 - SMALL PRODUCTS (tube, bottle, jar, watch, ring, compact device): use title-first/editorial product direction. Large opening typography may lead; let the product drift smoothly left/right across scroll chapters, with restrained scale and gentle yaw. Use soft light sweeps and material highlights; avoid continuous spinning.
 - ENVIRONMENTS: layered parallax and camera/light reveal; no forced spin.
-- Keep the subject inside safe viewport bounds at desktop/tablet/mobile. Rebalance composition per breakpoint; no horizontal page overflow. Respect reduced motion with a static, fully readable opening frame.
+- Keep the subject inside safe viewport bounds at desktop/tablet/mobile. Rebalance composition per breakpoint; no horizontal page overflow. Respect reduced motion with a static, fully readable opening frame. For a photographic fallback, keep the absolute `.hero-stage` container at its viewport bounds and animate only its clipped image/veil layers; never apply a scale transform to the stage container itself, because transformed absolute containers expand document scrollWidth.
 - The hero is one directed scene. Coordinate title timing, object movement, camera and light with the storyboard; do not put a large object in a narrow side column by default.
 
 HERO FIRST — establish one recognizable subject and balanced visual weight before building:
