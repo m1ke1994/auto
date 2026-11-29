@@ -122,7 +122,10 @@ while ($true) {
     $out=(New-Item -ItemType Directory -Path (Join-Path $PWD ("studio-agent-output/" + [guid]::NewGuid().ToString())) -Force).FullName
     Write-Host "Retry output: $out"
 }
-if ($generationExit -ne 0 -and ($generationExit -ne 42 -or !(Test-Path -LiteralPath (Join-Path $out "source-failure.json")))) {
+$recoverableCheckpoint=($generationExit -in @(1,42,124)) -and
+    (Test-Path -LiteralPath (Join-Path $out "source-checkpoint.zip") -PathType Leaf) -and
+    (Test-Path -LiteralPath (Join-Path $out "source-failure.json") -PathType Leaf)
+if ($generationExit -ne 0 -and !$recoverableCheckpoint) {
     throw "AI generation failed ($generationExit); checkpoint, if any, preserved: $out"
 }
 $out = & (Join-Path $PSScriptRoot "studio-technical.ps1") -RunDirectory $out -Prompt $Prompt -Profile $Profile -AssetStyle $AssetStyle -MaxTechnicalRepairs $MaxTechnicalRepairs -ProgressFile $ProgressFile
