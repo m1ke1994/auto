@@ -3,7 +3,7 @@ param(
     [Parameter(Mandatory=$true)][string]$Prompt,
     [ValidateSet("standard","premium","cinema")][string]$Profile="cinema",
     [ValidateSet("realistic","stylized")][string]$AssetStyle="realistic",
-    [ValidateRange(0,1)][int]$MaxTechnicalRepairs=0,
+    [ValidateRange(0,3)][int]$MaxTechnicalRepairs=0,
     [string]$ProgressFile="",
     [string]$ResultFile=""
 )
@@ -39,6 +39,7 @@ foreach($check in $parsedChecks){
 if ($repairableChecks.Count -lt 10 -or $repairableChecks -notcontains "rendered" -or $repairableChecks -notcontains "heroFilm") {
     throw "Shared technical-repair allowlist is invalid: $checksPath"
 }
+$repairedStages=@{}
 for ($attempt=0; $attempt -le $MaxTechnicalRepairs; $attempt++) {
     $archive=Join-Path $run "tracknode-agent-site.zip"
     $failure=Join-Path $run "technical-failure.json"
@@ -180,7 +181,7 @@ for ($attempt=0; $attempt -le $MaxTechnicalRepairs; $attempt++) {
         }
     }
     [IO.File]::WriteAllText($failure,($diagnostic | ConvertTo-Json -Depth 40 -Compress),[Text.UTF8Encoding]::new($false))
-    if ($attempt -ge $MaxTechnicalRepairs) {
+    if ($attempt -ge $MaxTechnicalRepairs -or $repairedStages.ContainsKey([string]$diagnostic.stage)) {
         $summary=$diagnostic.stage
         if ($diagnostic.stage -eq "audit") {
             $summary=(@(foreach ($device in $diagnostic.audit.checks) {
@@ -197,6 +198,8 @@ for ($attempt=0; $attempt -le $MaxTechnicalRepairs; $attempt++) {
         }
         throw "TECHNICAL_REPAIR_LIMIT_REACHED [$summary]: $detail $run; previous versions preserved. No paid retry."
     }
+    # One paid repair per distinct stage, with a separate hard total cap.
+    $repairedStages[[string]$diagnostic.stage]=$true
     $next=(New-Item -ItemType Directory -Path (Join-Path (Split-Path -Parent $run) ("technical-repair-"+[guid]::NewGuid().ToString("N")))).FullName
     Write-Host "TECHNICAL_REPAIR_ATTEMPT: $($attempt+1)/$MaxTechnicalRepairs; stage=$($diagnostic.stage)"
     Write-Host "TECHNICAL_REPAIR_OUTPUT: $next"
