@@ -41,7 +41,7 @@ class SiteStore:
         return page_issues(self.files, self.pages)
 
     def set_contacts(self, raw):
-        limits={"phone":32,"email":180,"address":250,"telegram":250,"vk":250,"whatsapp":250,"website":250}
+        limits={"phone":32,"email":180,"address":250,"telegram":250,"vk":250,"whatsapp":250,"website":250,"yandex_map":1000}
         if not isinstance(raw,dict) or set(raw)-set(limits):
             raise ValueError("Invalid contact data")
         out={}
@@ -59,7 +59,13 @@ class SiteStore:
                 u=urlsplit(value)
                 if u.scheme not in ("http","https") or not u.hostname or u.username or u.password or "\\" in value or any(c.isspace() for c in value):
                     raise ValueError("Invalid public contact URL")
+            if key=="yandex_map":
+                u=urlsplit(value)
+                if not (u.scheme=="https" and u.netloc in ("api-maps.yandex.ru","yandex.ru") and ((u.netloc=="api-maps.yandex.ru" and re.fullmatch(r"/frame/v1/-/[A-Za-z0-9_-]+/?",u.path)) or (u.netloc=="yandex.ru" and u.path=="/map-widget/v1/")) and not u.fragment and not any(c.isspace() or c in "\\<>\"'" for c in value)):
+                    raise ValueError("Invalid Yandex Maps widget URL")
             out[key]=value
+        if out.get("yandex_map") and not out.get("address"):
+            raise ValueError("Yandex Maps requires a public address")
         self.contacts=out
 
     def set_plan(self, content):
@@ -293,7 +299,7 @@ class SiteStore:
                 entries.append({"key":key,"label":label,"value":value,"href":href})
             trusted["CONTACTS.json"]=json.dumps(self.contacts,ensure_ascii=False)
             trusted["public/tn-contact-contract.json"]=json.dumps(entries,ensure_ascii=False)
-            trusted["src/tn-contacts.js"]="const entries="+json.dumps(entries,ensure_ascii=True)+";\n"+r"""
+            trusted["src/tn-contacts.js"]="const entries="+json.dumps(entries,ensure_ascii=True)+";\nconst mapUrl="+json.dumps(self.contacts.get("yandex_map",""),ensure_ascii=True)+";\n"+r"""
 export function installContacts(){
   for(const target of document.querySelectorAll('#contacts, footer[data-tn-footer]')){
     const group=document.createElement('div')
@@ -312,6 +318,40 @@ export function installContacts(){
       group.append(node)
     }
     target.append(group)
+    if(mapUrl && target.id==='contacts'){
+      const panel=document.createElement('div')
+      panel.dataset.tnMapPanel=''
+      panel.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr));gap:clamp(1rem,3vw,2.5rem);align-items:start;max-width:100%;margin-block:1.5rem'
+      const map=document.createElement('div')
+      map.dataset.tnYandexMap=''
+      map.style.cssText='min-width:0;min-height:320px;display:grid;align-content:center;justify-items:center;gap:1rem;padding:1rem;box-sizing:border-box;border:1px solid currentColor;border-radius:12px'
+      const address=entries.find(e=>e.key==='address')?.value || ''
+      const title=document.createElement('h3')
+      title.textContent='Как нас найти'
+      const button=document.createElement('button')
+      button.type='button'
+      button.textContent='Показать Яндекс Карту'
+      button.style.cssText='cursor:pointer;max-width:100%;padding:.75rem 1rem;font:inherit'
+      const link=document.createElement('a')
+      link.href='https://yandex.ru/maps/?text='+encodeURIComponent(address)
+      link.target='_blank'
+      link.rel='noopener noreferrer'
+      link.textContent='Открыть в Яндекс Картах'
+      link.style.cssText='color:inherit;text-decoration:underline'
+      button.addEventListener('click',()=>{
+        if(map.querySelector('iframe'))return
+        const frame=document.createElement('iframe')
+        frame.title='Яндекс Карты — '+address
+        frame.src=mapUrl
+        frame.loading='lazy'
+        frame.referrerPolicy='no-referrer'
+        frame.style.cssText='width:100%;height:320px;border:0;border-radius:8px'
+        button.replaceWith(frame)
+      })
+      map.append(title,button,link)
+      panel.append(group,map)
+      target.append(panel)
+    }
   }
 }
 """
