@@ -600,3 +600,24 @@ class StudioTests(APITestCase):
         payload={"name":"School","prompt":"Education","pages":[{"slug":"teachers","title":"Teachers"}]}
         self.assertEqual(self.client.post("/api/studio/projects/",payload,format="json").status_code,503)
         self.assertFalse((root/"pending").exists())
+
+
+    def test_failed_generation_retains_attempt_directory_without_publishing_preview(self):
+        from django.conf import settings
+        from .models import Project
+        from .jobs import refresh_project, project_dist
+        project=Project.objects.create(owner=self.a,name="Interrupted",prompt="Test",engine="cinematic",
+            generation_status="running",generation_stage="generating")
+        run_name="failed-attempt-20261129"
+        run=Path(settings.STUDIO_OUTPUT_ROOT)/run_name
+        (run/"quality-report").mkdir(parents=True)
+        (run/"quality-report"/"quality-report.json").write_text('{"error":"fixture"}',encoding="utf-8")
+        state=Path(settings.STUDIO_JOB_ROOT)/"status"/f"{project.id}.json"
+        state.parent.mkdir(parents=True,exist_ok=True)
+        state.write_text(json.dumps({"project_id":str(project.id),"status":"failed","stage":"failed",
+            "error":"OpenHands stopped after checkpoint","run_directory":run_name}),encoding="utf-8")
+        refreshed=refresh_project(project)
+        self.assertEqual(refreshed.generation_status,"failed")
+        self.assertEqual(refreshed.run_directory,run_name)
+        self.assertIsNone(project_dist(refreshed))
+        self.assertTrue((run/"quality-report"/"quality-report.json").is_file())
