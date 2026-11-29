@@ -333,7 +333,9 @@ function openPreview(){if(previewSrc.value)window.open(previewSrc.value.split('?
         <button type="button" class="project-open" :disabled="busy" :class="{active:current?.id===p.id}" @click="open(p.id)">
           <span class="project-name">{{p.name}}</span><small :class="['project-state',p.generation_status]">{{projectStatus(p)}}</small>
         </button>
-        <button type="button" class="project-delete" :disabled="busy||projectHasActiveWork(p)" :aria-label="'Удалить проект '+p.name" :title="projectHasActiveWork(p)?'Дождитесь завершения задания':'Удалить проект'" @click="deleteProject(p)">Удалить</button>
+        <button type="button" class="project-delete" :disabled="busy||projectHasActiveWork(p)" :aria-label="'Удалить проект '+p.name" :title="projectHasActiveWork(p)?'Дождитесь завершения задания':'Удалить проект'" @click="deleteProject(p)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="m19 6-1 14H6L5 6"/><path d="M10 11v5M14 11v5"/></svg>
+        </button>
       </div>
     </div>
     <p v-else class="muted">Здесь появятся созданные сайты.</p>
@@ -513,6 +515,23 @@ function openPreview(){if(previewSrc.value)window.open(previewSrc.value.split('?
 .version-entry p{margin:5px 0;font-size:12px}
 .version-entry small{font-size:11px}
 .version-actions{display:flex;gap:5px;flex-wrap:wrap;margin-top:8px}
+
+/* Project picker and creation form: spacious, responsive product UI. */
+.project-strip{margin-bottom:22px}
+.projects{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:12px;overflow:visible;padding:12px 0 4px}
+.project-card{display:grid;grid-template-columns:minmax(0,1fr) 38px;align-items:center;gap:8px;min-width:0;min-height:88px;padding:8px 10px;border:1px solid var(--line);border-radius:14px;background:linear-gradient(145deg,#141f2f,#101827);transition:border-color .15s,background .15s,transform .15s}
+.project-card:hover{border-color:#506888;background:#142034;transform:translateY(-1px)}
+.projects .project-open{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:7px;min-width:0;width:100%;min-height:68px;padding:8px 10px;text-align:left;background:transparent;border:1px solid transparent;box-shadow:none}
+.projects .project-open:hover{background:#1b2a40;border-color:transparent}
+.projects .project-delete{display:grid;place-items:center;align-self:center;justify-self:end;width:36px;height:36px;padding:0;border:1px solid transparent;border-radius:9px;background:transparent;color:#91a0b6}
+.projects .project-delete svg{width:17px;height:17px}
+.projects .project-delete:hover{background:#542b3a;border-color:#a34e66;color:#ffb4c1}
+.project-name{display:-webkit-box;min-height:2.6em;overflow:hidden;text-overflow:ellipsis;white-space:normal;-webkit-line-clamp:2;-webkit-box-orient:vertical;font-size:14px;line-height:1.3;font-weight:650;overflow-wrap:anywhere}
+.create-form{width:100%;max-width:1240px;margin:0 auto;padding:clamp(20px,3vw,36px)}
+.form-heading{margin-bottom:24px}
+.form-heading h2{font-size:30px}
+@media(max-width:600px){.projects{grid-template-columns:minmax(0,1fr);gap:9px}.project-card{min-height:78px}.create-form{padding:18px}.form-heading h2{font-size:24px}}
+
 .version-actions button{font-size:11px;padding:6px}
 .version-preview-label{font-size:12px;padding:6px 4px;flex-wrap:wrap}
 
