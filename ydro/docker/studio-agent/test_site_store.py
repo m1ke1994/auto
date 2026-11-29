@@ -248,5 +248,25 @@ const options = { scrub: true }
         with self.assertRaises(ValueError):
             store.write("src/tn-contacts.js","override")
 
+    def test_yandex_map_is_optional_and_trusted(self):
+        store=SiteStore()
+        url="https://api-maps.yandex.ru/frame/v1/-/CVh7YBYg"
+        for contacts in ({"yandex_map":url}, {"address":"Office","yandex_map":"https://evil.example/frame/v1/-/x"}, {"address":"Office","yandex_map":"https://api-maps.yandex.ru.evil.example/frame/v1/-/x"}, {"address":"Office","yandex_map":"https://api-maps.yandex.ru/other"}):
+            with self.assertRaises(ValueError):
+                store.set_contacts(contacts)
+        store.set_contacts({"address":"Office","yandex_map":url})
+        store.write("src/App.vue","<template><main>Test</main></template>")
+        store.write("src/style.css","main{color:red}")
+        with tempfile.TemporaryDirectory() as d:
+            output=Path(d)/"map.zip"
+            store.export(output,"test")
+            with zipfile.ZipFile(output) as z:
+                self.assertEqual(json.loads(z.read("CONTACTS.json"))["yandex_map"],url)
+                runtime=z.read("src/tn-contacts.js").decode()
+                self.assertIn(url,runtime)
+                self.assertIn("button.addEventListener('click'",runtime)
+                self.assertIn("frame.src=mapUrl",runtime)
+                self.assertEqual([e["key"] for e in json.loads(z.read("public/tn-contact-contract.json"))],["address"])
+
 if __name__=="__main__":
     unittest.main()
