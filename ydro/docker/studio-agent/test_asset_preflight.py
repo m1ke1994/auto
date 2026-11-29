@@ -52,6 +52,12 @@ class PreflightTests(unittest.TestCase):
         explicit=validate_plan(data,force_model=True)
         self.assertTrue(explicit["required"])
 
+    def test_optional_preflight_remains_optional_when_planner_requests_model(self):
+        data={"mode":"immersive","subject":"coffee cup","queries":["coffee cup","espresso cup"],"required":True,"use_model":True,"direction":"A distinctive editorial composition with readable copy."}
+        plan=validate_plan(data)
+        self.assertTrue(plan["use_model"])
+        self.assertFalse(plan["required"])
+
     def test_normalize_harmless_format_variations(self):
         data={"mode":" Immersive ","subject":"car","queries":["realistic sports car (PBR)","car/coupe","extra query"],"required":"true","use_model":True,"direction":"A distinctive editorial composition. "*30,"extra":"ignored"}
         plan=validate_plan(data)

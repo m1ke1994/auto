@@ -116,7 +116,9 @@ while ($true) {
         # Preserve native stderr in the attempt log without treating successful
         # provider/BuildKit diagnostics as terminating PowerShell errors.
         $ErrorActionPreference="Continue"
-        & docker @compose run --rm --no-deps -v "$($preflight):/preflight:ro" -v "$($out):/output" openhands --preflight --profile $Profile --asset-style $AssetStyle --prompt-b64 $prompt64 @contactArgs @pageArgs 2>&1 |
+        $modelArgs=@()
+        if($RequireModel){$modelArgs=@('--require-model')}
+        & docker @compose run --rm --no-deps -v "$($preflight):/preflight:ro" -v "$($out):/output" openhands --preflight --profile $Profile --asset-style $AssetStyle --prompt-b64 $prompt64 @modelArgs @contactArgs @pageArgs 2>&1 |
             ForEach-Object { "$_" } | Tee-Object -FilePath $generationLog | Out-Host
         $generationExit=$LASTEXITCODE
     } finally { $ErrorActionPreference=$previousPreference }

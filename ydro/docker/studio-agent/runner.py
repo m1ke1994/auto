@@ -178,6 +178,7 @@ def main():
     parser.add_argument("--pages-b64",default="")
     parser.add_argument("--check-pages",action="store_true")
     parser.add_argument("--preflight",action="store_true")
+    parser.add_argument("--require-model",action="store_true",help="Require the explicitly requested approved 3D model")
     repair_modes=parser.add_mutually_exclusive_group()
     repair_modes.add_argument("--repair",action="store_true",help="Restore fixed read-only /repair-source.zip and /repair-review.json mounts")
     repair_modes.add_argument("--technical-repair",action="store_true",help="Repair source/build/audit failure from fixed read-only repair mounts")
@@ -298,6 +299,8 @@ def main():
             root=Path("/preflight")
             selection=json.loads((root/"selection.json").read_text(encoding="utf-8"))
             plan=selection["plan"]
+            if args.require_model != bool(plan.get("required")):
+                raise ValueError("Model requirement does not match the preflight request.")
             if plan["brief_sha256"]!=hashlib.sha256(args.prompt.encode()).hexdigest() or plan["profile"]!=args.profile or plan["style"]!=args.asset_style:
                 print("STUDIO_FAILURE: preflight brief/profile/style mismatch; no AI call",flush=True)
                 raise ValueError("Preflight does not match the brief, profile or style.")
