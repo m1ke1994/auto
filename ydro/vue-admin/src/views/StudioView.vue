@@ -265,8 +265,8 @@ function switchProject(event){const id=event.target.value;event.target.value=cur
 function deleteProject(project){
   if(!project||busy.value||projectHasActiveWork(project))return
   const isCurrent=current.value?.id===project.id
-  const draftWarning=isCurrent&&visualChanges.value.length?'\\nНесохранённые изменения оформления также будут потеряны.':''
-  const message='Удалить проект «'+project.name+'»?\\n\\nБудут удалены проект, история версий и его локальные файлы. Это действие нельзя отменить.'+draftWarning
+  const draftWarning=isCurrent&&visualChanges.value.length?'\nНесохранённые изменения оформления также будут потеряны.':''
+  const message='Удалить проект «'+project.name+'»?\n\nБудут удалены проект, история версий и его локальные файлы. Это действие нельзя отменить.'+draftWarning
   if(!window.confirm(message))return
   run(async()=>{
     await http.delete(base+project.id+'/')
