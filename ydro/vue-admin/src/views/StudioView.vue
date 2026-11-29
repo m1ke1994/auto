@@ -4,6 +4,7 @@ import http from '../api/http'
 import { BACKEND_URL } from '../config/env'
 
 const projects=ref([]), current=ref(null), name=ref(''), prompt=ref(''), instruction=ref(''), selected=ref(null), busy=ref(false), error=ref(''), device=ref('100%')
+const deletedProjectIds=ref(new Set())
 const engine=ref('cinematic'), style=ref('auto'), assetStyle=ref('realistic'), heroMode=ref('auto'), requireModel=ref(false)
 const siteKind=ref('landing'), pagePlan=ref([]), previewPage=ref('home')
 const newPage=()=>({slug:'',title:''})
@@ -226,6 +227,7 @@ const phases=[
 ]
 const now=ref(Date.now()), lastPoll=ref(null), pollError=ref(false), showPrompt=ref(false)
 const activeJob=computed(()=>projects.value.some(p=>['queued','running'].includes(p.generation_status)||['queued','running'].includes(p.block_edit?.status)))
+function projectHasActiveWork(project){return ['queued','running'].includes(project?.generation_status)||['queued','running'].includes(project?.block_edit?.status)}
 const phaseIndex=computed(()=>current.value?.generation_status==='complete'?phases.length:phases.findIndex(p=>p[0]===current.value?.generation_stage))
 const progressKnown=computed(()=>phaseIndex.value>=0||current.value?.generation_status==='queued')
 const completedSteps=computed(()=>Math.max(0,phaseIndex.value))
@@ -242,7 +244,7 @@ async function refresh(){
   try{
     const list=(await http.get(base)).data
     if(disposed)return
-    projects.value=list
+    projects.value=list.filter(project=>!deletedProjectIds.value.has(project.id))
     const id=current.value?.id
     if(id&&list.some(p=>p.id===id)){
       const detail=(await http.get(base+id+'/')).data
@@ -260,6 +262,24 @@ const clock=setInterval(()=>{now.value=Date.now()},1000)
 onBeforeUnmount(()=>{window.removeEventListener('message',receiveVisual);disposed=true;clearInterval(poll);clearInterval(clock);clearInterval(workerPoll)})
 
 function switchProject(event){const id=event.target.value;event.target.value=current.value?.id||'';if(id&&id!==current.value?.id)open(id)}
+function deleteProject(project){
+  if(!project||busy.value||projectHasActiveWork(project))return
+  const isCurrent=current.value?.id===project.id
+  const draftWarning=isCurrent&&visualChanges.value.length?'\\nНесохранённые изменения оформления также будут потеряны.':''
+  const message='Удалить проект «'+project.name+'»?\\n\\nБудут удалены проект, история версий и его локальные файлы. Это действие нельзя отменить.'+draftWarning
+  if(!window.confirm(message))return
+  run(async()=>{
+    await http.delete(base+project.id+'/')
+    deletedProjectIds.value=new Set([...deletedProjectIds.value,project.id])
+    projects.value=projects.value.filter(item=>item.id!==project.id)
+    if(isCurrent){
+      current.value=null;selected.value=null;historyPreview.value=null;historyCompare.value=false
+      blockCatalog.value=null;blockCatalogError.value='';resetVisual()
+      inspectorTab.value='edit';targetBlock.value='home';blockInstruction.value=''
+      heroOptions.value=emptyHeroOptions();heroCaptionInput.value=''
+    }
+  })
+}
 function open(id){if(visualChanges.value.length&&id!==current.value?.id&&!window.confirm('Отбросить несохранённый черновик?'))return;expandedPreview.value=false;inspectorTab.value='edit';historyPreview.value=null;showPrompt.value=false;targetBlock.value='home';blockInstruction.value='';upgradeMotion.value=false;compareVersion.value='candidate';run(async()=>apply((await http.get(base+id+'/')).data))}
 function newProject(from=null){
   if(visualChanges.value.length&&!window.confirm('Отбросить несохранённый черновик?'))return
@@ -302,13 +322,19 @@ function openPreview(){if(previewSrc.value)window.open(previewSrc.value.split('?
       <option v-if="!projects.some(p=>p.id===current.id)" :value="current.id">{{current.name}}</option>
       <option v-for="p in projects" :key="p.id" :value="p.id">{{p.name}} · {{projectStatus(p)}}</option>
     </select>
+    <button type="button" class="delete-project" :disabled="busy||projectHasActiveWork(current)" :title="projectHasActiveWork(current)?'Дождитесь завершения задания':'Удалить проект'" @click="deleteProject(current)">Удалить проект</button>
     <span v-if="activeVersion" class="current-version">Версия {{activeVersion.number}}</span>
     <span class="project-state" :class="current.generation_status">{{projectStatus(current)}}</span>
   </div>
   <div v-else class="project-strip">
     <div class="section-heading"><span>Мои проекты <small>{{projects.length}}</small></span></div>
     <div v-if="projects.length" class="projects">
-      <button v-for="p in projects" :key="p.id" :disabled="busy" :class="{active:current?.id===p.id}" @click="open(p.id)"><span class="project-name">{{p.name}}</span><small :class="['project-state',p.generation_status]">{{projectStatus(p)}}</small></button>
+      <div v-for="p in projects" :key="p.id" class="project-card">
+        <button type="button" class="project-open" :disabled="busy" :class="{active:current?.id===p.id}" @click="open(p.id)">
+          <span class="project-name">{{p.name}}</span><small :class="['project-state',p.generation_status]">{{projectStatus(p)}}</small>
+        </button>
+        <button type="button" class="project-delete" :disabled="busy||projectHasActiveWork(p)" :aria-label="'Удалить проект '+p.name" :title="projectHasActiveWork(p)?'Дождитесь завершения задания':'Удалить проект'" @click="deleteProject(p)">Удалить</button>
+      </div>
     </div>
     <p v-else class="muted">Здесь появятся созданные сайты.</p>
   </div>
@@ -453,7 +479,7 @@ function openPreview(){if(previewSrc.value)window.open(previewSrc.value.split('?
 .studio{--line:#344153;--muted:#9baac0;--accent:#698dff;--panel:#111a28;padding:24px clamp(12px,2vw,28px);max-width:1720px;margin:auto;color:inherit;min-width:0}
 .studio-head,.section-heading,.toolbar,.progress-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .studio-head{margin-bottom:20px}.studio h1{font-size:36px;line-height:1.15;font-weight:750;letter-spacing:-.045em;margin:5px 0}.studio h2{font-size:22px;line-height:1.3;font-weight:650;overflow-wrap:anywhere}.studio h3{font-size:14px;font-weight:650;margin-top:20px}.studio p{margin:8px 0;overflow-wrap:anywhere}.eyebrow{font-size:10px;font-weight:750;letter-spacing:.15em;color:var(--muted)}.muted{color:var(--muted);font-size:13px;line-height:1.65}.badge{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:99px;padding:8px 12px;font-size:12px}.badge i{width:7px;height:7px;background:#64748b;border-radius:50%}.badge i.online{background:#4ade80}
-.project-strip{margin-bottom:18px}.section-heading{font-size:13px;font-weight:650}.section-heading small{color:var(--muted);margin-left:5px}.projects{display:flex;gap:8px;overflow-x:auto;padding:10px 1px 4px;scrollbar-width:thin}.projects button{flex:0 0 190px;display:grid;gap:5px;min-width:0}.project-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px}.project-state{font-size:11px;color:var(--muted)}.project-state.complete{color:#86d9b2}.project-state.failed{color:#fb8b9e}
+.project-strip{margin-bottom:18px}.section-heading{font-size:13px;font-weight:650}.section-heading small{color:var(--muted);margin-left:5px}.projects{display:flex;gap:8px;overflow-x:auto;padding:10px 1px 4px;scrollbar-width:thin}.project-card{flex:0 0 190px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px;align-items:stretch;min-width:0}.projects .project-open{flex:1 1 auto;display:grid;gap:5px;min-width:0;text-align:left}.projects .project-delete{flex:0 0 auto;align-self:start;padding:7px 8px;background:transparent;border-color:transparent;color:#ff9aaa;font-size:11px}.projects .project-delete:hover,.project-switcher .delete-project:hover{background:#542b3a;border-color:#a34e66}.project-switcher .delete-project{margin-left:auto;white-space:nowrap;padding:8px 10px;color:#ff9aaa;border-color:#754052;background:#291b29}.project-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px}.project-state{font-size:11px;color:var(--muted)}.project-state.complete{color:#86d9b2}.project-state.failed{color:#fb8b9e}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px;min-width:0}.create-form{max-width:920px;margin:0 auto;padding:clamp(16px,3vw,30px)}.form-heading{margin-bottom:20px}.form-heading h2{font-size:28px;margin-top:6px;letter-spacing:-.035em}
 .studio button{padding:10px 13px;border:1px solid var(--line);border-radius:9px;background:#182335;color:inherit;text-align:left;font-size:13px;overflow-wrap:anywhere;transition:background .15s,border-color .15s}.studio button:hover,.studio button.active{background:#273b5f;border-color:#698dff}.studio button:disabled{opacity:.46;cursor:not-allowed}.studio button.primary{background:#315ee7;border-color:#4f75ef;color:white;font-weight:650;text-align:center}.studio button.primary:hover{background:#426df0}.studio button.compact{padding:8px 12px}.studio button.launch{width:100%;padding:14px;margin-top:16px}
 .choice-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.studio label{display:block;margin:12px 0;font-size:13px;font-weight:550;min-width:0}.studio input,.studio textarea,.studio select{display:block;width:100%;padding:12px;margin-top:6px;background:#0b1320;color:inherit;border:1px solid var(--line);border-radius:9px;font:inherit}.studio textarea{resize:vertical}.studio input:focus,.studio textarea:focus,.studio select:focus,.studio button:focus-visible,.studio summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}.field-count{display:block;text-align:right;margin-top:5px;color:var(--muted)}.check{display:flex!important;align-items:flex-start;gap:10px;font-weight:400!important}.check input{width:auto;margin-top:3px}.advanced{padding:12px;border:1px solid var(--line);border-radius:10px;margin:12px 0}.advanced summary{cursor:pointer;font-size:13px}.advanced summary span{color:var(--muted);float:right}.cost-note,.notice,.status-card{padding:12px;border:1px solid var(--line);border-radius:10px;font-size:13px;line-height:1.6}.cost-note{background:#0d1624;color:var(--muted)}.notice{margin:10px 0;background:#26324a}.error{color:#ff9aaa}.status-card{margin:14px 0;background:#19273a}.status-card.complete{border-color:#396a59}.status-card.failed{border-color:#8f4356}.status-card small{display:block;color:var(--muted);margin-top:6px}
@@ -464,7 +490,7 @@ function openPreview(){if(previewSrc.value)window.open(previewSrc.value.split('?
 /* Studio-only product layout. Independent inspector and preview scroll areas. */
 .studio{--line:#2c394d;--panel:#111a28;--muted:#a0aec2;--workspace-height:clamp(420px,calc(100dvh - 270px),1100px);padding:18px clamp(12px,2vw,26px);max-width:1800px}
 .studio-head{margin-bottom:14px}.studio h1{font-size:30px;margin:0}.project-strip{margin-bottom:14px}
-.projects{padding:9px 0 3px;gap:8px}.projects button{flex-basis:174px;padding:10px 12px;border-radius:12px}.projects button.active{box-shadow:inset 0 0 0 1px #698dff66}
+.projects{padding:9px 0 3px;gap:8px}.project-card{flex-basis:174px}.projects .project-open{padding:10px 12px;border-radius:12px}.projects .project-open.active{box-shadow:inset 0 0 0 1px #698dff66}
 .workspace{grid-template-columns:minmax(0,1fr) minmax(250px,300px);grid-template-areas:"preview inspector";gap:12px;align-items:stretch}
 .project-info{grid-area:inspector;max-height:var(--workspace-height);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:15px;min-height:0}
 .preview-panel{grid-area:preview;display:flex;flex-direction:column;min-width:0;height:var(--workspace-height);padding:10px;overflow:hidden}
@@ -477,7 +503,7 @@ function openPreview(){if(previewSrc.value)window.open(previewSrc.value.split('?
 .preview-frame{flex:1;min-height:0;align-items:stretch;background:#080e18}.studio iframe{height:100%;min-height:0;flex-shrink:1}.waiting,.empty-preview{overflow:auto;min-height:0;max-height:100%;width:100%}.waiting{padding:clamp(12px,2vw,26px)}.phase-list li{min-height:42px}
 @media(min-width:901px) and (max-width:1250px){.workspace{grid-template-columns:minmax(0,1fr) minmax(225px,255px)}}
 @media(max-width:900px){.workspace{grid-template-columns:minmax(0,1fr);grid-template-areas:"preview" "inspector"}.preview-panel{height:clamp(350px,64dvh,720px)}.project-info{max-height:none;overflow:visible}.studio{padding:12px}.block-options{grid-template-columns:repeat(auto-fit,minmax(100px,1fr))}}
-@media(max-width:480px){.studio h1{font-size:25px}.studio-head{gap:8px}.projects button{flex-basis:148px}.preview-panel{padding:6px}.toolbar{gap:5px}.devices button{width:36px;height:34px}.actions button{padding:7px 6px;font-size:11px}.project-info{padding:12px}.preview-panel{height:clamp(320px,60dvh,620px)}}
+@media(max-width:480px){.studio h1{font-size:25px}.studio-head{gap:8px}.project-card{flex-basis:148px}.preview-panel{padding:6px}.toolbar{gap:5px}.devices button{width:36px;height:34px}.actions button{padding:7px 6px;font-size:11px}.project-info{padding:12px}.preview-panel{height:clamp(320px,60dvh,620px)}}
 
 .inspector-tabs{grid-template-columns:repeat(3,minmax(0,1fr))}
 .version-history{display:grid;gap:8px;min-width:0}
@@ -548,7 +574,7 @@ function openPreview(){if(previewSrc.value)window.open(previewSrc.value.split('?
 .preview-job-status .progress-track{flex:1;margin:0;height:5px;min-width:30px}
 .preview-frame{min-width:0}.studio iframe{width:100%;max-width:100%}
 @container(max-width:1000px){.workspace{grid-template-columns:minmax(0,1fr) minmax(270px,300px)}.preview-title{display:none}.studio-head{margin-bottom:10px}}
-@container(max-width:690px){.workspace{grid-template-columns:minmax(0,1fr);grid-template-areas:"preview" "inspector"}.preview-panel{height:clamp(320px,58dvh,700px)}.project-info{height:auto;max-height:none;overflow:visible}.inspector-body{overflow:visible}.inspector-footer{position:sticky;bottom:0;z-index:2;border-radius:0 0 16px 16px}.project-switcher{flex-wrap:wrap}.project-switcher select{flex:1 1 180px}.preview-title{display:grid}.studio-head-actions{gap:8px}.studio-connection{font-size:11px}}
+@container(max-width:690px){.workspace{grid-template-columns:minmax(0,1fr);grid-template-areas:"preview" "inspector"}.preview-panel{height:clamp(320px,58dvh,700px)}.project-info{height:auto;max-height:none;overflow:visible}.inspector-body{overflow:visible}.inspector-footer{position:sticky;bottom:0;z-index:2;border-radius:0 0 16px 16px}.project-switcher{flex-wrap:wrap}.project-switcher select{flex:1 1 180px}.project-switcher .delete-project{margin-left:0}.preview-title{display:grid}.studio-head-actions{gap:8px}.studio-connection{font-size:11px}}
 @container(max-width:420px){.studio-head-actions{width:100%;justify-content:space-between}.preview-title{display:none}.toolbar{justify-content:space-between}.actions button{font-size:11px;padding:7px 6px}.visual-style-controls{grid-template-columns:minmax(0,1fr)}}
 
 .site-kind{border:1px solid var(--line);border-radius:12px;padding:12px;min-width:0;margin:0}

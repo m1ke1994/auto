@@ -1,4 +1,6 @@
 import io
+import logging
+import shutil
 import zipfile
 from .manual_edit import read_source, fingerprint, public_fields, apply_changes, ManualEditError
 from .section_catalog import available_sections, valid_scope
@@ -13,13 +15,91 @@ from rest_framework import serializers
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from .models import Project, Revision, BlockEdit
+from .models import Project, Revision, BlockEdit, ProjectVersion
 from .block_jobs import BLOCKS, state as edit_state, block_edit_data, active_for_owner, queue_edit, run_dist
 from .design import STYLES, preview, source_files
-from .jobs import project_dist, queue_project, refresh_project, visual_result, progress_event
+from .jobs import RUN_NAME, job_root, output_root, project_dist, queue_project, refresh_project, visual_result, progress_event
 from .provider import generate, mode, GenerationError
 from .worker_health import worker_health
 from .versions import archive_for, ensure_history, history_data, verify_version, record as record_version
+
+logger = logging.getLogger(__name__)
+
+
+def _cleanup_project_artifacts(job_ids, run_names):
+    """Remove only artifacts owned exclusively by a deleted Studio project."""
+    jobs = job_root()
+    for job_id in job_ids:
+        for folder, pattern in (
+            ("pending", f"{job_id}.json*"),
+            ("running", f"{job_id}.json*"),
+            ("status", f"{job_id}.json*"),
+            ("logs", f"{job_id}.log*"),
+        ):
+            directory = jobs / folder
+            if not directory.is_dir():
+                continue
+            for path in directory.glob(pattern):
+                try:
+                    if path.is_file() or path.is_symlink():
+                        path.unlink()
+                except OSError:
+                    logger.exception("Could not remove Studio job artifact %s", path)
+        result = jobs / "running" / f"{job_id}.result.txt"
+        try:
+            if result.is_file() or result.is_symlink():
+                result.unlink()
+        except OSError:
+            logger.exception("Could not remove Studio job result %s", result)
+
+    try:
+        root = output_root().resolve()
+    except (OSError, RuntimeError):
+        logger.exception("Could not resolve Studio output root during project cleanup")
+        return
+    for name in sorted(run_names):
+        if not isinstance(name, str) or not RUN_NAME.fullmatch(name):
+            continue
+        target = root / name
+        try:
+            if target.is_symlink():
+                target.unlink()
+                continue
+            resolved = target.resolve()
+            if resolved.parent != root or not target.exists():
+                continue
+            if target.is_dir():
+                shutil.rmtree(target)
+            elif target.is_file():
+                target.unlink()
+        except (OSError, RuntimeError):
+            logger.exception("Could not remove Studio run directory %s", target)
+
+
+def _project_run_names(project, edits):
+    names = {project.run_directory}
+    names.update(project.versions.values_list("run_directory", flat=True))
+    for edit in edits:
+        names.add(edit.base_run)
+        names.add(edit_state(edit).get("run_directory", ""))
+    return {name for name in names if isinstance(name, str) and RUN_NAME.fullmatch(name)}
+
+
+def _shared_project_run_names(project, run_names):
+    if not run_names:
+        return set()
+    shared = set(Project.objects.exclude(pk=project.pk).filter(
+        run_directory__in=run_names).values_list("run_directory", flat=True))
+    shared.update(ProjectVersion.objects.exclude(project_id=project.pk).filter(
+        run_directory__in=run_names).values_list("run_directory", flat=True))
+    shared.update(BlockEdit.objects.exclude(project_id=project.pk).filter(
+        base_run__in=run_names).values_list("base_run", flat=True))
+    for edit in BlockEdit.objects.exclude(project_id=project.pk).select_related("project"):
+        candidate = edit_state(edit).get("run_directory", "")
+        if candidate in run_names:
+            shared.add(candidate)
+    return shared
+
 
 class ContactInput(serializers.Serializer):
     phone=serializers.RegexField(r"^\+?[0-9 ()-]{5,32}$",required=False,allow_blank=True,max_length=32)
@@ -172,6 +252,34 @@ class Projects(StudioView):
 class Detail(StudioView):
     def get(self,request,pk):
         return Response(project_data(self.project(request,pk),True))
+
+    @transaction.atomic
+    def delete(self,request,pk):
+        project=get_object_or_404(Project.objects.select_for_update(),pk=pk,owner=request.user)
+        project=refresh_project(project)
+        edits=list(project.block_edits.all())
+        job_ids=[str(project.pk),*(str(edit.pk) for edit in edits)]
+        jobs=job_root()
+        active=[]
+        for job_id in job_ids:
+            for folder in ("pending","running"):
+                path=jobs/folder/f"{job_id}.json"
+                if path.exists() or path.is_symlink():
+                    active.append(path)
+        if active:
+            return Response(
+                {"detail":"Нельзя удалить проект, пока выполняется генерация или правка. Дождитесь завершения задания."},
+                status=409,
+            )
+
+        run_names=_project_run_names(project,edits)
+        shared=_shared_project_run_names(project,run_names)
+        removable_runs=tuple(sorted(run_names-shared))
+        transaction.on_commit(
+            lambda ids=tuple(job_ids), runs=removable_runs: _cleanup_project_artifacts(ids,runs)
+        )
+        project.delete()
+        return Response(status=204)
 
 class Edit(StudioView):
     def post(self,request,pk):

@@ -621,3 +621,89 @@ class StudioTests(APITestCase):
         self.assertEqual(refreshed.run_directory,run_name)
         self.assertIsNone(project_dist(refreshed))
         self.assertTrue((run/"quality-report"/"quality-report.json").is_file())
+
+
+    def test_delete_project_removes_database_records_and_unshared_artifacts(self):
+        from django.conf import settings
+        from .models import Project, Revision, BlockEdit, ProjectVersion
+        project=Project.objects.create(owner=self.a,name="Удаляемый",prompt="Тест",engine="cinematic",
+            generation_status="complete",generation_stage="verified",run_directory="delete-main")
+        Revision.objects.create(project=project,instruction="Исходная версия",html="<h1>Site</h1>")
+        edit=BlockEdit.objects.create(project=project,block="home",instruction="Правка",
+            base_run="delete-main",decision="accepted")
+        ProjectVersion.objects.create(project=project,number=1,run_directory="delete-main",
+            generation_stage="verified",kind="initial")
+        other=Project.objects.create(owner=self.b,name="Shared",prompt="Другой проект",
+            engine="cinematic",generation_status="complete",run_directory="delete-main")
+
+        output=Path(settings.STUDIO_OUTPUT_ROOT)
+        for run_name in ("delete-main","block-edit-delete-candidate"):
+            dist=output/run_name/"dist"
+            dist.mkdir(parents=True)
+            (dist/"index.html").write_text("<h1>Site</h1>",encoding="utf-8")
+        (output/"block-edit-delete-candidate"/"studio-result.json").write_text(
+            json.dumps({"technical_passed":True,"status":"skipped"}),encoding="utf-8")
+
+        jobs=Path(settings.STUDIO_JOB_ROOT)
+        for folder in ("pending","running","status","logs"):
+            (jobs/folder).mkdir(parents=True,exist_ok=True)
+        (jobs/"status"/f"{edit.id}.json").write_text(json.dumps({
+            "project_id":str(edit.id),"status":"complete","stage":"complete",
+            "error":"","run_directory":"block-edit-delete-candidate"}),encoding="utf-8")
+        (jobs/"running"/f"{project.id}.json.done").write_text("done",encoding="utf-8")
+        (jobs/"running"/f"{edit.id}.result.txt").write_text("preserved",encoding="utf-8")
+        (jobs/"logs"/f"{project.id}.log").write_text("log",encoding="utf-8")
+
+        url=f"/api/studio/projects/{project.id}/"
+        with self.captureOnCommitCallbacks(execute=True):
+            response=self.client.delete(url)
+        self.assertEqual(response.status_code,204)
+        self.assertFalse(Project.objects.filter(pk=project.id).exists())
+        self.assertFalse(Revision.objects.filter(project_id=project.id).exists())
+        self.assertFalse(BlockEdit.objects.filter(project_id=project.id).exists())
+        self.assertFalse(ProjectVersion.objects.filter(project_id=project.id).exists())
+        self.assertTrue(Project.objects.filter(pk=other.id).exists())
+        self.assertTrue((output/"delete-main").is_dir(),"a run shared by another project must be preserved")
+        self.assertFalse((output/"block-edit-delete-candidate").exists())
+        self.assertFalse((jobs/"running"/f"{project.id}.json.done").exists())
+        self.assertFalse((jobs/"running"/f"{edit.id}.result.txt").exists())
+        self.assertFalse((jobs/"status"/f"{edit.id}.json").exists())
+        self.assertFalse((jobs/"logs"/f"{project.id}.log").exists())
+
+    def test_delete_project_is_blocked_while_generation_job_is_queued_or_running(self):
+        from django.conf import settings
+        from .models import Project
+        project=Project.objects.create(owner=self.a,name="В работе",prompt="Тест",engine="cinematic",
+            generation_status="queued",generation_stage="queued")
+        pending=Path(settings.STUDIO_JOB_ROOT)/"pending"
+        pending.mkdir(parents=True,exist_ok=True)
+        job=pending/f"{project.id}.json"
+        job.write_text(json.dumps({"project_id":str(project.id)}),encoding="utf-8")
+        response=self.client.delete(f"/api/studio/projects/{project.id}/")
+        self.assertEqual(response.status_code,409)
+        self.assertTrue(Project.objects.filter(pk=project.id).exists())
+        self.assertTrue(job.is_file())
+
+    def test_delete_project_is_blocked_while_block_edit_is_running(self):
+        from django.conf import settings
+        from .models import Project, BlockEdit
+        project=Project.objects.create(owner=self.a,name="С правкой",prompt="Тест",engine="cinematic",
+            generation_status="complete",run_directory="base-run")
+        edit=BlockEdit.objects.create(project=project,block="home",instruction="Правка",
+            base_run="base-run",decision="pending")
+        running=Path(settings.STUDIO_JOB_ROOT)/"running"
+        running.mkdir(parents=True,exist_ok=True)
+        job=running/f"{edit.id}.json"
+        job.write_text(json.dumps({"project_id":str(edit.id)}),encoding="utf-8")
+        response=self.client.delete(f"/api/studio/projects/{project.id}/")
+        self.assertEqual(response.status_code,409)
+        self.assertTrue(Project.objects.filter(pk=project.id).exists())
+        self.assertTrue(job.is_file())
+
+    def test_delete_project_is_owner_scoped(self):
+        from .models import Project
+        project=Project.objects.create(owner=self.a,name="Private",prompt="Тест")
+        self.client.force_authenticate(self.b)
+        response=self.client.delete(f"/api/studio/projects/{project.id}/")
+        self.assertEqual(response.status_code,404)
+        self.assertTrue(Project.objects.filter(pk=project.id).exists())
