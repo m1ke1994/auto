@@ -30,7 +30,10 @@ try{
     function docker {
         $global:LASTEXITCODE=0
         $mount=@($args | Where-Object {$_ -is [string] -and $_.EndsWith(':/output')})
-        if($args -contains '--technical-repair'){
+        if($args -contains 'tracknode20-agent-openhands' -and $args -contains '/opt/studio-agent/navigation_runtime.py'){
+            if($args -notcontains 'none'){throw 'Navigation runtime must remain offline'}
+            # The trusted navigation normalizer is an offline no-op in this fixture.
+        }elseif($args -contains '--technical-repair'){
             if($mount.Count -ne 1 -or [IO.File]::ReadAllText($repairCount) -ne '0'){throw 'Unexpected paid repair attempt'}
             [IO.File]::WriteAllText($repairCount,'1')
             $output=$mount[0].Substring(0,$mount[0].Length-8)
