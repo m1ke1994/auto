@@ -42,7 +42,10 @@ try{
         if($args[0] -ne 'run' -or $args -notcontains 'none'){throw 'Unexpected Docker command in offline test'}
         $current=Get-Content -LiteralPath $statePath -Raw -Encoding UTF8 | ConvertFrom-Json
         $mount=@($args | Where-Object {$_ -is [string] -and $_.EndsWith(':/output')})
-        if($args -contains 'tracknode20-agent-openhands'){
+        if($args -contains 'tracknode20-agent-openhands' -and $args -contains '/opt/studio-agent/navigation_runtime.py'){
+            if($current.stage -ne 'building'){throw 'Navigation runtime stage missing'}
+            # The trusted navigation normalizer is an offline no-op in this fixture.
+        }elseif($args -contains 'tracknode20-agent-openhands' -and $args -contains '/manual_edit.py'){
             if($current.stage -ne 'validate_patch' -or $mount.Count -ne 1){throw 'Manual patch stage missing'}
             $output=$mount[0].Substring(0,$mount[0].Length-8)
             Copy-Item -LiteralPath $archive -Destination (Join-Path $output 'tracknode-agent-site.zip')
