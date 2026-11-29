@@ -87,11 +87,17 @@ for ($attempt=0; $attempt -le $MaxTechnicalRepairs; $attempt++) {
             $pagePlanPath=Join-Path $source 'PAGES.json'
             $expectedPages=@()
             if(Test-Path -LiteralPath $pagePlanPath -PathType Leaf){
-                $expectedPages=@(Get-Content -LiteralPath $pagePlanPath -Raw -Encoding UTF8 | ConvertFrom-Json)
+                $parsedPages=Get-Content -LiteralPath $pagePlanPath -Raw -Encoding UTF8 | ConvertFrom-Json
+                if($parsedPages.slug -is [array]){
+                    $expectedPages=@(for($pageIndex=0;$pageIndex -lt $parsedPages.slug.Count;$pageIndex++){
+                        [pscustomobject]@{slug=[string]$parsedPages.slug[$pageIndex];title=[string]$parsedPages.title[$pageIndex]}
+                    })
+                } else {$expectedPages=@($parsedPages)}
                 if($expectedPages.Count -lt 1 -or $expectedPages.Count -gt 5){throw "Invalid multipage source manifest: $run"}
                 if(!(Test-Path -LiteralPath (Join-Path $dist 'tn-pages-contract.json') -PathType Leaf)){throw "Built multipage manifest missing: $run"}
-                foreach($p in $expectedPages){
-                    if($p.slug -notmatch '^[a-z][a-z0-9-]{0,31}$' -or !(Test-Path -LiteralPath (Join-Path $dist ($p.slug+'.html')) -PathType Leaf)){throw "Built page missing: $($p.slug); $run"}
+                foreach($p in @($expectedPages)){
+                    $slug=[string]$p.slug
+                    if($slug -notmatch '^[a-z][a-z0-9-]{0,31}$' -or !(Test-Path -LiteralPath (Join-Path -Path $dist -ChildPath ($slug+'.html')) -PathType Leaf)){throw "Built page missing: $slug; $run"}
                 }
             }
             Write-Host "SOURCE_AND_BUILD_READY: $run"
