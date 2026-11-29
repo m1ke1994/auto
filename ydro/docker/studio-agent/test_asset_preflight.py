@@ -105,6 +105,34 @@ class PreflightTests(unittest.TestCase):
         result=choose_review({"reviews":[{"candidate":"candidate-1","score":84,"critical":False,"reason":"Not premium threshold","yaw":45}]},["candidate-1"])
         self.assertEqual(result["candidate"],"candidate-1")
 
+    def test_optional_visual_rejection_falls_back_to_editorial(self):
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        import asset_preflight as preflight
+        with tempfile.TemporaryDirectory() as tmp, patch.object(preflight,"ROOT",Path(tmp)):
+            plan={"subject":"coffee cup","style":"realistic","mode":"cinematic","required":False,"use_model":True}
+            preflight.dump("plan.json",plan)
+            preflight.dump("candidates.json",[{"folder":"candidate-1","id":"a"}])
+            folder=Path(tmp)/"candidate-1"
+            folder.mkdir()
+            (folder/"render-ok.json").write_text("{}")
+            for yaw in preflight.ANGLES:
+                (folder/f"view-{yaw}.png").touch()
+            review={"reviews":[{"candidate":"candidate-1","score":52,"critical":True,"reason":"Unconvincing coffee cup geometry","yaw":45}]}
+            with patch.object(preflight,"image_url",return_value="data:image/jpeg;base64,example"), patch.object(preflight,"flash",return_value=review):
+                self.assertEqual(preflight.select(),0)
+                selection=preflight.load("selection.json")
+                self.assertEqual(selection["status"],"no_model")
+                self.assertEqual(selection["reason"],"visual_rejection")
+                self.assertEqual(selection["plan"]["mode"],"editorial")
+                self.assertIsNone(selection["selected"])
+                plan["required"]=True
+                preflight.dump("plan.json",plan)
+                self.assertEqual(preflight.select(),2)
+                blocked=preflight.load("selection.json")
+                self.assertEqual(blocked["status"],"blocked")
+
     def test_optional_render_review_failure_falls_back_without_approving_model(self):
         import tempfile
         from pathlib import Path
