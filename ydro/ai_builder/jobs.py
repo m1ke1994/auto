@@ -37,6 +37,7 @@ def queue_project(project, *, profile, asset_style, hero_mode, require_model):
         "prompt": project.prompt,
         "contacts": project.contacts,
         "pages": project.pages,
+        "site_type": project.site_type,
         "profile": profile,
         "asset_style": asset_style,
         "hero_mode": hero_mode,

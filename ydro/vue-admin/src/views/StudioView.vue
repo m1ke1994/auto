@@ -284,7 +284,7 @@ function open(id){if(visualChanges.value.length&&id!==current.value?.id&&!window
 function newProject(from=null){
   if(visualChanges.value.length&&!window.confirm('Отбросить несохранённый черновик?'))return
   resetVisual();expandedPreview.value=false;blockCatalog.value=null;blockCatalogError.value='';inspectorTab.value='edit'
-  siteKind.value=from?.pages?.length?'multipage':'landing';pagePlan.value=(from?.pages||[]).map(p=>({...p}));previewPage.value='home'
+  siteKind.value=from?.site_type || (from?.pages?.length?'multipage':'landing');pagePlan.value=(from?.pages||[]).map(p=>({...p}));previewPage.value='home'
   engine.value='cinematic';style.value='auto';assetStyle.value='realistic';heroMode.value='auto';requireModel.value=false
   name.value=from?from.name+' — Cinema':''
   name.value=name.value.slice(0,120)
@@ -292,7 +292,7 @@ function newProject(from=null){
   current.value=null;selected.value=null;error.value='';showPrompt.value=false
 }
 function create(){if(engine.value==='cinematic'&&activeJob.value)return;if(pagePlanError.value){error.value=pagePlanError.value;return}if(engine.value==='cinematic'&&siteKind.value==='multipage'&&multiUnavailable.value){error.value='Обновите Worker и образы генератора.';return;}run(async()=>{
-  const payload={name:name.value,prompt:prompt.value,style:style.value,engine:engine.value,asset_style:assetStyle.value,hero_mode:heroMode.value,require_model:requireModel.value,pages:engine.value==='cinematic'&&siteKind.value==='multipage'?pagePlan.value.map(p=>({slug:p.slug,title:p.title.trim()})):[]}
+  const payload={name:name.value,prompt:prompt.value,style:style.value,engine:engine.value,site_type:siteKind.value,asset_style:assetStyle.value,hero_mode:heroMode.value,require_model:requireModel.value,pages:engine.value==='cinematic'&&siteKind.value==='multipage'?pagePlan.value.map(p=>({slug:p.slug,title:p.title.trim()})):[]}
   apply((await http.post(base,payload,{timeout:engine.value==='cinematic'?15000:105000})).data)
   showPrompt.value=false;await refresh();name.value='';prompt.value=''
 })}

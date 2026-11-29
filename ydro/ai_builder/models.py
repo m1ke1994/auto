@@ -16,6 +16,8 @@ class Project(models.Model):
     prompt = models.TextField()
     contacts = models.JSONField(default=dict, blank=True)
     pages = models.JSONField(default=list, blank=True)
+    SITE_TYPE_CHOICES = (("landing", "Landing page"), ("multipage", "Multi-page website"))
+    site_type = models.CharField(max_length=16, choices=SITE_TYPE_CHOICES, default="landing")
     style = models.CharField(max_length=20, default="auto")
     engine = models.CharField(max_length=16, choices=ENGINE_CHOICES, default="quick")
     generation_status = models.CharField(max_length=16, choices=STATUS_CHOICES, default="complete")

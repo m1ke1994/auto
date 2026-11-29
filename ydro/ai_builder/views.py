@@ -161,12 +161,21 @@ class ProjectInput(serializers.Serializer):
     hero_mode=serializers.ChoiceField(choices=("auto","immersive","product","split","cinematic","editorial","environment"),default="auto",write_only=True)
     require_model=serializers.BooleanField(default=False,write_only=True)
     pages=PageInput(many=True,max_length=5,required=False,default=list)
+    # Legacy clients sent only ``pages``; infer their mode while new clients
+    # use this explicit value as the single source of truth.
+    site_type=serializers.ChoiceField(choices=("landing","multipage"),required=False,allow_null=True,default=None)
 
     def validate(self, attrs):
         try:
             attrs["pages"]=validate_pages(attrs["pages"])
         except ValueError as exc:
             raise serializers.ValidationError({"pages":str(exc)}) from exc
+        if attrs["site_type"] is None:
+            attrs["site_type"] = "multipage" if attrs["pages"] else "landing"
+        if attrs["site_type"] == "landing" and attrs["pages"]:
+            raise serializers.ValidationError({"pages":"Landing page не может содержать отдельные маршруты."})
+        if attrs["site_type"] == "multipage" and not attrs["pages"]:
+            raise serializers.ValidationError({"pages":"Multi-page website требует хотя бы одну дополнительную страницу."})
         if attrs["pages"] and attrs["engine"]!="cinematic":
             raise serializers.ValidationError({"pages":"Многостраничный режим доступен для полноценного сайта."})
         return attrs
@@ -186,7 +195,7 @@ def project_data(p,detail=False):
         "created_at":p.created_at,"updated_at":p.updated_at,
         "published_revision":p.published_revision_id,"mode":mode(),"engine":p.engine,
         "generation_status":p.generation_status,"generation_stage":p.generation_stage,
-        "pages":p.pages,
+        "site_type":p.site_type,"pages":p.pages,
         "generation_error":p.generation_error,
         "generation_event_at":progress_event(p),
         "preview_path":f"/studio-preview/{p.preview_token}/" if dist else "",
