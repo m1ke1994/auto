@@ -74,3 +74,14 @@ export function moveHistory(from, to, current) {
   if (!from.length) return null
   return {draft:copyDraft(from[from.length-1]),from:from.slice(0,-1),to:recordUndo(to,current)}
 }
+
+export function hasDraft(storage, projectId, version) {
+  const key = draftKey(projectId)
+  if (!key || !version) return false
+  try {
+    const raw = storage.getItem(key)
+    if (!raw || raw.length > 20000) return false
+    const data = JSON.parse(raw)
+    return data.version === version && !!data.changes && Object.keys(data.changes).length > 0
+  } catch { return false }
+}
