@@ -40,3 +40,6 @@
 !test_site_pages.py
 !offline_recovery.py
 !test_offline_recovery.py
+!tn-navigation.js
+!navigation_runtime.py
+!test_navigation_runtime.py
