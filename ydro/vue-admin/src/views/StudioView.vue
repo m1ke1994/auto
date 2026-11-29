@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import http from '../api/http'
 import { BACKEND_URL } from '../config/env'
-import { cleanDraft, saveDraft, loadDraft, clearDraft, recordUndo, moveHistory } from '../studio/editorDraft.js'
+import { cleanDraft, saveDraft, loadDraft, clearDraft, recordUndo, moveHistory, hasDraft } from '../studio/editorDraft.js'
 
 const projects=ref([]), current=ref(null), name=ref(''), prompt=ref(''), instruction=ref(''), selected=ref(null), busy=ref(false), error=ref(''), device=ref('100%')
 const deletedProjectIds=ref(new Set())
@@ -40,6 +40,10 @@ const blockAvailable=computed(()=>blockCatalog.value?.expected_version===activeV
 const inspectorTab=ref('edit'), expandedPreview=ref(false)
 const visualCatalog=ref(null), visualDraft=ref({}), visualSelected=ref(''), visualNote=ref(''), visualFilter=ref(''), visualFrame=ref(null)
 const visualUndo=ref([]), visualRedo=ref([]), draftStored=ref(true)
+const mediaSelected=ref(''),mediaAlt=ref(''),mediaData=ref(''),mediaPreview=ref(''),mediaProcessing=ref(false),mediaError=ref('')
+let mediaReadToken=0
+const mediaFields=computed(()=> (visualCatalog.value?.images||[]).filter(f=>!current.value?.pages?.length||!f.page||f.page==='shared'||f.page===previewPage.value))
+const mediaField=computed(()=>mediaFields.value.find(f=>f.id===mediaSelected.value))
 const visualFields=computed(()=>visualCatalog.value?.fields||[])
 const visibleVisualFields=computed(()=>visualFields.value.filter(f=>!current.value?.pages?.length||!f.page||f.page==='shared'||f.page===previewPage.value))
 const filteredVisualFields=computed(()=>visibleVisualFields.value.filter(f=>!visualFilter.value||f.text.toLowerCase().includes(visualFilter.value.toLowerCase())))
@@ -79,7 +83,7 @@ const previewSrc=computed(()=>{
 const previewKey=computed(()=>previewSrc.value+'|'+(current.value?.preview_version||''))
 const compareCurrentSrc=computed(()=>historyCompare.value&&historicalVersion.value&&current.value?.preview_path?BACKEND_URL+current.value.preview_path+(previewPage.value==='home'?'':previewPage.value+'.html'):'')
 function restoreVersion(v){
-  if(!activeVersion.value||v.current||!v.restorable||activeJob.value||candidateReady.value)return
+  if(!activeVersion.value||v.current||!v.restorable||activeJob.value||candidateReady.value||blockIfVisualDraft())return
   if(!window.confirm('Восстановить версию '+v.number+'? Текущая версия останется в истории.'))return
   run(async()=>{
     const id=current.value.id, version=activeVersion.value.id
@@ -89,10 +93,18 @@ function restoreVersion(v){
     resetVisual();historyPreview.value=null;await refresh()
   })
 }
+function resetMedia(){
+  mediaReadToken++;mediaSelected.value='';mediaAlt.value='';mediaData.value='';mediaProcessing.value=false;mediaError.value=''
+  if(mediaPreview.value)URL.revokeObjectURL(mediaPreview.value)
+  mediaPreview.value=''
+}
 function resetVisual(){
+  resetMedia()
   visualCatalog.value=null;visualDraft.value={};visualSelected.value='';visualNote.value='';visualFilter.value='';visualUndo.value=[];visualRedo.value=[];draftStored.value=true
 }
 function browserDraftStorage(){try{return window.sessionStorage}catch{return null}}
+function pendingVisualDraft(){const storage=browserDraftStorage();return !!visualChanges.value.length||!!(storage&&hasDraft(storage,current.value?.id,activeVersion.value?.id))}
+function blockIfVisualDraft(){if(!pendingVisualDraft())return false;error.value='Сначала соберите или сбросьте черновик визуального редактора.';return true}
 function persistVisualDraft(){
   const storage=browserDraftStorage()
   draftStored.value=!!storage&&saveDraft(storage,current.value?.id,visualCatalog.value,visualDraft.value)
@@ -111,7 +123,8 @@ function redoVisual(){
   const step=moveHistory(visualRedo.value,visualUndo.value,visualDraft.value);if(!step)return
   visualRedo.value=step.from;visualUndo.value=step.to;visualDraft.value=step.draft;persistVisualDraft();sendVisualDraft()
 }
-function openVisual(){
+function openVisual(tab='visual'){
+  if(visualCatalog.value?.expected_version===activeVersion.value?.id){inspectorTab.value=tab;historyPreview.value=null;historyCompare.value=false;return}
   run(async()=>{
     resetVisual();historyPreview.value=null;historyCompare.value=false
     const id=current.value.id, version=activeVersion.value?.id
@@ -121,7 +134,7 @@ function openVisual(){
     const storage=browserDraftStorage();draftStored.value=!!storage
     visualDraft.value=storage?loadDraft(storage,id,catalog):{}
     if(Object.keys(visualDraft.value).length)visualNote.value='Черновик восстановлен для текущей версии.'
-    inspectorTab.value='visual'
+    inspectorTab.value=tab
   })
 }
 function sendVisualDraft(){
@@ -173,6 +186,61 @@ function setVisualStyle(key,value){
   if(value)styles[key]=value;else delete styles[key]
   setVisualDraft({...visualDraft.value,[field.id]:{...visualDraft.value[field.id],styles}})
 }
+function chooseMedia(id){
+  resetMedia();mediaSelected.value=id;mediaAlt.value=mediaField.value?.alt||''
+}
+function blobAsBase64(blob){
+  return new Promise((resolve,reject)=>{
+    const reader=new FileReader()
+    reader.onerror=()=>reject(new Error('Не удалось прочитать изображение.'))
+    reader.onload=()=>resolve(String(reader.result).split(',')[1]||'')
+    reader.readAsDataURL(blob)
+  })
+}
+async function prepareMedia(event){
+  const file=event.target.files?.[0];event.target.value=''
+  if(!file||!mediaField.value)return
+  const token=++mediaReadToken
+  mediaProcessing.value=true;mediaError.value='';mediaData.value=''
+  if(mediaPreview.value)URL.revokeObjectURL(mediaPreview.value)
+  mediaPreview.value=''
+  let bitmap
+  try{
+    if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>12*1024*1024)throw Error('Выберите JPEG, PNG или WebP до 12 МБ.')
+    if(file.size<=900000){
+      // Small files are validated and sanitized on the server; no canvas required.
+      const data=await blobAsBase64(file)
+      if(token!==mediaReadToken)return
+      mediaData.value=data;mediaPreview.value=URL.createObjectURL(file);return
+    }
+    bitmap=await createImageBitmap(file)
+    if(bitmap.width*bitmap.height>30000000||Math.max(bitmap.width,bitmap.height)>10000)throw Error('Слишком большое разрешение изображения.')
+    const ratio=Math.min(1,1920/Math.max(bitmap.width,bitmap.height))
+    const canvas=document.createElement('canvas');canvas.width=Math.max(16,Math.round(bitmap.width*ratio));canvas.height=Math.max(16,Math.round(bitmap.height*ratio))
+    const ctx=canvas.getContext('2d');if(!ctx)throw Error('Не удалось обработать изображение.')
+    ctx.drawImage(bitmap,0,0,canvas.width,canvas.height)
+    let blob
+    for(const quality of [.84,.72,.6]){
+      blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/webp',quality))
+      if(blob&&blob.size<=900000)break
+    }
+    if(!blob||blob.size>900000)throw Error('Не удалось уменьшить изображение до 900 КБ.')
+    const data=await blobAsBase64(blob)
+    if(token!==mediaReadToken)return
+    mediaData.value=data;mediaPreview.value=URL.createObjectURL(blob)
+  }catch(e){if(token===mediaReadToken)mediaError.value=e?.message||'Не удалось обработать изображение.'}
+  finally{bitmap?.close();if(token===mediaReadToken)mediaProcessing.value=false}
+}
+function saveMedia(){
+  if(!mediaField.value||!mediaData.value||mediaProcessing.value||mediaAlt.value.trim().length<2||activeJob.value||editingBlock.value||candidateReady.value||visualWorkerUnavailable.value||blockIfVisualDraft())return
+  run(async()=>{
+    const data=await http.post(base+current.value.id+'/visual-save/',{
+      expected_version:visualCatalog.value.expected_version,source_fingerprint:visualCatalog.value.source_fingerprint,
+      changes:[{id:mediaField.value.id,text:mediaAlt.value.trim(),image_b64:mediaData.value}]
+    })
+    apply(data.data);inspectorTab.value='edit';compareVersion.value='candidate';await refresh()
+  })
+}
 function saveVisual(){
   if(!visualChanges.value.length||visualChanges.value.some(c=>c.text.trim().length<2)||activeJob.value||editingBlock.value||candidateReady.value)return
   run(async()=>{
@@ -195,8 +263,9 @@ async function loadBlockCatalog(){
   }
 }
 function selectEditorPage(slug){
-  if(!previewPages.value.some(p=>p.slug===slug))return
-  previewPage.value=slug;visualSelected.value='';visualFilter.value='';visualNote.value=''
+  if(!previewPages.value.some(p=>p.slug===slug)||previewPage.value===slug)return
+  if(mediaData.value&&!window.confirm('Сбросить выбранное изображение и переключить страницу?'))return
+  resetMedia();previewPage.value=slug;visualSelected.value='';visualFilter.value='';visualNote.value=''
 }
 function editScope(id){
   const block=blockOptions.value.find(b=>b[0]===id);if(!block)return
@@ -208,7 +277,7 @@ function retryInstruction(edit){
   editScope(edit.block);blockInstruction.value=edit.instruction
 }
 const editStatusLabel=e=>({accepted:'Принято',discarded:'Отклонено',rolled_back:'Отменено',queue_failed:'Ошибка очереди',pending:({queued:'В очереди',running:'В работе',complete:'Готов к просмотру',failed:'Ошибка'})[e.status]||'Ожидает'})[e.decision]||e.status
-function submitBlock(){if(!blockAvailable.value||scopeWorkerUnavailable.value||!blockInstruction.value.trim()||activeJob.value||editingBlock.value||candidateReady.value)return;run(async()=>{
+function submitBlock(){if(!blockAvailable.value||scopeWorkerUnavailable.value||!blockInstruction.value.trim()||activeJob.value||editingBlock.value||candidateReady.value||blockIfVisualDraft())return;run(async()=>{
   const id=current.value.id
   apply((await http.post(base+id+'/blocks/'+targetBlock.value+'/regenerate/',{expected_version:activeVersion.value.id,instruction:blockInstruction.value,upgrade_motion:targetBlock.value==='home'&&upgradeMotion.value})).data)
   compareVersion.value='candidate';blockInstruction.value='';await refresh()
@@ -222,7 +291,7 @@ const heroFields=[
   ['speed','Скорость',{focused:'Быстрее',balanced:'Умеренная',calm:'Медленнее'}],
   ['lighting','Освещение',{auto:'Автоматически',softbox:'Мягкое',dramatic:'Контрастное'}],
 ]
-function applyHeroFilm(){if(!blockAvailable.value||scopeWorkerUnavailable.value)return;run(async()=>{
+function applyHeroFilm(){if(!blockAvailable.value||scopeWorkerUnavailable.value||blockIfVisualDraft())return;run(async()=>{
   const options=Object.fromEntries(Object.entries(heroOptions.value).filter(([,value])=>value))
   const captions=heroCaptionInput.value.split('\n').map(line=>line.trim()).filter(Boolean)
   if(captions.length>5||new Set(captions).size!==captions.length||captions.some(text=>text.length<2||text.length>145||text.includes('{'))){
@@ -305,7 +374,7 @@ const poll=setInterval(()=>{if(!busy.value&&(activeJob.value||generating.value||
 let checkingWorker=false
 const workerPoll=setInterval(async()=>{if(disposed||checkingWorker)return;checkingWorker=true;try{const next=(await http.get('/api/studio/config/')).data;if(!disposed)config.value=next}catch{}finally{checkingWorker=false}},5000)
 const clock=setInterval(()=>{now.value=Date.now()},1000)
-onBeforeUnmount(()=>{window.removeEventListener('message',receiveVisual);disposed=true;clearInterval(poll);clearInterval(clock);clearInterval(workerPoll)})
+onBeforeUnmount(()=>{resetMedia();window.removeEventListener('message',receiveVisual);disposed=true;clearInterval(poll);clearInterval(clock);clearInterval(workerPoll)})
 
 function switchProject(event){const id=event.target.value;event.target.value=current.value?.id||'';if(id&&id!==current.value?.id)open(id)}
 function deleteProject(project){
@@ -422,6 +491,7 @@ function openPreview(){if(previewSrc.value)window.open(previewSrc.value.split('?
       <div v-if="cinematic" class="inspector-tabs" aria-label="Панель проекта">
         <button type="button" :class="{active:inspectorTab==='visual'}" :aria-pressed="inspectorTab==='visual'" :disabled="busy||editingBlock||candidateReady||generating||current.generation_status!=='complete'" @click="visualCatalog?inspectorTab='visual':openVisual()">Визуально <i v-if="visualChanges.length" class="draft-dot" aria-label="Есть черновик"></i></button>
         <button type="button" :class="{active:inspectorTab==='edit'}" :aria-pressed="inspectorTab==='edit'" @click="inspectorTab='edit'">ИИ-правка</button>
+        <button type="button" :class="{active:inspectorTab==='media'}" :aria-pressed="inspectorTab==='media'" :disabled="busy||editingBlock||candidateReady||generating||current.generation_status!=='complete'" @click="openVisual('media')">Медиа</button>
         <button type="button" :class="{active:inspectorTab==='pages'}" :aria-pressed="inspectorTab==='pages'" :disabled="busy||editingBlock||candidateReady||generating||current.generation_status!=='complete'" @click="inspectorTab='pages'">Страницы</button>
         <button type="button" :class="{active:inspectorTab==='versions'}" :aria-pressed="inspectorTab==='versions'" :disabled="busy||editingBlock||candidateReady||generating" @click="inspectorTab='versions'">Версии</button>
         <button type="button" :class="{active:inspectorTab==='info'}" :aria-pressed="inspectorTab==='info'" @click="inspectorTab='info'">О проекте</button>
@@ -451,6 +521,20 @@ function openPreview(){if(previewSrc.value)window.open(previewSrc.value.split('?
         <p v-else-if="visualField" class="muted">Собственные стили элемента защищены. Можно изменить текст.</p>
         <p v-if="visualNote" class="muted" role="status">{{visualNote}}</p>
         <p v-if="visualWorkerUnavailable" class="notice error">Для сохранения необходимо обновить обработчик Studio.</p>
+      </section>
+      <section v-if="cinematic&&inspectorTab==='media'&&visualCatalog&&!editingBlock&&!candidateReady" class="editor-media-panel">
+        <div class="section-heading"><strong>Изображения</strong><small>Без ИИ</small></div>
+        <p class="editor-hint">Замените изображение в исходном сайте. Новая версия будет собрана и проверена, действующая версия останется неизменной.</p>
+        <p v-if="!mediaFields.length" class="muted">На выбранной странице нет поддерживаемых статических изображений. Изображения внутри динамических галерей пока защищены.</p>
+        <label v-else>Изображение<select :value="mediaSelected" :disabled="busy" @change="chooseMedia($event.target.value)"><option value="">Выберите изображение</option><option v-for="(f,i) in mediaFields" :key="f.id" :value="f.id">{{f.section}} · {{f.alt||f.source||'Фото '+(i+1)}}</option></select></label>
+        <template v-if="mediaField">
+          <label>Новая фотография<input type="file" accept="image/jpeg,image/png,image/webp" :disabled="busy||mediaProcessing" @change="prepareMedia"></label>
+          <p v-if="mediaProcessing" role="status" class="muted">Подготовка изображения…</p>
+          <img v-if="mediaPreview" :src="mediaPreview" alt="Предпросмотр выбранного изображения" class="editor-media-preview">
+          <label>Описание изображения для доступности<input v-model="mediaAlt" maxlength="500" placeholder="Например, фасад загородного дома"></label>
+          <p v-if="mediaError" role="alert" class="notice error">{{mediaError}}</p>
+          <p v-if="visualWorkerUnavailable" class="notice error">Для сборки необходимо обновить обработчик Studio.</p>
+        </template>
       </section>
       <section v-if="cinematic&&inspectorTab==='pages'&&current.generation_status==='complete'" class="editor-pages-panel">
         <div class="section-heading"><strong>Структура сайта</strong><small>{{previewPages.length}}</small></div>
@@ -512,6 +596,10 @@ function openPreview(){if(previewSrc.value)window.open(previewSrc.value.split('?
         <div class="decision-actions compare-actions"><button :class="{active:compareVersion==='original'}" @click="compareVersion='original'">До</button><button :class="{active:compareVersion==='candidate'}" @click="compareVersion='candidate'">После</button></div>
         <div class="decision-actions"><button :disabled="busy" @click="decideBlock(blockEdit.id,'discard')">Отклонить</button><button class="primary" :disabled="busy" @click="decideBlock(blockEdit.id,'accept')">Принять</button></div>
       </div>
+      <div v-else-if="inspectorTab==='media'&&cinematic&&visualCatalog&&!editingBlock" class="inspector-footer">
+        <small>Загрузка собственного фото не расходует AI-токены.</small>
+        <button type="button" class="primary" :disabled="busy||activeJob||visualWorkerUnavailable||mediaProcessing||!mediaField||!mediaData||mediaAlt.trim().length<2" @click="saveMedia">Собрать версию с фото</button>
+      </div>
       <div v-else-if="visualMode" class="inspector-footer">
         <div class="footer-caption" aria-live="polite"><strong>{{visualChanges.length ? 'Черновик · '+visualChanges.length+' / 12' : 'Нет изменений'}}</strong><span>Без ИИ</span></div>
         <div class="decision-actions"><button :disabled="busy||!visualChanges.length" @click="setVisualDraft({})">Сбросить</button><button class="primary" :disabled="busy||activeJob||visualWorkerUnavailable||!visualChanges.length||visualChanges.some(c=>c.text.trim().length<2)" @click="saveVisual">Собрать версию</button></div>
@@ -524,7 +612,7 @@ function openPreview(){if(previewSrc.value)window.open(previewSrc.value.split('?
     </aside>
     <main class="panel preview-panel">
       <div class="toolbar"><div class="preview-title"><strong>Предпросмотр</strong><small>{{candidateReady?(compareVersion==='candidate'?'Новая версия':'Действующая версия'):visualMode?'Режим редактирования':historicalVersion?'История':'Действующий сайт'}}</small></div><div class="devices"><button :class="{active:device==='100%'}" :aria-pressed="device==='100%'" @click="device='100%'" aria-label="Компьютер" title="Компьютер"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="13" rx="2"/><path d="M12 16v5m-4 0h8"/></svg></button><button :class="{active:device==='834px'}" :aria-pressed="device==='834px'" @click="device='834px'" aria-label="Планшет" title="Планшет"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M11 18h2"/></svg></button><button :class="{active:device==='390px'}" :aria-pressed="device==='390px'" @click="device='390px'" aria-label="Телефон" title="Телефон"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg></button></div><div class="actions"><button type="button" :aria-pressed="expandedPreview" @click="expandedPreview=!expandedPreview">{{expandedPreview?'Показать редактор':'Развернуть'}}</button><button v-if="cinematic" :disabled="!previewSrc" @click="openPreview">Открыть ↗</button><button v-else :disabled="busy||!revision" @click="publish">Утвердить локально</button><button :disabled="busy||(cinematic?(!previewSrc||!(historicalVersion?historicalVersion.source_archive_available:current.source_archive_available)):!revision)" @click="download">{{candidateReady?'ZIP действующей версии':historicalVersion?'ZIP версии '+historicalVersion.number:'Скачать ZIP'}}</button></div></div>
-      <div v-if="cinematic&&previewPages.length>1" class="preview-pages"><label>Страница<select v-model="previewPage" aria-label="Страница предпросмотра" @change="visualSelected='';visualFilter='';visualNote=''"><option v-for="p in previewPages" :key="p.slug" :value="p.slug">{{p.title}}</option></select></label><small>{{previewPages.length}} страниц · {{previewPage==='home'?'index.html':previewPage+'.html'}}</small></div>
+      <div v-if="cinematic&&previewPages.length>1" class="preview-pages"><label>Страница<select v-model="previewPage" aria-label="Страница предпросмотра" @change="resetMedia();visualSelected='';visualFilter='';visualNote=''"><option v-for="p in previewPages" :key="p.slug" :value="p.slug">{{p.title}}</option></select></label><small>{{previewPages.length}} страниц · {{previewPage==='home'?'index.html':previewPage+'.html'}}</small></div>
       <div v-if="editingBlock" class="preview-job-status" role="status"><span>{{blockPhaseNames[blockEdit.stage]||'Выполняется правка'}}</span><div class="progress-track"><span :style="{width:blockProgress+'%'}"/></div><strong>{{blockProgress}}%</strong></div>
       <div v-if="historicalVersion&&!candidateReady" class="version-preview-label"><span>Предпросмотр версии {{historicalVersion.number}} · действующий сайт не изменён</span><button class="text-button" @click="historyPreview=null">Вернуться</button></div>
       <div v-if="cinematic&&generating" class="waiting">
@@ -694,4 +782,7 @@ function openPreview(){if(previewSrc.value)window.open(previewSrc.value.split('?
 .editor-chat-request{background:#263955;margin-left:12px}
 .editor-chat-result{border:1px solid var(--line);margin-right:12px;font-size:12px}
 .editor-chat-entry p{margin:5px 0;font-size:12px;white-space:pre-wrap}
+
+.editor-media-panel{min-width:0}
+.editor-media-preview{display:block;width:100%;max-height:210px;object-fit:contain;border-radius:10px;background:#0b1320;border:1px solid var(--line);margin:10px 0}
 </style>
