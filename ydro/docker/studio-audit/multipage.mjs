@@ -54,7 +54,7 @@ export async function auditPages({page,root,pages,device,capture,errors,missing,
     const fail=(check,message)=>{row.checks[check]=false;row.issues.push(message)};
     try{
       console.log('AUDIT_PAGE: '+device+' '+plan.file);
-      const response=await page.goto(urlFor(plan.file),{waitUntil:'load',timeout:30000});
+      const response=await page.goto(urlFor(plan.file),{waitUntil:'domcontentloaded',timeout:30000});
       row.checks.http=response?.ok()===true;
       await page.locator('main').waitFor({state:'visible',timeout:8000});
       await page.waitForTimeout(300);

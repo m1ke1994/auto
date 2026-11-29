@@ -313,7 +313,8 @@ try {
       const details={index:i,ok:false,stage:'initial',reason:null};
       try {
         if(!await c.isVisible())throw Error('Carousel not visible');
-        await c.scrollIntoViewIfNeeded({timeout:3000});
+        await c.evaluate(el=>el.scrollIntoView({block:'center',inline:'nearest'}));
+        await page.waitForTimeout(120);
         const count=await c.locator('[data-tn-slide]').count();
         await track.evaluate(el=>el.scrollTo({left:0,behavior:'instant'}));
         await page.waitForTimeout(150);
@@ -329,7 +330,7 @@ try {
         details.stage='buttons';
         const button=c.locator('[data-tn-carousel-next]');
         if(count>=(sceneContract?.version===1?3:2)&&await button.isEnabled()){
-          await button.scrollIntoViewIfNeeded({timeout:3000});
+          await button.evaluate(el=>el.scrollIntoView({block:'center',inline:'nearest'}));
           await page.waitForTimeout(100);
           await button.click({timeout:3000});
           await page.waitForFunction(({i,before})=>{
