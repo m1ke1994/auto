@@ -2,7 +2,7 @@ import json
 import unittest
 from unittest.mock import Mock, patch
 
-from django.test import override_settings
+from django.test import SimpleTestCase, override_settings
 
 from .provider import GenerationError, generate
 
@@ -47,7 +47,7 @@ def api_response(status=200, payload=None, headers=None, raw_content=None):
     STUDIO_AI_MODEL="deepseek-chat",
     STUDIO_AI_FOLDER="",
 )
-class DeepSeekRetryTests(unittest.TestCase):
+class DeepSeekRetryTests(SimpleTestCase):
     @patch("ai_builder.provider.time.sleep")
     @patch("ai_builder.provider.requests.post")
     def test_retries_rate_limit_and_server_error_then_returns_valid_spec(self, post, sleep):
