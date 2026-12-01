@@ -337,8 +337,25 @@ try {
         const button=c.locator('[data-tn-carousel-next]');
         if(count>=(sceneContract?.version===1?3:2)&&await button.isEnabled()){
           await button.evaluate(el=>el.scrollIntoView({block:'center',inline:'nearest'}));
-          await page.waitForTimeout(100);
-          await button.click({timeout:3000});
+          const buttonState=async()=>button.evaluate(el=>{
+            const r=el.getBoundingClientRect(),s=getComputedStyle(el),cx=Math.max(0,Math.min(innerWidth-1,r.left+r.width/2)),cy=Math.max(0,Math.min(innerHeight-1,r.top+r.height/2)),top=document.elementFromPoint(cx,cy);
+            const chain=[];for(let n=el;n&&chain.length<6;n=n.parentElement){const cs=getComputedStyle(n);chain.push({tag:n.tagName.toLowerCase(),className:n.className?.toString?.().slice(0,120)||'',opacity:cs.opacity,visibility:cs.visibility,pointerEvents:cs.pointerEvents,transform:cs.transform,zIndex:cs.zIndex});}
+            return {rect:{left:r.left,top:r.top,right:r.right,bottom:r.bottom,width:r.width,height:r.height},visible:r.width>0&&r.height>0&&r.bottom>0&&r.right>0&&r.left<innerWidth&&r.top<innerHeight,opacity:s.opacity,visibility:s.visibility,pointerEvents:s.pointerEvents,zIndex:s.zIndex,disabled:el.disabled,topElement:top?.tagName?.toLowerCase()||null,topContains:!!(top&&(top===el||el.contains(top))),chain};
+          });
+          const waitButtonReady=async()=>{
+            await button.waitFor({state:'visible',timeout:3000});
+            await page.waitForFunction(({i})=>{const el=document.querySelectorAll('[data-tn-carousel]')[i]?.querySelector('[data-tn-carousel-next]');if(!el||el.disabled)return false;const r=el.getBoundingClientRect(),s=getComputedStyle(el),top=document.elementFromPoint(Math.max(0,Math.min(innerWidth-1,r.left+r.width/2)),Math.max(0,Math.min(innerHeight-1,r.top+r.height/2)));return r.width>0&&r.height>0&&r.bottom>0&&r.right>0&&r.left<innerWidth&&r.top<innerHeight&&s.visibility!=='hidden'&&s.display!=='none'&&Number(s.opacity)>0&&s.pointerEvents!=='none'&&(top===el||el.contains(top));},{i},{timeout:3000});
+          };
+          try{await waitButtonReady();details.buttonState=await buttonState();await button.click({timeout:3000});}
+          catch(firstError){
+            details.buttonState=await buttonState().catch(()=>({error:'state unavailable'}));
+            details.retry='targeted-readiness-retry';
+            await page.waitForTimeout(350);
+            await button.evaluate(el=>el.scrollIntoView({block:'center',inline:'nearest'}));
+            await waitButtonReady();
+            details.buttonState=await buttonState();
+            await button.click({timeout:3000});
+          }
           await page.waitForFunction(({i,before})=>{
             const node=document.querySelectorAll('[data-tn-carousel]')[i];
             return Number(node?.dataset.tnActive)>0&&(node?.querySelector('[data-tn-carousel-track]')?.scrollLeft||0)>before+5;
