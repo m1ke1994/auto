@@ -42,7 +42,8 @@ class SceneComponentTests(unittest.TestCase):
         self.assertIn(".tn-story .tn-story-mobile-visual",STORY)
 
     def test_scene_components_require_a_thematic_container(self):
-        from site_store import SiteStore
+        from site_store import SiteStore, SCENE_ALLOWED_SECTIONS
+        self.assertIn("portfolio", SCENE_ALLOWED_SECTIONS)
         store=SiteStore()
         store.scene_required=True
         store.set_storyboard(json.dumps({"concept":"A deliberate film about design","rhythm":"Quiet light","chapters":[

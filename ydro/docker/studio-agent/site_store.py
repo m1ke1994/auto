@@ -16,6 +16,7 @@ MAX_TOTAL = 300_000
 MAX_FILES = 30
 DEPENDENCIES = {"vue":"3.5.34", "three":"0.180.0", "gsap":"3.13.0", "lenis":"1.3.20"}
 REQUIRED = {"src/App.vue", "src/style.css"}
+SCENE_ALLOWED_SECTIONS = ("about", "services", "benefits", "portfolio")
 RESERVED = {"src/tn-contacts.js", "src/main.js", "src/main.ts", "src/landing-progress.js", "src/tn-navigation.js", "src/components/CinemaModel.vue", "src/cinematic-motion.js", "src/components/SceneCarousel.vue", "src/components/SceneStory.vue", "src/components/HeroObjectStage.vue", "src/components/AboutMetrics.vue"} | TRUSTED_FILES
 
 class SiteStore:
@@ -368,7 +369,7 @@ export function installContacts(){
         trusted["public/tn-navigation-contract.json"]=json.dumps({"version":1,"controller":"trusted-mobile-navigation-v1"})
         trusted["public/tn-carousel-contract.json"]=json.dumps({"version":2,"hiddenScrollbar":True,"wheel":True})
         if self.scene_required:
-            trusted["public/tn-scene-contract.json"]=json.dumps({"version":1,"carousel":True,"story":True,"heroPreset":self.hero_preset})
+            trusted["public/tn-scene-contract.json"]=json.dumps({"version":1,"carousel":True,"story":True,"allowedSections":list(SCENE_ALLOWED_SECTIONS),"heroPreset":self.hero_preset})
         if self.design_brief:
             trusted["ART_DIRECTION.md"] = "# AI art direction (unverified)\n\n" + self.design_brief
         if self.self_review:

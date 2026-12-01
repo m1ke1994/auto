@@ -576,7 +576,10 @@ try {
     if(report.profile==='cinema') {checks.scenes=result.scenes>=3;if(name==='desktop') checks.scrollMotion=motionChanged;}
     if(sceneContract?.version===1||sceneDiagnostics.carousels.length||sceneDiagnostics.stories.length){
       if(sceneContract?.version===1) {
-        const middle='[data-tn-section="about"],[data-tn-section="services"],[data-tn-section="benefits"],[data-tn-section="portfolio"]';
+        const allowedSections=Array.isArray(sceneContract.allowedSections)&&sceneContract.allowedSections.length
+          ? sceneContract.allowedSections.filter(section=>/^[a-z][a-z0-9-]{0,31}$/.test(section))
+          : ['about','services','benefits','portfolio'];
+        const middle=allowedSections.map(section=>`[data-tn-section="${section}"]`).join(',');
         sceneComponentDiagnostics=await page.evaluate(selector=>{
           const sections=[...document.querySelectorAll(selector)];
           const rows=sections.map(section=>({
