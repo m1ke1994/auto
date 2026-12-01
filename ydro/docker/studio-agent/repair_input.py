@@ -274,7 +274,7 @@ def technical_notes(path):
                 "errors":d.get("errors",[]),"missing":d.get("missing",[]),
                 "heroFraming":d.get("heroFraming",[]),
                 "overflowCandidates":[{"fraction":step.get("actual"),"overflow":step.get("horizontalOverflow"),"elements": [compact_record(c,("tag","id","className","left","right","width","position","minWidth","whiteSpace","transform","excess")) for c in step.get("overflowCandidates",[])[:5] if isinstance(c,dict)]} for step in d.get("steps",[])[:5] if isinstance(step,dict) and step.get("overflowCandidates")],
-                "sections":d.get("sections",[]),"sceneDiagnostics":d.get("sceneDiagnostics",{}),
+                "sections":d.get("sections",[]),"diagnostics":d.get("diagnostics",[]),"sceneDiagnostics":d.get("sceneDiagnostics",{}),
                 "film":compact_record(d.get("film"),("enabled","pinned","compact","smooth","stableCamera","product")),
                 "filmSamples":film_samples,
                 "filmRelease":compact_record(d.get("filmRelease"),("top","bottom","viewport")),

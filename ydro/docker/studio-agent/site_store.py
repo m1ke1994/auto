@@ -6,7 +6,7 @@ import zipfile
 from pathlib import Path
 from html import escape, unescape
 from urllib.parse import urlsplit
-from quality import quality_issues
+from quality import quality_issues, scene_component_locations
 from storyboard import validate_storyboard
 from site_pages import validate_pages, page_issues, add_entries, TRUSTED_FILES
 
@@ -93,14 +93,11 @@ class SiteStore:
         if not self.storyboard:
             issues.append("Save a valid storyboard before source generation.")
         source="\n".join(v for p,v in self.files.items() if p.endswith(".vue"))
+        locations=scene_component_locations(self.files,{"SceneCarousel","SceneStory"},set(SCENE_ALLOWED_SECTIONS))
         for name in ("SceneCarousel","SceneStory"):
             if not re.search(r"<"+name+r"\b",source) or not re.search(r"import\s+"+name+r"\s+from\s+['\"][^'\"]*/"+name+r"\.vue['\"]",source):
                 issues.append("Import and render trusted "+name+" in a middle chapter.")
-            elif not any(
-                re.search(r"<[^>]+(?:data-tn-section|data-tn-scene)=[\"'][^\"']+[\"']", content)
-                and re.search(r"<"+name+r"\b", content)
-                for content in self.files.values()
-            ):
+            elif not any(row["component"]==name and row["valid"] for row in locations):
                 issues.append(name+" must be rendered inside a themed data-tn-section/data-tn-scene container.")
         return issues
 

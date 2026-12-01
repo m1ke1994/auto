@@ -55,6 +55,13 @@ class SceneComponentTests(unittest.TestCase):
         store.write("src/components/PortfolioSection.vue",'<script setup>import SceneCarousel from "./SceneCarousel.vue"</script><template><div><SceneCarousel /></div></template>')
         self.assertTrue(any("SceneCarousel" in issue and "themed" in issue for issue in store.scene_issues()))
 
+    def test_scene_components_follow_nested_vue_imports(self):
+        from site_store import SiteStore
+        store=SiteStore(); store.scene_required=True
+        store.write("src/App.vue",'<script setup>import PortfolioSection from "./components/PortfolioSection.vue"</script><template><main><PortfolioSection /></main></template>')
+        store.write("src/components/PortfolioSection.vue",'<script setup>import SceneCarousel from "./SceneCarousel.vue"</script><template><section id="portfolio" data-tn-section="portfolio"><SceneCarousel /></section></template>')
+        self.assertFalse(any("SceneCarousel" in issue and "themed" in issue for issue in store.scene_issues()))
+
     def test_scene_story_fills_custom_desktop_visual_slot(self):
         self.assertIn(".tn-story-visual > *",STORY)
         self.assertIn("height: 100%;",STORY)

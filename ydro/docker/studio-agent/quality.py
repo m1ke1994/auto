@@ -1,7 +1,80 @@
 """Source heuristics: enforce structural requirements, not artistic quality."""
 import re
+import posixpath
+from html.parser import HTMLParser
+from pathlib import PurePosixPath
 
 REQUIRED_SECTIONS = ("home", "about", "services", "benefits", "contacts")
+
+
+class _VueStructure(HTMLParser):
+    """Bounded template structure reader used for component placement checks."""
+    def __init__(self):
+        super().__init__(convert_charrefs=False)
+        self.stack=[]
+        self.uses=[]
+        self.sections=[]
+
+    def handle_starttag(self, tag, attrs):
+        attrs=dict(attrs)
+        parent=self.stack[-1] if self.stack else None
+        active=parent[1] if parent else None
+        marker=attrs.get("data-tn-section") or attrs.get("data-tn-scene")
+        if marker and tag not in ("script","style"):
+            active=marker
+            self.sections.append(marker)
+        if tag.lower() not in ("template",) and tag[:1].isalpha() and tag.lower() not in {"main","section","div","span","header","footer","nav","a","p","h1","h2","h3","figure","figcaption","img","button","ul","li","article"}:
+            self.uses.append((tag,active))
+        if tag not in {"area","base","br","col","embed","hr","img","input","link","meta","param","source","track","wbr"}:
+            self.stack.append((tag,active))
+
+    def handle_startendtag(self, tag, attrs):
+        attrs=dict(attrs)
+        if tag.lower() not in {"img","input","br"}:
+            parent=self.stack[-1] if self.stack else None
+            self.uses.append((tag, parent[1] if parent else None))
+
+    def handle_endtag(self, tag):
+        for i in range(len(self.stack)-1,-1,-1):
+            if self.stack[i][0]==tag:
+                del self.stack[i:]
+                return
+
+
+def scene_component_locations(files, targets, allowed_sections):
+    """Resolve local Vue imports and report trusted scene component placement."""
+    imports={}
+    parsed={}
+    for path,source in files.items():
+        if not path.startswith("src/") or not path.endswith(".vue"):
+            continue
+        parser=_VueStructure()
+        try:
+            parser.feed(source); parser.close()
+        except Exception:
+            continue
+        parsed[path]=parser
+        imports[path]={name: posixpath.normpath(str(PurePosixPath(path).parent.joinpath(rel))).replace("\\","/")
+                       for name,rel in re.findall(r"import\s+([A-Z][A-Za-z0-9_]*)\s+from\s+['\"](\.?\.?/[^'\"]+\.vue)['\"]",source)}
+    result=[]
+    def walk(path, inherited=None, trail=()):
+        if path in trail or path not in parsed:
+            return
+        parser=parsed[path]
+        for name,active in parser.uses:
+            current=active or inherited
+            target=next((item for item in targets if item.lower()==name.lower()),None)
+            if target:
+                result.append({"component":target,"file":path,"section":current,"valid":current in allowed_sections})
+            child=next((value for key,value in imports.get(path,{}).items() if key.lower()==name.lower()),None)
+            if child:
+                walk(child,current,trail+(path,))
+    if "src/App.vue" in parsed:
+        walk("src/App.vue")
+    else:
+        for path in parsed:
+            walk(path)
+    return result
 
 def literal_attribute(tag, name, value):
     return bool(re.search(r"(?<![\w:-])" + re.escape(name) + r"\s*=\s*(['\"])" + re.escape(value) + r"\1", tag))

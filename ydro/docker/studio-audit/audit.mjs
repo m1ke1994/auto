@@ -606,7 +606,15 @@ try {
       pages=await auditPages({page,root:origin+previewPrefix,pages:report.pagePlan,device:name,capture,errors,missing,blocked,contactContract});
       checks.multipage=pages.length===report.pagePlan.length&&pages.every(p=>p.passed);
     }
-    report.checks.push({name,checks,pages,film:{enabled:isFilm,pinned:pinnedFilm,compact:compactFilm,smooth:smoothFilm,stableCamera,product:productFilm||directedFilm},metrics:result,sections,navigation,heroFraming,heroObject,aboutMetrics,steps,filmSamples,heroFilmFailures,filmIdle,filmRelease,shortFilm,tabletFilm,sceneDiagnostics,sceneComponentDiagnostics,storyVisualLayouts,errors:errors.slice(0,20),missing:missing.slice(0,20),blocked:blocked.slice(0,20)});
+    const diagnostics=Object.entries(checks).filter(([,passed])=>passed!==true).map(([check])=>({
+      code:'BROWSER_'+check.replace(/[^A-Za-z0-9]+/g,'_').toUpperCase(),
+      device:name,page:'index.html',selector:check==='sceneComponents'?'[data-tn-section]':null,
+      component:check==='sceneComponents'?'SceneCarousel/SceneStory':null,
+      expected:true,actual:checks[check],viewport:{width,height},
+      reason:check==='sceneComponents'?(sceneComponentDiagnostics||{rows:[],carousel:false,story:false}):'Browser quality condition failed',
+      repairCategory:check==='sceneComponents'?'source-structure':'targeted-diagnosis'
+    }));
+    report.checks.push({name,checks,pages,diagnostics,film:{enabled:isFilm,pinned:pinnedFilm,compact:compactFilm,smooth:smoothFilm,stableCamera,product:productFilm||directedFilm},metrics:result,sections,navigation,heroFraming,heroObject,aboutMetrics,steps,filmSamples,heroFilmFailures,filmIdle,filmRelease,shortFilm,tabletFilm,sceneDiagnostics,sceneComponentDiagnostics,storyVisualLayouts,errors:errors.slice(0,20),missing:missing.slice(0,20),blocked:blocked.slice(0,20)});
     await context.close();
   }
 } catch(error){report.error=String(error).slice(0,700);report.errorStage=stage;}
