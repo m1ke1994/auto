@@ -1,7 +1,8 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import http from '../api/http'
 import { BACKEND_URL } from '../config/env'
+import { previewPageList, safePreviewPage, pagePlanDiff } from '../studio/versionPages.js'
 import { cleanDraft, saveDraft, loadDraft, clearDraft, recordUndo, moveHistory, hasDraft } from '../studio/editorDraft.js'
 
 const projects=ref([]), current=ref(null), name=ref(''), prompt=ref(''), instruction=ref(''), selected=ref(null), busy=ref(false), error=ref(''), device=ref('100%')
@@ -19,7 +20,8 @@ const pagePlanError=computed(()=>{
   if(new Set(rows.map(p=>p.slug)).size!==rows.length||new Set(rows.map(p=>p.title.trim().toLowerCase())).size!==rows.length)return 'Названия и адреса страниц не должны повторяться.'
   return ''
 })
-const previewPages=computed(()=>[{slug:'home',title:'Главная'},...(current.value?.pages||[])])
+const previewPages=computed(()=>previewPageList(current.value?.pages,historicalVersion.value,candidateReady.value?blockEdit.value:null,compareVersion.value))
+const effectivePreviewPage=computed(()=>safePreviewPage(previewPages.value,previewPage.value))
 function chooseKind(kind){
   siteKind.value=kind
   if(kind==='multipage'&&!pagePlan.value.length)pagePlan.value=[{slug:'about-us',title:'О компании'},{slug:'services-list',title:'Услуги'},{slug:'contact-us',title:'Контакты'}]
@@ -79,11 +81,27 @@ const blockEventStale=computed(()=>!!blockEdit.value?.updated_at&&now.value-Date
 const previewSrc=computed(()=>{
   const path=candidateReady.value&&compareVersion.value==='candidate'?blockEdit.value.preview_path:historicalVersion.value?historicalVersion.value.preview_path:current.value?.preview_path
   if(!path)return ''
-  const file=previewPage.value==='home'?'':previewPage.value+'.html'
+  const file=effectivePreviewPage.value==='home'?'':effectivePreviewPage.value+'.html'
   return BACKEND_URL+path+file+(visualMode.value?'?tn_edit=1':'')
 })
 const previewKey=computed(()=>previewSrc.value+'|'+(current.value?.preview_version||''))
-const compareCurrentSrc=computed(()=>historyCompare.value&&historicalVersion.value&&current.value?.preview_path?BACKEND_URL+current.value.preview_path+(previewPage.value==='home'?'':previewPage.value+'.html'):'')
+const comparisonPageMissing=computed(()=>historyCompare.value&&!!historicalVersion.value&&effectivePreviewPage.value!=='home'&&!(current.value?.pages||[]).some(p=>p.slug===effectivePreviewPage.value))
+const compareCurrentSrc=computed(()=>historyCompare.value&&historicalVersion.value&&current.value?.preview_path&&!comparisonPageMissing.value?BACKEND_URL+current.value.preview_path+(effectivePreviewPage.value==='home'?'':effectivePreviewPage.value+'.html'):'')
+const historicalPageDiff=computed(()=>historicalVersion.value?pagePlanDiff(current.value?.pages,historicalVersion.value.pages):null)
+const candidatePageDiff=computed(()=>candidateReady.value?pagePlanDiff(current.value?.pages,blockEdit.value?.pages):null)
+function pageDiffText(diff){
+  if(!diff)return 'Состав страниц не подтверждён'
+  const parts=[]
+  if(diff.added.length)parts.push('Добавлены: '+diff.added.map(p=>p.title).join(', '))
+  if(diff.removed.length)parts.push('Отсутствуют: '+diff.removed.map(p=>p.title).join(', '))
+  if(diff.renamed.length)parts.push('Переименованы: '+diff.renamed.map(p=>p.before+' → '+p.after).join(', '))
+  return parts.join(' · ')||'Состав страниц совпадает'
+}
+watch(effectivePreviewPage,slug=>{
+  if(previewPage.value!==slug){
+    previewPage.value=slug;visualSelected.value='';visualFilter.value='';visualNote.value='';resetMedia()
+  }
+})
 function restoreVersion(v){
   if(!activeVersion.value||v.current||!v.restorable||activeJob.value||candidateReady.value||blockIfVisualDraft())return
   if(!window.confirm('Восстановить версию '+v.number+'? Текущая версия останется в истории.'))return
@@ -594,6 +612,8 @@ function openPreview(){if(previewSrc.value)window.open(previewSrc.value.split('?
         <p v-if="!current.versions?.length" class="muted">История появится после создания сайта.</p>
         <article v-for="v in current.versions" :key="v.id" class="version-entry" :class="{active:historyPreview===v.id}">
           <div class="version-heading"><strong>Версия {{v.number}}</strong><small v-if="v.current" class="project-state complete">Текущая</small></div>
+          <details v-if="Array.isArray(v.pages)" class="version-pages"><summary>Страниц: {{v.pages.length+1}} · {{v.pages.length?'Multi-page':'Landing'}}</summary><ul><li>Главная</li><li v-for="page in v.pages" :key="page.slug">{{page.title}} <small>{{page.slug}}.html</small></li></ul></details>
+          <small v-else class="muted">Состав страниц версии не подтверждён</small>
           <p>{{versionLabels[v.kind]||'Сохранённая версия'}}</p>
           <small v-if="v.legacy" class="muted">Из существующей истории</small><small v-else class="muted">{{new Date(v.created_at).toLocaleString('ru-RU')}}</small>
           <p v-if="v.instruction" class="brief-text">{{v.instruction}}</p>
@@ -655,9 +675,12 @@ function openPreview(){if(previewSrc.value)window.open(previewSrc.value.split('?
     </aside>
     <main class="panel preview-panel">
       <div class="toolbar"><div class="preview-title"><strong>Предпросмотр</strong><small>{{candidateReady?(compareVersion==='candidate'?'Новая версия':'Действующая версия'):visualMode?'Режим редактирования':historicalVersion?'История':'Действующий сайт'}}</small></div><div class="devices"><button :class="{active:device==='100%'}" :aria-pressed="device==='100%'" @click="device='100%'" aria-label="Компьютер" title="Компьютер"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="13" rx="2"/><path d="M12 16v5m-4 0h8"/></svg></button><button :class="{active:device==='834px'}" :aria-pressed="device==='834px'" @click="device='834px'" aria-label="Планшет" title="Планшет"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M11 18h2"/></svg></button><button :class="{active:device==='390px'}" :aria-pressed="device==='390px'" @click="device='390px'" aria-label="Телефон" title="Телефон"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg></button></div><div class="actions"><button type="button" :aria-pressed="expandedPreview" @click="expandedPreview=!expandedPreview">{{expandedPreview?'Показать редактор':'Развернуть'}}</button><button v-if="cinematic" :disabled="!previewSrc" @click="openPreview">Открыть ↗</button><button v-else :disabled="busy||!revision" @click="publish">Утвердить локально</button><button :disabled="busy||(cinematic?(!previewSrc||!(historicalVersion?historicalVersion.source_archive_available:current.source_archive_available)):!revision)" @click="download">{{candidateReady?'ZIP действующей версии':historicalVersion?'ZIP версии '+historicalVersion.number:'Скачать ZIP'}}</button></div></div>
-      <div v-if="cinematic&&previewPages.length>1" class="preview-pages"><label>Страница<select :value="previewPage" aria-label="Страница предпросмотра" @change="selectEditorPage($event.target.value);$event.target.value=previewPage"><option v-for="p in previewPages" :key="p.slug" :value="p.slug">{{p.title}}</option></select></label><small>{{previewPages.length}} страниц · {{previewPage==='home'?'index.html':previewPage+'.html'}}</small></div>
+      <div v-if="cinematic&&previewPages.length>1" class="preview-pages"><label>Страница<select :value="previewPage" aria-label="Страница предпросмотра" @change="selectEditorPage($event.target.value);$event.target.value=previewPage"><option v-for="p in previewPages" :key="p.slug" :value="p.slug">{{p.title}}</option></select></label><small>{{previewPages.length}} страниц · {{effectivePreviewPage==='home'?'index.html':effectivePreviewPage+'.html'}}</small></div>
       <div v-if="editingBlock" class="preview-job-status" role="status"><span>{{blockPhaseNames[blockEdit.stage]||'Выполняется правка'}}</span><div class="progress-track"><span :style="{width:blockProgress+'%'}"/></div><strong>{{blockProgress}}%</strong></div>
       <div v-if="historicalVersion&&!candidateReady" class="version-preview-label"><span>Предпросмотр версии {{historicalVersion.number}} · действующий сайт не изменён</span><button class="text-button" @click="historyPreview=null">Вернуться</button></div>
+      <p v-if="historicalVersion&&!candidateReady" class="version-page-diff" role="status">{{pageDiffText(historicalPageDiff)}}</p>
+      <p v-if="comparisonPageMissing" class="notice" role="status">Этой страницы нет в текущей версии. Показана только историческая версия.</p>
+      <p v-if="candidateReady&&candidatePageDiff" class="version-page-diff">{{pageDiffText(candidatePageDiff)}}</p>
       <div v-if="cinematic&&generating" class="waiting">
         <div class="progress-head"><div><span class="eyebrow">ГЕНЕРАЦИЯ САЙТА</span><h2>{{current.generation_status==='queued'?'В очереди':phaseIndex>=0?phases[phaseIndex]?.[1]:'Создание сайта'}}</h2></div><span class="elapsed">{{elapsed}}</span></div>
         <div v-if="progressKnown" class="progress-track" role="progressbar" aria-label="Завершённые этапы" :aria-valuenow="completedSteps" aria-valuemin="0" :aria-valuemax="phases.length"><span :style="{width:(completedSteps/phases.length*100)+'%'}"/></div>
@@ -833,4 +856,6 @@ function openPreview(){if(previewSrc.value)window.open(previewSrc.value.split('?
 .structure-row{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;min-width:0;border-bottom:1px solid var(--line);padding:6px 0}
 .structure-row strong{font-size:12px;overflow-wrap:anywhere;min-width:0}
 .structure-actions{display:flex;gap:4px;flex-wrap:wrap}.structure-actions button{padding:5px 8px}
+
+.version-pages{margin:8px 0;font-size:12px;overflow-wrap:anywhere}.version-pages summary{cursor:pointer}.version-pages ul{padding-left:18px;margin:6px 0}.version-page-diff{font-size:12px;margin:6px 12px;color:var(--muted);overflow-wrap:anywhere}
 </style>
