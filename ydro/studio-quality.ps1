@@ -173,7 +173,7 @@ $recoverableCheckpoint=($generationExit -in @(1,42,124)) -and
 if ($generationExit -ne 0 -and !$recoverableCheckpoint) {
     throw "AI generation failed ($generationExit); checkpoint, if any, preserved: $out"
 }
-$out = & (Join-Path $PSScriptRoot "studio-technical.ps1") -RunDirectory $out -Prompt $Prompt -Profile $Profile -AssetStyle $AssetStyle -MaxTechnicalRepairs $MaxTechnicalRepairs -ProgressFile $ProgressFile -ResultFile $ResultFile
+$out = & (Join-Path $PSScriptRoot "studio-technical.ps1") -RunDirectory $out -Prompt $Prompt -Profile $Profile -AssetStyle $AssetStyle -MaxTechnicalRepairs $MaxTechnicalRepairs -ProgressFile $ProgressFile -ResultFile $ResultFile -PagesJson $PagesJson
 $dist=Join-Path $out "dist"
 $report=Join-Path $out "quality-report"
 Write-StudioProgress $ProgressFile "visual-review"

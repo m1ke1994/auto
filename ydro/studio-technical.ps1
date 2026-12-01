@@ -5,7 +5,8 @@ param(
     [ValidateSet("realistic","stylized")][string]$AssetStyle="realistic",
     [ValidateRange(0,10)][int]$MaxTechnicalRepairs=0,
     [string]$ProgressFile="",
-    [string]$ResultFile=""
+    [string]$ResultFile="",
+    [string]$PagesJson=""
 )
 # This helper expects prebuilt trusted agent/builder/audit images.
 # Only stdout return value is the technically passed run directory.
@@ -23,6 +24,15 @@ function Write-RunPointer([string]$Directory) {
 }
 $run=(Resolve-Path -LiteralPath $RunDirectory).Path
 Write-RunPointer $run
+$expectedPages=@()
+if($PagesJson -and $PagesJson -ne '[]') {
+    try { $expectedPages=@(ConvertFrom-Json -InputObject $PagesJson) }
+    catch { throw "Invalid approved multipage plan: $($_.Exception.Message)" }
+    if($expectedPages.Count -lt 1 -or $expectedPages.Count -gt 5) { throw 'Approved multipage plan must contain 1 to 5 pages.' }
+    foreach($page in $expectedPages) {
+        if($page.slug -notmatch '^[a-z][a-z0-9-]{0,31}$' -or [string]::IsNullOrWhiteSpace([string]$page.title)) { throw "Invalid approved page: $($page.slug)" }
+    }
+}
 $compose=@("compose","--env-file",".env.studio.local","-p","tracknode20-agent","-f","docker-compose.openhands.yml")
 $prompt64=[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($Prompt))
 $checksPath=Join-Path $PSScriptRoot "docker/studio-agent/technical-checks.json"
@@ -85,8 +95,7 @@ for ($attempt=0; $attempt -le $MaxTechnicalRepairs; $attempt++) {
         } else {
             if (!(Test-Path -LiteralPath (Join-Path $dist "index.html") -PathType Leaf)) { throw "No built index.html; no paid repair: $run" }
             $pagePlanPath=Join-Path $source 'PAGES.json'
-            $expectedPages=@()
-            if(Test-Path -LiteralPath $pagePlanPath -PathType Leaf){
+            if(!$expectedPages.Count -and (Test-Path -LiteralPath $pagePlanPath -PathType Leaf)){
                 $parsedPages=Get-Content -LiteralPath $pagePlanPath -Raw -Encoding UTF8 | ConvertFrom-Json
                 if($parsedPages.slug -is [array]){
                     $expectedPages=@(for($pageIndex=0;$pageIndex -lt $parsedPages.slug.Count;$pageIndex++){
@@ -94,6 +103,8 @@ for ($attempt=0; $attempt -le $MaxTechnicalRepairs; $attempt++) {
                     })
                 } else {$expectedPages=@($parsedPages)}
                 if($expectedPages.Count -lt 1 -or $expectedPages.Count -gt 5){throw "Invalid multipage source manifest: $run"}
+            }
+            if($expectedPages.Count){
                 if(!(Test-Path -LiteralPath (Join-Path $dist 'tn-pages-contract.json') -PathType Leaf)){throw "Built multipage manifest missing: $run"}
                 foreach($p in @($expectedPages)){
                     $slug=[string]$p.slug
