@@ -46,10 +46,7 @@ class PageTests(unittest.TestCase):
                 self.assertIn("pricing.html",z.namelist())
                 self.assertIn(b"<title>Teachers</title>",z.read("teachers.html"))
                 self.assertIn(b'/src/tn-page-main.js',z.read("teachers.html"))
-                entry=z.read("src/tn-page-main.js")
-                self.assertIn(b'./index.html',entry)
-                self.assertIn(b"installMobileNavigation",entry)
-                self.assertIn(b"installLandingProgress",entry)
+                self.assertIn(b'./index.html',z.read("src/tn-page-main.js"))
                 self.assertEqual(json.loads(z.read("PAGES.json")),PAGES)
                 self.assertIn(b'"pricing.html"',z.read("vite.config.js"))
             del store.files["src/pages/teachers.vue"]

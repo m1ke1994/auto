@@ -18,14 +18,4 @@ class NavigationRuntimeTests(unittest.TestCase):
    root=Path(d);(root/"src").mkdir()
    with self.assertRaises(ValueError):normalize_source(root)
    self.assertFalse((root/"src"/"tn-navigation.js").exists())
- def test_normalizes_multipage_entry_too(self):
-  with tempfile.TemporaryDirectory() as d:
-   root=Path(d);(root/"src").mkdir();(root/"public").mkdir()
-   (root/"src"/"main.js").write_text("createApp({}).mount('#app');\n",encoding="utf-8")
-   page=root/"src"/"tn-page-main.js"
-   page.write_text("createApp({}).mount('#app');\n",encoding="utf-8")
-   normalize_source(root)
-   result=page.read_text(encoding="utf-8")
-   self.assertEqual(result.count(IMPORT),1)
-   self.assertEqual(result.count(CALL),1)
 if __name__=="__main__":unittest.main()

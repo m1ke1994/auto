@@ -5,8 +5,7 @@ import shutil
 import zipfile
 from .manual_edit import read_source, fingerprint, public_fields, apply_changes, ManualEditError
 from .section_catalog import available_sections, valid_scope
-from .page_catalog import validate_pages, verify_built_pages, read_built_page_plan
-from .site_planner import plan_site
+from .page_catalog import validate_pages, verify_built_pages
 from pathlib import Path
 from django.conf import settings
 from django.contrib.auth import get_user_model
@@ -185,6 +184,8 @@ class ProjectInput(serializers.Serializer):
             attrs["site_type"] = "multipage" if attrs["pages"] else "landing"
         if attrs["site_type"] == "landing" and attrs["pages"]:
             raise serializers.ValidationError({"pages":"Landing page не может содержать отдельные маршруты."})
+        if attrs["site_type"] == "multipage" and not attrs["pages"]:
+            raise serializers.ValidationError({"pages":"Multi-page website требует хотя бы одну дополнительную страницу."})
         if attrs["pages"] and attrs["engine"]!="cinematic":
             raise serializers.ValidationError({"pages":"Многостраничный режим доступен для полноценного сайта."})
         return attrs
@@ -253,10 +254,6 @@ class Projects(StudioView):
         require_model=values.pop("require_model")
         engine=values["engine"]
         if engine=="cinematic":
-            if values["site_type"] == "landing":
-                values["pages"] = []
-            elif not values["pages"]:
-                values["pages"] = plan_site(values["name"], values["prompt"], values["site_type"])
             if not getattr(settings,"STUDIO_CINEMATIC_ENABLED",False):
                 return Response({"detail":"Кинематографический движок не запущен локально."},status=503)
             health=worker_health()
@@ -277,9 +274,6 @@ class Projects(StudioView):
                 return Response(project_data(p,True),status=202)
         values.pop("engine",None)
         values.pop("pages",None)
-        # site_type is persisted on Project, but the legacy deterministic
-        # quick generator only accepts name/prompt/style/instruction fields.
-        values.pop("site_type",None)
         contacts=values.pop("contacts",{})
         if contacts:
             return Response({"detail":"Контактная группа доступна в Cinematic Engine."},status=400)
@@ -499,17 +493,12 @@ class BlockDecision(StudioView):
             previous=p.versions.filter(run_directory=e.base_run).first()
             if not previous or not verify_version(previous):
                 return Response({"detail":"Исходная сборка недоступна или её файлы изменены."},status=409)
-            previous_pages=read_built_page_plan(run_dist(e.base_run))
-            if previous_pages is None:
-                return Response({"detail":"Структура предыдущей версии недоступна."},status=409)
-            p.pages=previous_pages
-            p.site_type="multipage" if previous_pages else "landing"
             p.run_directory=e.base_run
             p.generation_stage=e.base_stage
             e.decision="rolled_back"
         else:
             return Response({"detail":"Версия уже изменена или действие недоступно."},status=409)
-        p.save(update_fields=["run_directory","generation_stage","pages","site_type","updated_at"])
+        p.save(update_fields=["run_directory","generation_stage","updated_at"])
         e.save(update_fields=["decision"])
         if action=="accept":
             record_version(p,kind="accepted",instruction=e.instruction,edit=e)
@@ -552,14 +541,11 @@ class VersionRestore(StudioView):
                 or any(edit_state(e)["status"] == "complete"
                        for e in p.block_edits.filter(decision="pending"))):
             return Response({"detail": "Сначала завершите, примите или отклоните активную правку."}, status=409)
-        target_pages=read_built_page_plan(run_dist(target.run_directory))
-        if target_pages is None or not verify_version(target):
+        if not verify_version(target) or not verify_built_pages(run_dist(target.run_directory),p.pages):
             return Response({"detail": "Сборка или архив версии недоступны либо не прошли проверку целостности."}, status=409)
         p.run_directory = target.run_directory
         p.generation_stage = target.generation_stage
-        p.pages = target_pages
-        p.site_type = "multipage" if target_pages else "landing"
-        p.save(update_fields=["run_directory", "generation_stage", "pages", "site_type", "updated_at"])
+        p.save(update_fields=["run_directory", "generation_stage", "updated_at"])
         record_version(p, kind="restored", restored_from=target)
         return Response(project_data(p, True))
 

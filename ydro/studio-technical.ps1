@@ -3,10 +3,9 @@ param(
     [Parameter(Mandatory=$true)][string]$Prompt,
     [ValidateSet("standard","premium","cinema")][string]$Profile="cinema",
     [ValidateSet("realistic","stylized")][string]$AssetStyle="realistic",
-    [ValidateRange(0,10)][int]$MaxTechnicalRepairs=0,
+    [ValidateRange(0,3)][int]$MaxTechnicalRepairs=0,
     [string]$ProgressFile="",
-    [string]$ResultFile="",
-    [string]$PagesJson=""
+    [string]$ResultFile=""
 )
 # This helper expects prebuilt trusted agent/builder/audit images.
 # Only stdout return value is the technically passed run directory.
@@ -24,15 +23,6 @@ function Write-RunPointer([string]$Directory) {
 }
 $run=(Resolve-Path -LiteralPath $RunDirectory).Path
 Write-RunPointer $run
-$expectedPages=@()
-if($PagesJson -and $PagesJson -ne '[]') {
-    try { $expectedPages=@(ConvertFrom-Json -InputObject $PagesJson) }
-    catch { throw "Invalid approved multipage plan: $($_.Exception.Message)" }
-    if($expectedPages.Count -lt 1 -or $expectedPages.Count -gt 5) { throw 'Approved multipage plan must contain 1 to 5 pages.' }
-    foreach($page in $expectedPages) {
-        if($page.slug -notmatch '^[a-z][a-z0-9-]{0,31}$' -or [string]::IsNullOrWhiteSpace([string]$page.title)) { throw "Invalid approved page: $($page.slug)" }
-    }
-}
 $compose=@("compose","--env-file",".env.studio.local","-p","tracknode20-agent","-f","docker-compose.openhands.yml")
 $prompt64=[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($Prompt))
 $checksPath=Join-Path $PSScriptRoot "docker/studio-agent/technical-checks.json"
@@ -49,6 +39,7 @@ foreach($check in $parsedChecks){
 if ($repairableChecks.Count -lt 10 -or $repairableChecks -notcontains "rendered" -or $repairableChecks -notcontains "heroFilm") {
     throw "Shared technical-repair allowlist is invalid: $checksPath"
 }
+$repairedStages=@{}
 for ($attempt=0; $attempt -le $MaxTechnicalRepairs; $attempt++) {
     $archive=Join-Path $run "tracknode-agent-site.zip"
     $failure=Join-Path $run "technical-failure.json"
@@ -95,7 +86,8 @@ for ($attempt=0; $attempt -le $MaxTechnicalRepairs; $attempt++) {
         } else {
             if (!(Test-Path -LiteralPath (Join-Path $dist "index.html") -PathType Leaf)) { throw "No built index.html; no paid repair: $run" }
             $pagePlanPath=Join-Path $source 'PAGES.json'
-            if(!$expectedPages.Count -and (Test-Path -LiteralPath $pagePlanPath -PathType Leaf)){
+            $expectedPages=@()
+            if(Test-Path -LiteralPath $pagePlanPath -PathType Leaf){
                 $parsedPages=Get-Content -LiteralPath $pagePlanPath -Raw -Encoding UTF8 | ConvertFrom-Json
                 if($parsedPages.slug -is [array]){
                     $expectedPages=@(for($pageIndex=0;$pageIndex -lt $parsedPages.slug.Count;$pageIndex++){
@@ -103,8 +95,6 @@ for ($attempt=0; $attempt -le $MaxTechnicalRepairs; $attempt++) {
                     })
                 } else {$expectedPages=@($parsedPages)}
                 if($expectedPages.Count -lt 1 -or $expectedPages.Count -gt 5){throw "Invalid multipage source manifest: $run"}
-            }
-            if($expectedPages.Count){
                 if(!(Test-Path -LiteralPath (Join-Path $dist 'tn-pages-contract.json') -PathType Leaf)){throw "Built multipage manifest missing: $run"}
                 foreach($p in @($expectedPages)){
                     $slug=[string]$p.slug
@@ -191,7 +181,7 @@ for ($attempt=0; $attempt -le $MaxTechnicalRepairs; $attempt++) {
         }
     }
     [IO.File]::WriteAllText($failure,($diagnostic | ConvertTo-Json -Depth 40 -Compress),[Text.UTF8Encoding]::new($false))
-    if ($attempt -ge $MaxTechnicalRepairs) {
+    if ($attempt -ge $MaxTechnicalRepairs -or $repairedStages.ContainsKey([string]$diagnostic.stage)) {
         $summary=$diagnostic.stage
         if ($diagnostic.stage -eq "audit") {
             $summary=(@(foreach ($device in $diagnostic.audit.checks) {
@@ -208,8 +198,8 @@ for ($attempt=0; $attempt -le $MaxTechnicalRepairs; $attempt++) {
         }
         throw "TECHNICAL_REPAIR_LIMIT_REACHED [$summary]: $detail $run; previous versions preserved. No paid retry."
     }
-    # Repairs are bounded by the explicit total budget. A stage may recur
-    # when the previous repair made progress but exposed another failure.
+    # One paid repair per distinct stage, with a separate hard total cap.
+    $repairedStages[[string]$diagnostic.stage]=$true
     $next=(New-Item -ItemType Directory -Path (Join-Path (Split-Path -Parent $run) ("technical-repair-"+[guid]::NewGuid().ToString("N")))).FullName
     Write-Host "TECHNICAL_REPAIR_ATTEMPT: $($attempt+1)/$MaxTechnicalRepairs; stage=$($diagnostic.stage)"
     Write-Host "TECHNICAL_REPAIR_OUTPUT: $next"

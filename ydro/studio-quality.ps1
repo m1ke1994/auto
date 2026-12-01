@@ -6,7 +6,7 @@ param(
     [switch]$RebuildImages,
     [switch]$AllowVisualWarnings,
     [ValidateRange(0,1)][int]$MaxRepairs=0,
-    [ValidateRange(0,10)][int]$MaxTechnicalRepairs=3,
+    [ValidateRange(0,3)][int]$MaxTechnicalRepairs=3,
     [ValidateSet("auto","immersive","product","split","cinematic","editorial","environment")][string]$HeroMode="auto",
     [switch]$RequireModel,
     [string]$PreflightDirectory="",
@@ -173,7 +173,7 @@ $recoverableCheckpoint=($generationExit -in @(1,42,124)) -and
 if ($generationExit -ne 0 -and !$recoverableCheckpoint) {
     throw "AI generation failed ($generationExit); checkpoint, if any, preserved: $out"
 }
-$out = & (Join-Path $PSScriptRoot "studio-technical.ps1") -RunDirectory $out -Prompt $Prompt -Profile $Profile -AssetStyle $AssetStyle -MaxTechnicalRepairs $MaxTechnicalRepairs -ProgressFile $ProgressFile -ResultFile $ResultFile -PagesJson $PagesJson
+$out = & (Join-Path $PSScriptRoot "studio-technical.ps1") -RunDirectory $out -Prompt $Prompt -Profile $Profile -AssetStyle $AssetStyle -MaxTechnicalRepairs $MaxTechnicalRepairs -ProgressFile $ProgressFile -ResultFile $ResultFile
 $dist=Join-Path $out "dist"
 $report=Join-Path $out "quality-report"
 Write-StudioProgress $ProgressFile "visual-review"
