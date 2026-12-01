@@ -274,6 +274,9 @@ class Projects(StudioView):
                 return Response(project_data(p,True),status=202)
         values.pop("engine",None)
         values.pop("pages",None)
+        # site_type is persisted on Project, but the legacy deterministic
+        # quick generator only accepts name/prompt/style/instruction fields.
+        values.pop("site_type",None)
         contacts=values.pop("contacts",{})
         if contacts:
             return Response({"detail":"Контактная группа доступна в Cinematic Engine."},status=400)
