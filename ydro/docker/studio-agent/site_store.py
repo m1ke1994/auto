@@ -95,6 +95,12 @@ class SiteStore:
         for name in ("SceneCarousel","SceneStory"):
             if not re.search(r"<"+name+r"\b",source) or not re.search(r"import\s+"+name+r"\s+from\s+['\"][^'\"]*/"+name+r"\.vue['\"]",source):
                 issues.append("Import and render trusted "+name+" in a middle chapter.")
+            elif not any(
+                re.search(r"<[^>]+(?:data-tn-section|data-tn-scene)=[\"'][^\"']+[\"']", content)
+                and re.search(r"<"+name+r"\b", content)
+                for content in self.files.values()
+            ):
+                issues.append(name+" must be rendered inside a themed data-tn-section/data-tn-scene container.")
         return issues
 
     def model_issues(self):
