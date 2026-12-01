@@ -46,7 +46,7 @@ if ($LASTEXITCODE -ne 0) {
     }
     throw $message
 }
-$passed=& (Join-Path $PSScriptRoot 'studio-technical.ps1') -RunDirectory $out -Prompt $Job.prompt -Profile $Job.profile -MaxTechnicalRepairs 0 -ProgressFile $ProgressFile
+$passed=& (Join-Path $PSScriptRoot 'studio-technical.ps1') -RunDirectory $out -Prompt $Job.prompt -Profile $Job.profile -MaxTechnicalRepairs 2 -ProgressFile $ProgressFile
 Write-StudioProgress $ProgressFile 'finalizing'
 [IO.File]::WriteAllText((Join-Path $passed 'studio-result.json'),'{"status":"skipped","score":null,"threshold":85,"technical_passed":true}',[Text.UTF8Encoding]::new($false))
 [IO.File]::WriteAllText($ResultFile,$passed,[Text.UTF8Encoding]::new($false))
