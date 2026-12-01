@@ -14,7 +14,10 @@ export function createCapture(report,{now=Date.now,budgetMs=240000,timeouts=[300
       const started=now();
       try{
         log('AUDIT_SCREENSHOT: '+file+' attempt='+record.attempts+' timeout='+timeout);
-        await page.screenshot({path:'/report/'+file,timeout});
+        // Freeze compositor work while capturing. This prevents a cinematic
+        // hero's continuous animation from starving Playwright's screenshot
+        // font/layout wait, while keeping the screenshot itself mandatory.
+        await page.screenshot({path:'/report/'+file,timeout,animations:'disabled',caret:'hide'});
         record.ok=true;
         break;
       }catch(e){

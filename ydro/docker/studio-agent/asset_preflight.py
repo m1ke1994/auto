@@ -215,7 +215,10 @@ def prepare(args):
     if args.asset_query:
         queries=normalize_queries(args.asset_query)
         require(bool(queries),"Manual asset query must contain English keywords.")
-        plan={"mode":args.hero if args.hero!="auto" else "product","subject":(args.asset_subject or queries[0]).strip()[:160],"queries":queries,"required":True,"use_model":True,"direction":"Follow the original business brief, create a distinctive composition, preserve readable typography and vary each section."}
+        # The UI's explicit require-model flag is the source of truth.  A
+        # manually supplied query identifies a useful optional asset too; it
+        # must not silently turn an optional generation into a hard 3D gate.
+        plan={"mode":args.hero if args.hero!="auto" else "product","subject":(args.asset_subject or queries[0]).strip()[:160],"queries":queries,"required":bool(args.require_model),"use_model":True,"direction":"Follow the original business brief, create a distinctive composition, preserve readable typography and vary each section."}
         require(bool(plan["subject"]),"Manual asset subject missing.")
         print("ASSET_PLAN: manual; no planner API request",flush=True)
     else:

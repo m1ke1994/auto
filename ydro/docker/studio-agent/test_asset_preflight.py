@@ -58,6 +58,26 @@ class PreflightTests(unittest.TestCase):
         self.assertTrue(plan["use_model"])
         self.assertFalse(plan["required"])
 
+    def test_manual_asset_query_respects_optional_model_flag(self):
+        import argparse
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        import asset_preflight as preflight
+        with tempfile.TemporaryDirectory() as tmp, patch.object(preflight,"ROOT",Path(tmp)):
+            args=argparse.Namespace(
+                brief="A coffee shop landing page", exclude_model_id=[], asset_query=["coffee cup"],
+                asset_subject="coffee cup", hero="auto", profile="standard", style="realistic",
+                require_model=False,
+            )
+            with patch.object(preflight,"dump") as dump:
+                with patch.object(preflight,"SketchfabLibrary") as sketch_cls:
+                    sketch_cls.return_value.enabled=False
+                    preflight.prepare(args)
+            plan=dump.call_args_list[0].args[1]
+            self.assertTrue(plan["use_model"])
+            self.assertFalse(plan["required"])
+
     def test_normalize_harmless_format_variations(self):
         data={"mode":" Immersive ","subject":"car","queries":["realistic sports car (PBR)","car/coupe","extra query"],"required":"true","use_model":True,"direction":"A distinctive editorial composition. "*30,"extra":"ignored"}
         plan=validate_plan(data)
