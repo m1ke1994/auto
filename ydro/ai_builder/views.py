@@ -5,7 +5,7 @@ import shutil
 import zipfile
 from .manual_edit import read_source, fingerprint, public_fields, apply_changes, ManualEditError
 from .section_catalog import available_sections, valid_scope
-from .page_catalog import validate_pages, verify_built_pages
+from .page_catalog import validate_pages, verify_built_pages, read_built_page_plan
 from pathlib import Path
 from django.conf import settings
 from django.contrib.auth import get_user_model
@@ -496,12 +496,17 @@ class BlockDecision(StudioView):
             previous=p.versions.filter(run_directory=e.base_run).first()
             if not previous or not verify_version(previous):
                 return Response({"detail":"Исходная сборка недоступна или её файлы изменены."},status=409)
+            previous_pages=read_built_page_plan(run_dist(e.base_run))
+            if previous_pages is None:
+                return Response({"detail":"Структура предыдущей версии недоступна."},status=409)
+            p.pages=previous_pages
+            p.site_type="multipage" if previous_pages else "landing"
             p.run_directory=e.base_run
             p.generation_stage=e.base_stage
             e.decision="rolled_back"
         else:
             return Response({"detail":"Версия уже изменена или действие недоступно."},status=409)
-        p.save(update_fields=["run_directory","generation_stage","updated_at"])
+        p.save(update_fields=["run_directory","generation_stage","pages","site_type","updated_at"])
         e.save(update_fields=["decision"])
         if action=="accept":
             record_version(p,kind="accepted",instruction=e.instruction,edit=e)
@@ -544,11 +549,14 @@ class VersionRestore(StudioView):
                 or any(edit_state(e)["status"] == "complete"
                        for e in p.block_edits.filter(decision="pending"))):
             return Response({"detail": "Сначала завершите, примите или отклоните активную правку."}, status=409)
-        if not verify_version(target) or not verify_built_pages(run_dist(target.run_directory),p.pages):
+        target_pages=read_built_page_plan(run_dist(target.run_directory))
+        if target_pages is None or not verify_version(target):
             return Response({"detail": "Сборка или архив версии недоступны либо не прошли проверку целостности."}, status=409)
         p.run_directory = target.run_directory
         p.generation_stage = target.generation_stage
-        p.save(update_fields=["run_directory", "generation_stage", "updated_at"])
+        p.pages = target_pages
+        p.site_type = "multipage" if target_pages else "landing"
+        p.save(update_fields=["run_directory", "generation_stage", "pages", "site_type", "updated_at"])
         record_version(p, kind="restored", restored_from=target)
         return Response(project_data(p, True))
 
