@@ -60,7 +60,7 @@ class Images(HTMLParser):
         value = pairs[key]
         if not isinstance(value, str) or not value.strip() or len(value) > 250:
             return
-        if key != "src" and not (re.fullmatch(r"[A-Za-z_$][A-Za-z0-9_$]*", value) or re.fullmatch(r"'\./tn-editor-media/[0-9a-f]{64}\.webp'", value)):
+        if key != "src" and not (re.fullmatch(r"[A-Za-z_$][A-Za-z0-9_$]*", value) or re.fullmatch(r"\./tn-editor-media/[0-9a-f]{64}\.webp", value)):
             return
         if key == "src" and not (value.startswith(("./", "../", "/")) and not value.startswith("//")):
             return
@@ -113,8 +113,55 @@ def image_catalog(files):
     return result
 
 
+def dynamic_image_catalog(files):
+    """Find literal image entries in small Vue data arrays used by galleries.
+
+    Gallery components receive ``item.image`` rather than a literal ``img
+    src``.  The editor must expose the object entry, not the shared component
+    implementation, so replacing one collection item cannot alter the 3D
+    model or every gallery using the same renderer.
+    """
+    result=[]
+    imported={}
+    for name,value in sorted(files.items()):
+        if not name.startswith("src/") or not name.endswith(".vue") or len(value)>64000:
+            continue
+        source=value.decode("utf-8")
+        for match in re.finditer(r"import\s+([A-Za-z_$][A-Za-z0-9_$]*)\s+from\s+(['\"])\./media/([^'\"]+)\2",source):
+            imported[match.group(1)]=("src/media/"+match.group(3),name)
+        for array in re.finditer(r"const\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*=\s*\[([\s\S]{0,48000}?)\n\s*\]",source):
+            array_name=array.group(1).lower()
+            section="services" if (array_name.startswith("collection") or any(word in array_name for word in ("gallery","portfolio"))) else "benefits" if ("story" in array_name or "chapter" in array_name) else "content"
+            body_start=array.start(2)
+            for item in re.finditer(r"\{([^{}]{0,12000})\}",array.group(2)):
+                body=item.group(1)
+                image=re.search(r"\bimage\s*:\s*([A-Za-z_$][A-Za-z0-9_$]*)",body)
+                if not image or image.group(1) not in imported:
+                    continue
+                alt=re.search(r"\balt\s*:\s*(['\"])(.*?)\1",body,re.S)
+                item_start=body_start+item.start(1)
+                image_start=body_start+item.start(1)+image.start(1)
+                image_end=body_start+item.start(1)+image.end(1)
+                alt_start=alt_end=None
+                if alt:
+                    alt_start=body_start+item.start(1)+alt.start(2)
+                    alt_end=body_start+item.start(1)+alt.end(2)
+                path=imported[image.group(1)][0]
+                page_match=re.fullmatch(r"src/pages/([a-z][a-z0-9-]{0,31})\.vue",name)
+                entry={"file":name,"start":image_start,"end":image_end,"source":path,
+                       "variable":image.group(1),"section":section,"alt":alt.group(2) if alt else "",
+                       "page":page_match.group(1) if page_match else "home" if name=="src/App.vue" else "shared",
+                       "dynamic":True,"alt_start":alt_start,"alt_end":alt_end}
+                entry["id"]=hashlib.sha256(f'{name}:{image_start}:{image_end}:{image.group(1)}'.encode()).hexdigest()[:32]
+                result.append(entry)
+                if len(result)>=MAX_IMAGES:
+                    return result
+    return result
+
+
 def public_images(files):
-    return [{key:item[key] for key in ("id", "alt", "section", "page", "source")} for item in image_catalog(files)]
+    items=image_catalog(files)+dynamic_image_catalog(files)
+    return [{key:item.get(key, "") for key in ("id", "alt", "section", "page", "source")} for item in items[:MAX_IMAGES]]
 
 
 def sanitize_image(encoded):
@@ -151,28 +198,47 @@ def sanitize_image(encoded):
 def replace_image(files, change):
     if not isinstance(change, dict) or set(change) != {"id", "text", "image_b64"}:
         raise ValueError("Invalid image change")
-    target = next((item for item in image_catalog(files) if item["id"] == change["id"]), None)
+    all_images=image_catalog(files)+dynamic_image_catalog(files)
+    target = next((item for item in all_images if item["id"] == change["id"]), None)
     alt = change["text"]
     if not target or not isinstance(alt, str) or not 2 <= len(alt.strip()) <= 500 or any(c in "{}" or ord(c) < 32 or ord(c) == 127 for c in alt):
         raise ValueError("Invalid image field or alternative text")
     data = sanitize_image(change["image_b64"])
-    filename = "tn-editor-media/" + hashlib.sha256(data).hexdigest() + ".webp"
+    digest=hashlib.sha256(data).hexdigest()
+    filename = "tn-editor-media/" + digest + ".webp"
     path = "public/" + filename
-    opening = target["opening"]
+    if target.get("dynamic"):
+        path="src/media/tn-editor-"+digest+".webp"
     replacements = []
-    start, end = target["spans"][target["key"]]
-    replacements.append((start, end, ' :src="\'./' + filename + '\'"'))
-    alt_attr = ' alt="' + escape(alt.strip(), quote=True) + '"'
-    if "alt" in target["spans"]:
-        start, end = target["spans"]["alt"]
-        replacements.append((start, end, alt_attr))
+    if target.get("dynamic"):
+        source=files[target["file"]].decode("utf-8")
+        replacements=[(target["start"],target["end"],"tnEditorMedia"+digest[:12])]
+        if target.get("alt_start") is not None:
+            replacements.append((target["alt_start"],target["alt_end"],escape(alt.strip(),quote=True)))
+        else:
+            raise ValueError("Gallery image is missing a literal alt field")
+        last_import=max((m.end() for m in re.finditer(r"^import\s+[^\n]+",source,re.M)),default=0)
+        import_line="\nimport tnEditorMedia"+digest[:12]+" from './media/tn-editor-"+digest+".webp'"
+        replacements.append((last_import,last_import,import_line))
+        edited=source
+        for left,right,value in sorted(replacements,reverse=True):
+            edited=edited[:left]+value+edited[right:]
     else:
-        end = re.search(r"\s*/?>$", opening).start()
-        replacements.append((end, end, alt_attr))
-    for start, end, value in sorted(replacements, reverse=True):
-        opening = opening[:start] + value + opening[end:]
-    source = files[target["file"]].decode("utf-8")
-    edited = (source[:target["start"]] + opening + source[target["end"]:]).encode("utf-8")
+        opening = target["opening"]
+        start, end = target["spans"][target["key"]]
+        replacements.append((start, end, ' :src="\'./' + filename + '\'"'))
+        alt_attr = ' alt="' + escape(alt.strip(), quote=True) + '"'
+        if "alt" in target["spans"]:
+            start, end = target["spans"]["alt"]
+            replacements.append((start, end, alt_attr))
+        else:
+            end = re.search(r"\s*/?>$", opening).start()
+            replacements.append((end, end, alt_attr))
+        source = files[target["file"]].decode("utf-8")
+        for start, end, value in sorted(replacements, reverse=True):
+            opening = opening[:start] + value + opening[end:]
+        edited = source[:target["start"]] + opening + source[target["end"]:]
+    edited = edited.encode("utf-8")
     if len(edited) > 64000:
         raise ValueError("Edited component exceeds limit")
     result = {**files, target["file"]:edited, path:data}

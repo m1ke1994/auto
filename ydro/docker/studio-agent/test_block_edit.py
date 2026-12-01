@@ -45,9 +45,20 @@ class BlockEditTests(unittest.TestCase):
                 patch(self.files,"home",{"markup":markup,"rules":[{"selector":selector,"declarations":"color:red","mobile":False}]})
 
     def test_safe_failure_reason(self):
-        from block_edit import BlockEditError, failure_detail
+        from block_edit import BlockEditError, failure_detail, normalize_patch_response
         self.assertEqual(failure_detail(BlockEditError("Outer tag attributes changed")),"Outer tag attributes changed")
         self.assertEqual(failure_detail(ValueError("secret response content")),"ValueError")
+
+    def test_patch_response_normalizes_only_unambiguous_format(self):
+        from block_edit import BlockEditError, normalize_patch_response
+        normalized=normalize_patch_response({"markup":self.home,"rules":[
+            {"selector":"h1","declarations":"color:red"},
+            {"selector":"p","declarations":"color:blue","media":"mobile"},
+        ]})
+        self.assertEqual(normalized["rules"][0]["mobile"],False)
+        self.assertEqual(normalized["rules"][1]["mobile"],True)
+        with self.assertRaisesRegex(BlockEditError,"rule 0"):
+            normalize_patch_response({"markup":self.home,"rules":[{"selector":"h1","declarations":"x","media":"tablet"}]})
 
     def test_root_class_selector_targets_root_not_descendant(self):
         home=self.home.replace('data-tn-section="home">','data-tn-section="home" class="hero opening">')

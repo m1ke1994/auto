@@ -63,6 +63,41 @@ def failure_detail(exc):
     return type(exc).__name__
 
 
+def normalize_patch_response(value):
+    """Normalize only unambiguous provider formatting omissions.
+
+    This is deliberately not a repair of markup or CSS semantics: the strict
+    validator below remains authoritative. Provider responses may omit the
+    optional mobile flag, or use the documented ``media`` alias; everything
+    else is rejected with a bounded, safe diagnostic.
+    """
+    if not isinstance(value, dict) or set(value) != {"markup", "rules"}:
+        raise BlockEditError("Response must contain only markup and rules")
+    rules=value["rules"]
+    if not isinstance(rules, list) or len(rules)>32:
+        raise BlockEditError("rules must be an array with at most 32 entries")
+    normalized=[]
+    for index, rule in enumerate(rules):
+        if not isinstance(rule, dict):
+            raise BlockEditError(f"rule {index}: expected an object")
+        allowed={"selector","declarations","mobile","media"}
+        if set(rule)-allowed or "selector" not in rule or "declarations" not in rule:
+            raise BlockEditError(f"rule {index}: expected selector, declarations and optional mobile")
+        item={"selector":rule["selector"],"declarations":rule["declarations"]}
+        if "mobile" in rule and "media" in rule:
+            raise BlockEditError(f"rule {index}: provide mobile, not both mobile and media")
+        if "media" in rule:
+            if rule["media"] not in ("desktop","mobile"):
+                raise BlockEditError(f"rule {index}: media must be desktop or mobile")
+            item["mobile"]=rule["media"]=="mobile"
+        else:
+            item["mobile"]=rule.get("mobile",False)
+        if type(item["mobile"]) is not bool:
+            raise BlockEditError(f"rule {index}: mobile must be boolean")
+        normalized.append(item)
+    return {"markup":value["markup"],"rules":normalized}
+
+
 class Roots(HTMLParser):
     def __init__(self, source, block):
         super().__init__(convert_charrefs=False)
@@ -729,26 +764,44 @@ def main():
     context={"block":block,"instruction":instruction,"markup":old,"component_context":sources[name][:64000],"css":files["src/style.css"].decode()[:64000],"upgrade_motion":job.get("upgrade_motion",False)}
     set_stage("ai_request")
     print("BLOCK_EDIT_AI_REQUEST",flush=True)
-    with requests.post("https://api.deepseek.com/chat/completions",headers={"Authorization":"Bearer "+key},json={"model":model,"messages":[{"role":"system","content":system},{"role":"user","content":json.dumps(context,ensure_ascii=False)}],"thinking":{"type":"disabled"},"response_format":{"type":"json_object"},"max_tokens":8000},timeout=(15,210),allow_redirects=False) as r:
-        print("BLOCK_EDIT_HTTP_STATUS: "+str(r.status_code),flush=True)
-        if r.status_code!=200:
-            raise BlockEditError("AI provider HTTP "+str(r.status_code))
-        set_stage("decode_response")
-        data=r.json()
-    if not isinstance(data,dict):
-        raise BlockEditError("Invalid provider response")
-    usage=data.get("usage")
-    if isinstance(usage,dict):
-        print("BLOCK_EDIT_USAGE: "+json.dumps({k:usage[k] for k in ("prompt_tokens","completion_tokens","total_tokens") if type(usage.get(k)) is int}),flush=True)
-    choice=data["choices"][0]
-    finish=choice.get("finish_reason")
-    if finish!="stop":
-        reason=finish if finish in ("length","content_filter","tool_calls","insufficient_system_resource") else "unknown"
-        raise BlockEditError("Incomplete AI patch: "+reason)
-    set_stage("decode_patch")
-    response=json.loads(choice["message"]["content"])
+    def request_patch(correction=""):
+        user_context=dict(context)
+        if correction:
+            user_context["validation_correction"]=correction
+        with requests.post("https://api.deepseek.com/chat/completions",headers={"Authorization":"Bearer "+key},json={"model":model,"messages":[{"role":"system","content":system},{"role":"user","content":json.dumps(user_context,ensure_ascii=False)}],"thinking":{"type":"disabled"},"response_format":{"type":"json_object"},"max_tokens":8000},timeout=(15,210),allow_redirects=False) as r:
+            print("BLOCK_EDIT_HTTP_STATUS: "+str(r.status_code),flush=True)
+            if r.status_code!=200:
+                raise BlockEditError("AI provider HTTP "+str(r.status_code))
+            set_stage("decode_response")
+            data=r.json()
+        if not isinstance(data,dict) or not isinstance(data.get("choices"),list) or not data["choices"]:
+            raise BlockEditError("Provider response has no choices")
+        usage=data.get("usage")
+        if isinstance(usage,dict):
+            print("BLOCK_EDIT_USAGE: "+json.dumps({k:usage[k] for k in ("prompt_tokens","completion_tokens","total_tokens") if type(usage.get(k)) is int}),flush=True)
+        choice=data["choices"][0]
+        finish=choice.get("finish_reason")
+        if finish!="stop":
+            reason=finish if finish in ("length","content_filter","tool_calls","insufficient_system_resource") else "unknown"
+            raise BlockEditError("Incomplete AI patch: "+reason)
+        set_stage("decode_patch")
+        try:
+            return normalize_patch_response(json.loads(choice["message"]["content"]))
+        except (KeyError,TypeError,json.JSONDecodeError) as exc:
+            raise BlockEditError("Provider response is not valid patch JSON") from exc
+
+    response=request_patch()
     STAGE="validate_patch"
-    result=patch(files,block,response,job.get("upgrade_motion") is True)
+    try:
+        result=patch(files,block,response,job.get("upgrade_motion") is True)
+    except BlockEditError as exc:
+        # One corrective request is enough to fix an ambiguous provider format;
+        # semantic/security failures remain terminal and never weaken validation.
+        detail=f"{type(exc).__name__}: {str(exc)[:240]}"
+        print("BLOCK_EDIT_CORRECTIVE_REQUEST: "+detail,flush=True)
+        response=request_patch("The previous patch failed validation: "+detail+". Return the same requested edit in the exact safe JSON schema; do not broaden markup, selectors, assets or protected bindings.")
+        STAGE="validate_corrected_patch"
+        result=patch(files,block,response,job.get("upgrade_motion") is True)
     STAGE="write_archive"
     write_candidate(result)
     print("BLOCK_EDIT_SOURCE_READY",flush=True)

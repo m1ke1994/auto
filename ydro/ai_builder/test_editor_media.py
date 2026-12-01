@@ -52,6 +52,19 @@ class EditorMediaTests(unittest.TestCase):
         Image.new('RGB',(32,32),'blue').save(buf,format='GIF')
         with self.assertRaises(ValueError):
             sanitize_image(base64.b64encode(buf.getvalue()).decode())
+
+    def test_gallery_item_replacement_isolated_to_selected_object(self):
+        source=b'''<script setup>\nimport first from './media/first.webp'\nimport second from './media/second.webp'\nconst collectionItems = [\n  { title: 'One', image: first, alt: 'First watch' },\n  { title: 'Two', image: second, alt: 'Second watch' }\n]\n</script><template><section id="services" data-tn-section="services"><img v-for="item in collectionItems" :src="item.image" :alt="item.alt" /></section></template>'''
+        files={'src/App.vue':source,'src/media/first.webp':b'old','src/media/second.webp':b'old2'}
+        fields=public_images(files)
+        self.assertEqual(len(fields),2)
+        self.assertEqual(fields[0]['section'],'services')
+        updated=replace_image(files,{'id':fields[0]['id'],'text':'New first watch','image_b64':self.encoded()})
+        text=updated['src/App.vue'].decode()
+        self.assertIn("image: tnEditorMedia",text)
+        self.assertIn("image: second",text)
+        self.assertIn("alt: 'New first watch'",text)
+        self.assertEqual(len([k for k in updated if k.startswith('src/media/tn-editor-')]),1)
         buf=io.BytesIO()
         Image.new('RGB',(4097,16),'blue').save(buf,format='PNG')
         with self.assertRaises(ValueError):
