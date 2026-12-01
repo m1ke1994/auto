@@ -40,6 +40,8 @@ def state(edit):
             expected_pages=base_pages if base_pages is not None else edit.project.pages
             if not dist or name==edit.base_run or not name.startswith("block-edit-") or not verify_built_pages(dist,expected_pages):
                 return {**default,"status":"failed","error":"Candidate build missing"}
+            if base_pages is not None and read_built_page_plan(dist)!=expected_pages:
+                return {**default,"status":"failed","error":"Candidate page plan differs from its base"}
             try:
                 meta=json.loads((dist.parent/"studio-result.json").read_text(encoding="utf-8"))
             except (OSError,ValueError,TypeError):
