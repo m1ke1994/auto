@@ -10,8 +10,9 @@ const deletedProjectIds=ref(new Set())
 const publicContacts=ref({phone:'',email:'',address:'',yandex_map:''})
 const engine=ref('cinematic'), style=ref('auto'), assetStyle=ref('realistic'), heroMode=ref('auto'), requireModel=ref(false)
 const siteKind=ref('landing'), pagePlan=ref([]), previewPage=ref('home')
-const newPage=()=>({slug:'',title:''})
+// New structures are planned from the description by the backend planner.
 const multiUnavailable=computed(()=>config.value.worker?.required&&!config.value.worker?.multipage_available)
+/* legacy manual page-plan validation retained only for old edit state; new creation is planner-driven
 const pagePlanError=computed(()=>{
   if(engine.value!=='cinematic'||siteKind.value!=='multipage')return ''
   const rows=pagePlan.value
@@ -20,10 +21,14 @@ const pagePlanError=computed(()=>{
   if(new Set(rows.map(p=>p.slug)).size!==rows.length||new Set(rows.map(p=>p.title.trim().toLowerCase())).size!==rows.length)return 'Названия и адреса страниц не должны повторяться.'
   return ''
 })
+})
+*/
+const pagePlanError=computed(()=> '')
 const previewPages=computed(()=>previewPageList(current.value?.pages,historicalVersion.value,candidateReady.value?blockEdit.value:null,compareVersion.value))
 const effectivePreviewPage=computed(()=>safePreviewPage(previewPages.value,previewPage.value))
 function chooseKind(kind){
   siteKind.value=kind
+  return
   if(kind==='multipage'&&!pagePlan.value.length)pagePlan.value=[{slug:'about-us',title:'О компании'},{slug:'services-list',title:'Услуги'},{slug:'contact-us',title:'Контакты'}]
 }
 const base='/api/studio/projects/'
@@ -823,7 +828,7 @@ function openPreview(){if(previewSrc.value)window.open(previewSrc.value.split('?
 .kind-choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .kind-choices button{display:grid;gap:4px;text-align:left;padding:12px;min-width:0}
 .kind-choices small{color:var(--muted);font-size:11px;line-height:1.4}
-.page-plan{display:grid;gap:8px;margin-top:12px}
+.page-plan{display:none!important}
 .page-plan-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;align-items:end;gap:8px}
 .page-plan-row label{margin:0;min-width:0}.page-plan-row input{width:100%;min-width:0}
 .page-plan-row button{margin-bottom:2px;min-height:36px}

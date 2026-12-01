@@ -6,6 +6,7 @@ import zipfile
 from .manual_edit import read_source, fingerprint, public_fields, apply_changes, ManualEditError
 from .section_catalog import available_sections, valid_scope
 from .page_catalog import validate_pages, verify_built_pages, read_built_page_plan
+from .site_planner import plan_site
 from pathlib import Path
 from django.conf import settings
 from django.contrib.auth import get_user_model
@@ -184,8 +185,6 @@ class ProjectInput(serializers.Serializer):
             attrs["site_type"] = "multipage" if attrs["pages"] else "landing"
         if attrs["site_type"] == "landing" and attrs["pages"]:
             raise serializers.ValidationError({"pages":"Landing page не может содержать отдельные маршруты."})
-        if attrs["site_type"] == "multipage" and not attrs["pages"]:
-            raise serializers.ValidationError({"pages":"Multi-page website требует хотя бы одну дополнительную страницу."})
         if attrs["pages"] and attrs["engine"]!="cinematic":
             raise serializers.ValidationError({"pages":"Многостраничный режим доступен для полноценного сайта."})
         return attrs
@@ -254,6 +253,10 @@ class Projects(StudioView):
         require_model=values.pop("require_model")
         engine=values["engine"]
         if engine=="cinematic":
+            if values["site_type"] == "landing":
+                values["pages"] = []
+            elif not values["pages"]:
+                values["pages"] = plan_site(values["name"], values["prompt"], values["site_type"])
             if not getattr(settings,"STUDIO_CINEMATIC_ENABLED",False):
                 return Response({"detail":"Кинематографический движок не запущен локально."},status=503)
             health=worker_health()
