@@ -33,9 +33,15 @@ def state(edit):
         if data["status"]=="complete":
             name=data.get("run_directory")
             dist=run_dist(name)
-            from .page_catalog import verify_built_pages
-            if not dist or name==edit.base_run or not name.startswith("block-edit-") or not verify_built_pages(dist,edit.project.pages):
+            from .page_catalog import verify_built_pages, read_built_page_plan
+            # A historical candidate belongs to its original base, not the
+            # page plan of a later active version of the project.
+            base_pages=read_built_page_plan(run_dist(edit.base_run))
+            expected_pages=base_pages if base_pages is not None else edit.project.pages
+            if not dist or name==edit.base_run or not name.startswith("block-edit-") or not verify_built_pages(dist,expected_pages):
                 return {**default,"status":"failed","error":"Candidate build missing"}
+            if base_pages is not None and read_built_page_plan(dist)!=expected_pages:
+                return {**default,"status":"failed","error":"Candidate page plan differs from its base"}
             try:
                 meta=json.loads((dist.parent/"studio-result.json").read_text(encoding="utf-8"))
             except (OSError,ValueError,TypeError):
@@ -48,7 +54,9 @@ def state(edit):
 
 def block_edit_data(edit):
     s=state(edit)
-    return {"id":str(edit.id),"block":edit.block,"instruction":edit.instruction,
+    from .page_catalog import read_built_page_plan
+    pages=read_built_page_plan(run_dist(s["run_directory"])) if s["status"]=="complete" else None
+    return {"id":str(edit.id),"block":edit.block,"instruction":edit.instruction,"pages":pages,
             "decision":edit.decision,"created_at":edit.created_at,
             "base_run":edit.base_run,"status":s["status"],"stage":s["stage"],
             "error":s["error"],"updated_at":s["updated_at"],

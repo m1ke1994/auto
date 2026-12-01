@@ -6,7 +6,7 @@ import zipfile
 from pathlib import Path
 from html import escape, unescape
 from urllib.parse import urlsplit
-from quality import quality_issues
+from quality import quality_issues, scene_component_locations
 from storyboard import validate_storyboard
 from site_pages import validate_pages, page_issues, add_entries, TRUSTED_FILES
 
@@ -16,6 +16,7 @@ MAX_TOTAL = 300_000
 MAX_FILES = 30
 DEPENDENCIES = {"vue":"3.5.34", "three":"0.180.0", "gsap":"3.13.0", "lenis":"1.3.20"}
 REQUIRED = {"src/App.vue", "src/style.css"}
+SCENE_ALLOWED_SECTIONS = ("about", "services", "benefits", "portfolio")
 RESERVED = {"src/tn-contacts.js", "src/main.js", "src/main.ts", "src/landing-progress.js", "src/tn-navigation.js", "src/components/CinemaModel.vue", "src/cinematic-motion.js", "src/components/SceneCarousel.vue", "src/components/SceneStory.vue", "src/components/HeroObjectStage.vue", "src/components/AboutMetrics.vue"} | TRUSTED_FILES
 
 class SiteStore:
@@ -92,9 +93,12 @@ class SiteStore:
         if not self.storyboard:
             issues.append("Save a valid storyboard before source generation.")
         source="\n".join(v for p,v in self.files.items() if p.endswith(".vue"))
+        locations=scene_component_locations(self.files,{"SceneCarousel","SceneStory"},set(SCENE_ALLOWED_SECTIONS))
         for name in ("SceneCarousel","SceneStory"):
             if not re.search(r"<"+name+r"\b",source) or not re.search(r"import\s+"+name+r"\s+from\s+['\"][^'\"]*/"+name+r"\.vue['\"]",source):
                 issues.append("Import and render trusted "+name+" in a middle chapter.")
+            elif not any(row["component"]==name and row["valid"] for row in locations):
+                issues.append(name+" must be rendered inside a themed data-tn-section/data-tn-scene container.")
         return issues
 
     def model_issues(self):
@@ -362,7 +366,7 @@ export function installContacts(){
         trusted["public/tn-navigation-contract.json"]=json.dumps({"version":1,"controller":"trusted-mobile-navigation-v1"})
         trusted["public/tn-carousel-contract.json"]=json.dumps({"version":2,"hiddenScrollbar":True,"wheel":True})
         if self.scene_required:
-            trusted["public/tn-scene-contract.json"]=json.dumps({"version":1,"carousel":True,"story":True,"heroPreset":self.hero_preset})
+            trusted["public/tn-scene-contract.json"]=json.dumps({"version":1,"carousel":True,"story":True,"allowedSections":list(SCENE_ALLOWED_SECTIONS),"heroPreset":self.hero_preset})
         if self.design_brief:
             trusted["ART_DIRECTION.md"] = "# AI art direction (unverified)\n\n" + self.design_brief
         if self.self_review:

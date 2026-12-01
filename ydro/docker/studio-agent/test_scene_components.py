@@ -1,4 +1,5 @@
 from pathlib import Path
+import json
 import unittest
 from quality import quality_issues
 
@@ -39,6 +40,27 @@ class SceneComponentTests(unittest.TestCase):
         self.assertIn('name="mobile-visual"',STORY)
         self.assertIn(".tn-story .tn-story-stage { display: none; }",STORY)
         self.assertIn(".tn-story .tn-story-mobile-visual",STORY)
+
+    def test_scene_components_require_a_thematic_container(self):
+        from site_store import SiteStore, SCENE_ALLOWED_SECTIONS
+        self.assertIn("portfolio", SCENE_ALLOWED_SECTIONS)
+        store=SiteStore()
+        store.scene_required=True
+        store.set_storyboard(json.dumps({"concept":"A deliberate film about design","rhythm":"Quiet light","chapters":[
+            dict(section=s,layout=l,visual="a specific product",caption="an honest title",start="opening frame",end="closing frame",transition="slow dissolve",mobile="readable fallback")
+            for s,l in zip(("home","about","services","benefits","contacts"),("full_bleed","sticky_story","horizontal_gallery","quote_scene","finale"))]}))
+        store.write("src/components/PortfolioSection.vue",'<script setup>import SceneCarousel from "./SceneCarousel.vue"</script><template><section data-tn-section="portfolio"><SceneCarousel /></section></template>')
+        store.write("src/components/BenefitsSection.vue",'<script setup>import SceneStory from "./SceneStory.vue"</script><template><section data-tn-section="benefits"><SceneStory /></section></template>')
+        self.assertFalse(any("themed" in issue for issue in store.scene_issues()))
+        store.write("src/components/PortfolioSection.vue",'<script setup>import SceneCarousel from "./SceneCarousel.vue"</script><template><div><SceneCarousel /></div></template>')
+        self.assertTrue(any("SceneCarousel" in issue and "themed" in issue for issue in store.scene_issues()))
+
+    def test_scene_components_follow_nested_vue_imports(self):
+        from site_store import SiteStore
+        store=SiteStore(); store.scene_required=True
+        store.write("src/App.vue",'<script setup>import PortfolioSection from "./components/PortfolioSection.vue"</script><template><main><PortfolioSection /></main></template>')
+        store.write("src/components/PortfolioSection.vue",'<script setup>import SceneCarousel from "./SceneCarousel.vue"</script><template><section id="portfolio" data-tn-section="portfolio"><SceneCarousel /></section></template>')
+        self.assertFalse(any("SceneCarousel" in issue and "themed" in issue for issue in store.scene_issues()))
 
     def test_scene_story_fills_custom_desktop_visual_slot(self):
         self.assertIn(".tn-story-visual > *",STORY)

@@ -3,7 +3,7 @@ param(
     [Parameter(Mandatory=$true)][string]$Prompt,
     [ValidateSet("standard","premium","cinema")][string]$Profile="cinema",
     [ValidateSet("realistic","stylized")][string]$AssetStyle="realistic",
-    [ValidateRange(0,3)][int]$MaxTechnicalRepairs=0,
+    [ValidateRange(0,10)][int]$MaxTechnicalRepairs=0,
     [string]$ProgressFile="",
     [string]$ResultFile=""
 )
@@ -39,7 +39,6 @@ foreach($check in $parsedChecks){
 if ($repairableChecks.Count -lt 10 -or $repairableChecks -notcontains "rendered" -or $repairableChecks -notcontains "heroFilm") {
     throw "Shared technical-repair allowlist is invalid: $checksPath"
 }
-$repairedStages=@{}
 for ($attempt=0; $attempt -le $MaxTechnicalRepairs; $attempt++) {
     $archive=Join-Path $run "tracknode-agent-site.zip"
     $failure=Join-Path $run "technical-failure.json"
@@ -109,6 +108,48 @@ for ($attempt=0; $attempt -le $MaxTechnicalRepairs; $attempt++) {
             # Keep both complete reports; never retry a normal functional rejection.
             for($auditAttempt=0;$auditAttempt -lt 2;$auditAttempt++){
                 $null=New-Item -ItemType Directory -Path $report
+                if($auditAttempt -eq 0){
+                    docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --memory 1g --cpus 2 --pids-limit 128 --tmpfs "/tmp:rw,exec,size=256m,mode=1777" -v "$($dist):/site:ro" -v "$($report):/report" --entrypoint node tracknode-studio-audit /opt/audit/preflight.mjs | Out-Host
+                    $preflightExit=$LASTEXITCODE
+                    $preflightPath=Join-Path $report 'preflight.json'
+                    $preflight=$null
+                    if(Test-Path -LiteralPath $preflightPath -PathType Leaf){
+                        try{$preflight=Get-Content -LiteralPath $preflightPath -Raw -Encoding UTF8 | ConvertFrom-Json}
+                        catch{Write-Warning "Browser preflight report unreadable: $preflightPath"}
+                    }
+                    if($preflightExit -ne 0 -or !$preflight -or $preflight.passed -ne $true){
+                        # A report with device checks is a functional candidate failure and
+                        # must enter the bounded technical-repair loop. Only a missing or
+                        # explicitly browser/infrastructure-failed report is terminal after
+                        # the existing transient retry budget is exhausted.
+                        $preflightRows=@($preflight.checks)
+                        $preflightFailureNames=@(foreach($row in $preflightRows){
+                            foreach($check in $row.checks.PSObject.Properties){
+                                if($check.Value -ne $true){[string]$check.Name}
+                            }
+                        })
+                        $preflightFailures=@($preflightFailureNames | Sort-Object -Unique)
+                        $preflightInfrastructure=(!$preflight -or @($preflight.errors).Count -gt 0 -and !$preflightFailures)
+                        if($preflightInfrastructure){
+                            if($auditAttempt -eq 0){
+                                $preflightRetry=Join-Path $run 'quality-report-preflight-attempt-1'
+                                if(Test-Path -LiteralPath $preflightRetry){throw "Browser preflight infrastructure retry directory already exists: $preflightRetry"}
+                                Move-Item -LiteralPath $report -Destination $preflightRetry
+                                Write-Warning "OFFLINE_PREFLIGHT_RETRY: transient/browser infrastructure failure; first report preserved: $preflightRetry"
+                                continue
+                            }
+                            $detail=if($preflight -and $preflight.errors){(@($preflight.errors) -join '; ')}else{"exit=$preflightExit; report unavailable"}
+                            throw "Browser preflight infrastructure failure after bounded retry: $detail. Report: $preflightPath"
+                        }
+                        $unsupportedPreflight=@($preflightFailures | Where-Object {$_ -notin $repairableChecks})
+                        if($unsupportedPreflight.Count -gt 0){
+                            throw "Browser preflight failure requires separate diagnosis: $($unsupportedPreflight -join ', '). Report: $preflightPath"
+                        }
+                        $diagnostic=@{kind="tracknode-technical-failure";stage="preflight";preflight=$preflight}
+                        Write-Warning "BROWSER_PREFLIGHT_FAILED: repairable checks=$($preflightFailures -join ', '); full audit deferred. Report: $preflightPath"
+                    }
+                }
+                if($diagnostic -and $diagnostic.stage -eq 'preflight'){ break }
                 docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --memory 2g --cpus 3 --pids-limit 256 --shm-size 256m --tmpfs "/tmp:rw,exec,size=512m,mode=1777" -v "$($dist):/site:ro" -v "$($report):/report" tracknode-studio-audit $Profile | Out-Host
                 $auditExit=$LASTEXITCODE
                 $reportPath=Join-Path $report "quality-report.json"
@@ -127,8 +168,23 @@ for ($attempt=0; $attempt -le $MaxTechnicalRepairs; $attempt++) {
                 Move-Item -LiteralPath $report -Destination $previousReport
                 Write-Warning "OFFLINE_AUDIT_RETRY: same build; first report preserved: $previousReport"
             }
+            if($diagnostic -and $diagnostic.stage -eq 'preflight'){
+                # The preflight report is already the complete diagnostic for the
+                # repair agent. Do not start screenshots against a known-bad build.
+                $auditExit=1
+                # Normalize the fast report to the small audit shape consumed by
+                # the bounded repair classifier below.
+                $audit=[pscustomobject]@{
+                    passed=$false
+                    functionalPassed=$false
+                    screenshotsComplete=$true
+                    screenshotFailures=@()
+                    error=$null
+                    checks=@($diagnostic.preflight.checks)
+                }
+            }
             if(!$audit){throw "Browser audit infrastructure failure ($auditExit); no paid repair: $run"}
-            if($expectedPages.Count){
+            if($expectedPages.Count -and $diagnostic.stage -ne 'preflight'){
                 $expectedFiles=@('index.html')+@($expectedPages|ForEach-Object{$_.slug+'.html'})
                 if($audit.multipageVersion -ne 1 -or @($audit.pagePlan).Count -ne $expectedFiles.Count -or @($audit.checks).Count -ne 2){
                     throw "Multipage audit missing or outdated; refresh runtime. No paid repair: $reportPath"
@@ -177,11 +233,13 @@ for ($attempt=0; $attempt -le $MaxTechnicalRepairs; $attempt++) {
             $unsupported=@($failed | Where-Object { $_ -notin $repairableChecks })
             if ($failed.Count -eq 0) { throw "Audit rejected without failed functional checks; inspect report metadata. No paid repair: $reportPath" }
             if ($unsupported.Count -gt 0) { throw "Audit failure requires separate diagnosis (possibly model/WebGL): $($unsupported -join ', '); no paid repair: $reportPath" }
-            $diagnostic=@{kind="tracknode-technical-failure";stage="audit";audit=$audit}
+            if(!$diagnostic -or $diagnostic.stage -ne 'preflight'){
+                $diagnostic=@{kind="tracknode-technical-failure";stage="audit";audit=$audit}
+            }
         }
     }
     [IO.File]::WriteAllText($failure,($diagnostic | ConvertTo-Json -Depth 40 -Compress),[Text.UTF8Encoding]::new($false))
-    if ($attempt -ge $MaxTechnicalRepairs -or $repairedStages.ContainsKey([string]$diagnostic.stage)) {
+    if ($attempt -ge $MaxTechnicalRepairs) {
         $summary=$diagnostic.stage
         if ($diagnostic.stage -eq "audit") {
             $summary=(@(foreach ($device in $diagnostic.audit.checks) {
@@ -198,8 +256,8 @@ for ($attempt=0; $attempt -le $MaxTechnicalRepairs; $attempt++) {
         }
         throw "TECHNICAL_REPAIR_LIMIT_REACHED [$summary]: $detail $run; previous versions preserved. No paid retry."
     }
-    # One paid repair per distinct stage, with a separate hard total cap.
-    $repairedStages[[string]$diagnostic.stage]=$true
+    # Repairs are bounded by the explicit total budget. A stage may recur
+    # when the previous repair made progress but exposed another failure.
     $next=(New-Item -ItemType Directory -Path (Join-Path (Split-Path -Parent $run) ("technical-repair-"+[guid]::NewGuid().ToString("N")))).FullName
     Write-Host "TECHNICAL_REPAIR_ATTEMPT: $($attempt+1)/$MaxTechnicalRepairs; stage=$($diagnostic.stage)"
     Write-Host "TECHNICAL_REPAIR_OUTPUT: $next"

@@ -92,7 +92,9 @@ class StoreTests(unittest.TestCase):
             store.checkpoint(p,"test","cinema")
             with zipfile.ZipFile(p) as z:
                 self.assertEqual(json.loads(z.read("STORYBOARD.json")),store.storyboard)
-                self.assertEqual(json.loads(z.read("public/tn-scene-contract.json"))["version"],1)
+                contract=json.loads(z.read("public/tn-scene-contract.json"))
+                self.assertEqual(contract["version"],1)
+                self.assertIn("portfolio",contract["allowedSections"])
         raw["chapters"][1]["layout"]="full_bleed"
         with self.assertRaises(ValueError):
             validate_storyboard(raw)

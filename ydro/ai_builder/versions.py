@@ -8,6 +8,7 @@ from .models import Project
 from .jobs import RUN_NAME
 from .block_jobs import run_dist, state as edit_state
 from .version_artifacts import build_manifest, matches_manifest
+from .page_catalog import read_built_page_plan
 
 
 def archive_for(version):
@@ -77,13 +78,16 @@ def ensure_history(project):
 def version_data(version, active_id):
     dist = run_dist(version.run_directory)
     archive = archive_for(version)
+    pages = read_built_page_plan(dist)
     return {
         "id": str(version.id), "number": version.number, "kind": version.kind,
         "instruction": version.instruction, "created_at": version.created_at,
         "legacy": version.legacy, "current": version.id == active_id,
         "preview_path": f"/studio-preview/{version.id}/" if dist else "",
         "source_archive_available": bool(archive),
-        "restorable": bool(dist and archive),
+        "restorable": bool(dist and archive and pages is not None),
+        "pages": pages,
+        "site_type": ("multipage" if pages else "landing") if pages is not None else None,
         "integrity": "recorded" if version.manifest else "unrecorded",
         "runtime_fingerprint": version.manifest.get("runtime", {}).get("src/cinematic-motion.js", ""),
         "archive_bytes": version.manifest.get("archive_bytes"),

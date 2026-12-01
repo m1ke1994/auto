@@ -327,6 +327,63 @@ class StudioTests(APITestCase):
             missing=url+f'versions/{versions[1]["id"]}/restore/'
             self.assertEqual(self.client.post(missing,{"expected_version":restored.data["versions"][0]["id"]},format="json").status_code,409)
 
+    @override_settings(STUDIO_CINEMATIC_ENABLED=True)
+    def test_restore_version_with_different_page_topology(self):
+        import zipfile
+        from django.conf import settings
+        from .models import Project, BlockEdit
+        from .versions import record
+        from .block_jobs import state
+        from django.db import transaction
+        pages=[{"slug":"portfolio","title":"Portfolio"}]
+        root=Path(settings.STUDIO_OUTPUT_ROOT)
+        for run,plan in (("landing",[]),("multipage",pages),("block-edit-wrong",[])):
+            dist=root/run/"dist"
+            dist.mkdir(parents=True)
+            (dist/"index.html").write_text(run,encoding="utf-8")
+            if plan:
+                (dist/"portfolio.html").write_text("Portfolio",encoding="utf-8")
+                (dist/"tn-pages-contract.json").write_text(json.dumps({
+                    "version":1,"pages":[{"slug":"home","title":"Главная","file":"index.html"},
+                    {"slug":"portfolio","title":"Portfolio","file":"portfolio.html"}]}),encoding="utf-8")
+            with zipfile.ZipFile(root/run/"tracknode-agent-site.zip","w") as archive:
+                archive.writestr("tracknode-agent.json",json.dumps({"engine":"openhands-sdk"}))
+                archive.writestr("PAGES.json",json.dumps(plan))
+            (root/run/"studio-result.json").write_text(json.dumps({"technical_passed":True}))
+        p=Project.objects.create(owner=self.a,name="Pages",prompt="Test",engine="cinematic",
+                                 run_directory="multipage",pages=pages,site_type="multipage",
+                                 generation_stage="technical-preview")
+        with transaction.atomic():
+            locked=Project.objects.select_for_update().get(pk=p.pk)
+            earlier=record(locked,kind="initial",run="landing")
+            active=record(locked,kind="accepted",run="multipage")
+        url=f"/api/studio/projects/{p.id}/"
+        detail=self.client.get(url).data
+        self.assertEqual(detail["versions"][0]["pages"],pages)
+        self.assertEqual(detail["versions"][1]["pages"],[])
+        edit=BlockEdit.objects.create(project=p,block="home",instruction="Ordinary edit",base_run="multipage",base_stage="technical-preview")
+        status=Path(settings.STUDIO_JOB_ROOT)/"status"/f"{edit.id}.json"
+        status.parent.mkdir(parents=True,exist_ok=True)
+        status.write_text(json.dumps({"project_id":str(edit.id),"status":"complete","run_directory":"block-edit-wrong"}))
+        self.assertEqual(state(edit)["status"],"failed")
+        restore=url+f"versions/{earlier.id}/restore/"
+        self.client.force_authenticate(self.b)
+        self.assertEqual(self.client.post(restore,{"expected_version":str(active.id)},format="json").status_code,404)
+        self.client.force_authenticate(self.a)
+        response=self.client.post(restore,{"expected_version":str(active.id)},format="json")
+        self.assertEqual(response.status_code,200)
+        self.assertEqual(response.data["site_type"],"landing")
+        self.assertEqual(response.data["pages"],[])
+        self.assertEqual(self.client.get(f"/studio-preview/{p.preview_token}/portfolio.html").status_code,404)
+        self.assertEqual(self.client.get(f"/studio-preview/{active.id}/portfolio.html").status_code,200)
+        response=self.client.post(url+f"versions/{active.id}/restore/",
+                                  {"expected_version":response.data["versions"][0]["id"]},format="json")
+        self.assertEqual(response.status_code,200)
+        self.assertEqual(response.data["site_type"],"multipage")
+        self.assertEqual(response.data["pages"],pages)
+        self.assertEqual(self.client.get(f"/studio-preview/{p.preview_token}/portfolio.html").status_code,200)
+
+
     def test_project_versions_adopt_existing_accepted_history(self):
         from .models import Project, BlockEdit
         with tempfile.TemporaryDirectory() as jobs, tempfile.TemporaryDirectory() as outputs, override_settings(STUDIO_JOB_ROOT=jobs, STUDIO_OUTPUT_ROOT=outputs):
