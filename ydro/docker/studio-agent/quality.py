@@ -104,6 +104,11 @@ def quality_issues(files, profile, *, compiled_caption_count=None):
             issues.append("Add a distinct section with id="+key+" and data-tn-section="+key+".")
     if not re.search(r"<h1\b",source):
         issues.append("Hero needs an actual h1 heading.")
+    # A full-bleed editorial hero may intentionally place readable content
+    # above a local image/veil. The browser contract accepts that composition;
+    # split heroes still need separate, bounded media and content boxes.
+    if re.search(r"class\s*=\s*['\"][^'\"]*hero-media[^'\"]*['\"]",source) and not re.search(r"class\s*=\s*['\"][^'\"]*hero-veil[^'\"]*['\"]",source):
+        issues.append("Hero media overlays require a local .hero-veil behind readable hero content.")
     for key in ("home","about","services","contacts"):
         if not literal_attribute(header,"href","#"+key):
             issues.append("Header must link to #"+key+" with a literal anchor.")

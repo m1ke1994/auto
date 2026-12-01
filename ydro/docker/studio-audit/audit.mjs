@@ -465,7 +465,8 @@ try {
       let noOverlap=true;
       if(image){
         const a=image.getBoundingClientRect();
-        noOverlap=a.right<=b.left+2||a.left>=b.right-2||a.bottom<=b.top+2||a.top>=b.bottom-2;
+        const overlayBackground=hero.querySelector('.hero-media .hero-veil')!==null;
+        noOverlap=overlayBackground||(a.right<=b.left+2||a.left>=b.right-2||a.bottom<=b.top+2||a.top>=b.bottom-2);
       }
       const mobile=innerWidth<=760;
       return noOverlap&&within(h,b)&&within(c,b)&&c.height>0&&(mobile?c.bottom<=hero.getBoundingClientRect().bottom+2:true);
