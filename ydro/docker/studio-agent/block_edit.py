@@ -23,6 +23,22 @@ VOID={"area","base","br","col","embed","hr","img","input","link","meta","param",
 class BlockEditError(ValueError):
     """Only trusted, constant diagnostic messages; never raw provider response."""
 
+PHOTO_TERMS=re.compile(r"(?:photo|photos|image|images|picture|pictures|photograph|фото|фотограф|изображен|картин)",re.I)
+TEXT_TERMS=re.compile(r"(?:text|copy|heading|title|текст|заголов|описан)",re.I)
+STYLE_TERMS=re.compile(r"(?:color|colour|font|spacing|layout|style|цвет|шрифт|отступ|оформлен|стил)",re.I)
+
+def classify_edit_operation(instruction):
+    """Select a narrow edit contract before any paid provider request."""
+    if not isinstance(instruction,str) or not instruction.strip():
+        raise BlockEditError("Invalid instruction")
+    photo=bool(PHOTO_TERMS.search(instruction)); text=bool(TEXT_TERMS.search(instruction)); style=bool(STYLE_TERMS.search(instruction))
+    if photo and not (text or style): return "image_replace"
+    if photo: raise BlockEditError("Mixed photo and markup edits must be split into typed operations")
+    if text and style: return "text_style"
+    if text: return "text"
+    if style: return "style"
+    return "markup"
+
 
 STAGE="initializing"
 
@@ -226,6 +242,12 @@ def protected_contract(markup):
     expressions=Counter(re.findall(r"\{\{.*?\}\}",markup,flags=re.S))
     return bindings,links,fragments,expressions
 
+def protected_contract_diff(old,new):
+    """Return category counts only; protected source values never leave the worker."""
+    labels=("bindings","links","cinematic_fragments","expressions")
+    return {label:{"before":len(a),"after":len(b),"added":len(b-a),"removed":len(a-b)}
+            for label,a,b in zip(labels,protected_contract(old),protected_contract(new)) if a!=b}
+
 
 def patch(files,block,response,upgrade_motion=False):
     sources={k:v.decode("utf-8") for k,v in files.items() if k.startswith("src/") and k.endswith(".vue")}
@@ -268,7 +290,8 @@ def patch(files,block,response,upgrade_motion=False):
     if len(markers)!=1 or markers[0][0]!=block or not markers[0][3]:
         raise BlockEditError("Patch contains an extra or invalid semantic block")
     if protected_contract(markup)!=protected_contract(old):
-        raise BlockEditError("Patch changed protected bindings links or cinematic elements")
+        detail=protected_contract_diff(old,markup)
+        raise BlockEditError("Patch changed protected bindings links or cinematic elements; contract_diff="+json.dumps(detail,sort_keys=True))
     # A model path in this block must not be changed or removed: asset replacement is a separate workflow.
     model_paths=lambda text: sorted(re.findall(r"tn-models/[A-Za-z0-9_-]+/model\.gltf",text))
     if model_paths(markup)!=model_paths(old):
@@ -729,6 +752,13 @@ def main():
     instruction=job["instruction"]
     if not isinstance(instruction,str) or not 1<=len(instruction)<=4000:
         raise BlockEditError("Invalid instruction")
+    operation=job.get("operation") or classify_edit_operation(instruction)
+    if operation=="image_replace":
+        # Photo changes are handled by the trusted MediaLibrary/editor_media
+        # path with an exact target and local asset, never by markup patches.
+        raise BlockEditError("IMAGE_REPLACEMENT_REQUIRED: use the trusted MediaLibrary image operation; no corrective AI request made")
+    if operation not in ("markup","text","style","text_style"):
+        raise BlockEditError("Unsupported typed edit operation")
     set_stage("read_archive")
     archive=Path("/repair-source.zip")
     expected=job.get("source_sha256")

@@ -1,10 +1,19 @@
 """Separate candidate revisions; original project remains readable until acceptance."""
 import json
+import re
 from django.utils import timezone
 from .jobs import RUN_NAME, job_root, output_root, _atomic_json
 from .models import BlockEdit
 
 BLOCKS={"home":"Hero / Главная","about":"О компании","services":"Услуги","benefits":"Преимущества","contacts":"Контакты","header":"Header","footer":"Footer"}
+
+def edit_operation(instruction):
+    text=str(instruction or '').lower()
+    if re.search(r'photo|image|picture|фото|фотограф|изображен|картин',text): return 'image_replace'
+    if re.search(r'text|heading|title|текст|заголов|описан',text) and re.search(r'color|font|style|цвет|шрифт|стил',text): return 'text_style'
+    if re.search(r'text|heading|title|текст|заголов|описан',text): return 'text'
+    if re.search(r'color|font|style|цвет|шрифт|стил|layout|отступ|оформлен',text): return 'style'
+    return 'markup'
 
 def run_dist(name):
     if not isinstance(name,str) or not RUN_NAME.fullmatch(name):
@@ -74,6 +83,7 @@ def queue_edit(edit, *, local_hero_film=False, hero_options=None, manual=None, s
         "name":p.name,"prompt":p.prompt,"profile":profile,"pages":p.pages,
         "asset_style":"realistic","hero_mode":"auto","require_model":False,
         "base_run":edit.base_run,"block":edit.block,"instruction":edit.instruction,
+        "operation":edit_operation(edit.instruction),
         "upgrade_motion":edit.upgrade_motion,"created_at":timezone.now().isoformat()
     }
     if source_sha256 is not None:

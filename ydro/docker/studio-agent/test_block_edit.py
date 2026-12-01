@@ -2,6 +2,23 @@ import unittest
 from block_edit import patch, find_block
 
 class BlockEditTests(unittest.TestCase):
+    def test_typed_operation_routes_photo_edits_before_ai_patch(self):
+        from block_edit import classify_edit_operation, BlockEditError
+        self.assertEqual(classify_edit_operation('replace the gallery photo'), 'image_replace')
+        self.assertEqual(classify_edit_operation('change the heading text'), 'text')
+        self.assertEqual(classify_edit_operation('make the section color darker'), 'style')
+        with self.assertRaisesRegex(BlockEditError, 'Mixed photo'):
+            classify_edit_operation('replace the photo and change the heading text')
+
+    def test_protected_contract_diagnostics_expose_counts_only(self):
+        from block_edit import protected_contract_diff
+        old='<section id="about"><a href="mailto:a@example.com">x</a></section>'
+        new='<section id="about"><a href="mailto:b@example.com">x</a></section>'
+        diff=protected_contract_diff(old,new)
+        self.assertEqual(diff['links']['before'], 1)
+        self.assertEqual(diff['links']['after'], 1)
+        self.assertNotIn('mailto:a@example.com', repr(diff))
+
     def setUp(self):
         self.home='<section id="home" data-tn-section="home"><h1>Old</h1><section><p>Nested</p></section></section>'
         self.about='<section id="about" data-tn-section="about"><h2>About</h2></section>'
