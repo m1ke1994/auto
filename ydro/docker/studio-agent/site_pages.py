@@ -132,7 +132,9 @@ def add_entries(trusted, files, pages, *, contacts=False, checkpoint=False):
     )
     imports = ["import {createApp,h} from 'vue';", "import './style.css';",
                "import SiteHeader from './components/SiteHeader.vue';",
-               "import SiteFooter from './components/SiteFooter.vue';"]
+               "import SiteFooter from './components/SiteFooter.vue';",
+               "import {installMobileNavigation} from './tn-navigation.js';",
+               "import {installLandingProgress} from './landing-progress.js';"]
     entries = []
     for i, p in enumerate(pages):
         slug = p["slug"]
@@ -163,4 +165,5 @@ for(const a of document.querySelectorAll('header[data-tn-header] a,footer[data-t
 """
     if contacts:
         main += "installContacts();\n"
+    main += "installLandingProgress();\ninstallMobileNavigation();\n"
     trusted["src/tn-page-main.js"] = main

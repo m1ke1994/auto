@@ -6,7 +6,7 @@ param(
     [switch]$RebuildImages,
     [switch]$AllowVisualWarnings,
     [ValidateRange(0,1)][int]$MaxRepairs=0,
-    [ValidateRange(0,3)][int]$MaxTechnicalRepairs=3,
+    [ValidateRange(0,10)][int]$MaxTechnicalRepairs=3,
     [ValidateSet("auto","immersive","product","split","cinematic","editorial","environment")][string]$HeroMode="auto",
     [switch]$RequireModel,
     [string]$PreflightDirectory="",

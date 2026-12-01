@@ -99,12 +99,18 @@ export async function auditPages({page,root,pages,device,capture,errors,missing,
           await page.waitForTimeout(350);
           const layout=await page.evaluate(()=>{
             const root=document.scrollingElement;
+            const record=e=>{
+              const r=e.getBoundingClientRect(),s=getComputedStyle(e),p=e.parentElement;
+              return {selector:e.tagName.toLowerCase()+(e.id?'#'+e.id:'')+(typeof e.className==='string'&&e.className.trim()?'.'+e.className.trim().split(/\s+/).slice(0,3).join('.'):''),className:typeof e.className==='string'?e.className:'',parentSelector:p?(p.tagName.toLowerCase()+(p.id?'#'+p.id:'')):null,boundingClientRect:{left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height},computed:{width:s.width,minWidth:s.minWidth,maxWidth:s.maxWidth,position:s.position,transform:s.transform,display:s.display,flex:s.flex,gridTemplateColumns:s.gridTemplateColumns,overflowX:s.overflowX,whiteSpace:s.whiteSpace}};
+            };
             const scrollers=[...document.querySelectorAll('body *')].filter(el=>{
               if(!el.getClientRects().length||!el.clientWidth||el.scrollWidth-el.clientWidth<=2)return false;
               const s=getComputedStyle(el);
               return ['auto','scroll'].includes(s.overflowX)&&s.scrollbarWidth!=='none'&&getComputedStyle(el,'::-webkit-scrollbar').display!=='none';
             }).slice(0,12).map(e=>({tag:e.tagName,id:e.id,width:e.clientWidth,scrollWidth:e.scrollWidth}));
-            return {overflow:Math.max(0,root.scrollWidth-root.clientWidth),scrollers,broken:[...document.images].filter(e=>e.complete&&!e.naturalWidth).map(e=>e.getAttribute('src'))};
+            const overflow=Math.max(0,root.scrollWidth-root.clientWidth);
+            const overflowCandidates=overflow>2?[...document.querySelectorAll('body *')].filter(e=>{const r=e.getBoundingClientRect();return r.width>0&&(r.left<-2||r.right>root.clientWidth+2)}).slice(0,20).map(record):[];
+            return {viewportWidth:innerWidth,documentClientWidth:root.clientWidth,documentScrollWidth:root.scrollWidth,overflow,horizontalOverflow:overflow,scrollers,overflowCandidates,broken:[...document.images].filter(e=>e.complete&&!e.naturalWidth).map(e=>e.getAttribute('src'))};
           });
           if(layout.overflow>2||layout.scrollers.length||layout.broken.length)badScroll.push({fraction,...layout});
           await capture(page,device+'-page-'+plan.slug+'-'+Math.round(fraction*100)+'.png');
