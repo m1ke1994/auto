@@ -12,6 +12,9 @@ if ($LASTEXITCODE -ne 0) { throw "Build tracknode-studio-audit first." }
 # Preserve original build, source, checkpoint and reports; no API key or network.
 $out=(New-Item -ItemType Directory -Path (Join-Path $run ("audit-recheck-"+[guid]::NewGuid().ToString("N")))).FullName
 Write-Host "AUDIT_RECHECK_OUTPUT: $out"
+docker run --pull never --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --memory 1g --cpus 2 --pids-limit 128 --tmpfs "/tmp:rw,exec,size=256m,mode=1777" -v "$($dist):/site:ro" -v "$($out):/report" --entrypoint node tracknode-studio-audit /opt/audit/preflight.mjs | Out-Host
+$preflightCode=$LASTEXITCODE
+if ($preflightCode -ne 0) { throw "Browser preflight failed ($preflightCode); full screenshots were not started. Report: $(Join-Path $out 'preflight.json')" }
 docker run --pull never --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --memory 2g --cpus 3 --pids-limit 256 --shm-size 256m --tmpfs "/tmp:rw,exec,size=512m,mode=1777" -v "$($dist):/site:ro" -v "$($out):/report" tracknode-studio-audit $Profile | Out-Host
 $code=$LASTEXITCODE
 $reportPath=Join-Path $out "quality-report.json"

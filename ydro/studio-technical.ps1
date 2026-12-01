@@ -108,6 +108,10 @@ for ($attempt=0; $attempt -le $MaxTechnicalRepairs; $attempt++) {
             # Keep both complete reports; never retry a normal functional rejection.
             for($auditAttempt=0;$auditAttempt -lt 2;$auditAttempt++){
                 $null=New-Item -ItemType Directory -Path $report
+                if($auditAttempt -eq 0){
+                    docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --memory 1g --cpus 2 --pids-limit 128 --tmpfs "/tmp:rw,exec,size=256m,mode=1777" -v "$($dist):/site:ro" -v "$($report):/report" --entrypoint node tracknode-studio-audit /opt/audit/preflight.mjs | Out-Host
+                    if($LASTEXITCODE -ne 0){throw "Browser preflight failed; full screenshots were not started. Report: $(Join-Path $report 'preflight.json')"}
+                }
                 docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --memory 2g --cpus 3 --pids-limit 256 --shm-size 256m --tmpfs "/tmp:rw,exec,size=512m,mode=1777" -v "$($dist):/site:ro" -v "$($report):/report" tracknode-studio-audit $Profile | Out-Host
                 $auditExit=$LASTEXITCODE
                 $reportPath=Join-Path $report "quality-report.json"
