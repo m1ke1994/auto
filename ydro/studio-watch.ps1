@@ -119,6 +119,7 @@ function Process-Job([IO.FileInfo]$File){
         & (Join-Path $PSScriptRoot 'studio-validate-scripts.ps1') -Quiet
         $job=Get-Content -LiteralPath $claimed -Raw -Encoding UTF8 | ConvertFrom-Json
         if($job.version -ne 1 -or $job.project_id -ne $id){throw 'Invalid job envelope'}
+        if($job.kind -ne 'block_edit' -and ($job.pages -or $job.site_type -eq 'multipage')){throw 'Multipage creation is disabled; no paid request started.'}
         if($job.name -isnot [string] -or $job.name.Length -lt 1 -or $job.name.Length -gt 120){throw 'Invalid project name'}
         if($job.prompt -isnot [string] -or $job.prompt.Length -lt 1 -or $job.prompt.Length -gt 8000){throw 'Invalid prompt'}
         if($job.profile -notin @('standard','premium','cinema')){throw 'Invalid profile'}
