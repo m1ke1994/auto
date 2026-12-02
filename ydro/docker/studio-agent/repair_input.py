@@ -19,7 +19,7 @@ def require(ok,message):
     if not ok:
         raise ValueError(message)
 
-def restore(store,path,*,allow_checkpoint=False):
+def restore(store,path,*,allow_checkpoint=False,model_only=False):
     require(Path(path).stat().st_size<=40*1024*1024,"Source archive exceeds limit.")
     with zipfile.ZipFile(path) as z:
         members={}
@@ -41,30 +41,36 @@ def restore(store,path,*,allow_checkpoint=False):
         require(isinstance(info,dict) and info.get("engine")=="openhands-sdk","Expected a TrackNode export.")
         checkpoint=info.get("checkpoint",False)
         require(type(checkpoint) is bool and (not checkpoint or allow_checkpoint),"Checkpoint is not an approved source export.")
-        store.set_pages(metadata("PAGES.json",[]))
-        for name in sorted(members):
-            if ALLOWED.fullmatch(name) and name not in RESERVED:
-                store.write(name,read(name,64000).decode("utf-8"))
-        if checkpoint:
-            require(bool(store.files),"Empty checkpoint.")
-        else:
-            store.validate()
-        plan=read("ART_DIRECTION.md",16000).decode("utf-8")
-        plan=plan.partition("\n\n")[2] or plan
-        store.set_plan(plan[:8000])
-        scene_engine=info.get("scene_engine",0)
-        require(type(scene_engine) is int and scene_engine in (0,1),"Unsupported scene engine version.")
-        store.scene_required=scene_engine==1
-        required_model=info.get("required_model",False)
-        require(type(required_model) is bool,"Invalid required model flag.")
-        store.required_model=required_model
-        store.set_contacts(metadata("CONTACTS.json",{}))
-        preset=info.get("hero_preset")
-        require(preset is None or isinstance(preset,str) and preset in ("serum","jar","tube","perfume","cup","vase","watch","ring","microphone"),"Invalid hero preset.")
-        store.hero_preset=preset
-        if "STORYBOARD.json" in members:
-            store.set_storyboard(metadata("STORYBOARD.json",{}))
-        require(not store.scene_required or store.storyboard is not None or checkpoint,"Missing required storyboard.")
+        if not model_only:
+            # A model-only candidate archive carries no page plan, contacts or
+            # storyboard. Preserve the plan set before preflight (multipage,
+            # contacts, required model) instead of clobbering it with the
+            # placeholder source of the trusted asset preview.
+            if "PAGES.json" in members:
+                store.set_pages(metadata("PAGES.json",[]))
+            for name in sorted(members):
+                if ALLOWED.fullmatch(name) and name not in RESERVED:
+                    store.write(name,read(name,64000).decode("utf-8"))
+            if checkpoint:
+                require(bool(store.files),"Empty checkpoint.")
+            else:
+                store.validate()
+            plan=read("ART_DIRECTION.md",16000).decode("utf-8")
+            plan=plan.partition("\n\n")[2] or plan
+            store.set_plan(plan[:8000])
+            scene_engine=info.get("scene_engine",0)
+            require(type(scene_engine) is int and scene_engine in (0,1),"Unsupported scene engine version.")
+            store.scene_required=scene_engine==1
+            required_model=info.get("required_model",False)
+            require(type(required_model) is bool,"Invalid required model flag.")
+            store.required_model=required_model
+            store.set_contacts(metadata("CONTACTS.json",{}))
+            preset=info.get("hero_preset")
+            require(preset is None or isinstance(preset,str) and preset in ("serum","jar","tube","perfume","cup","vase","watch","ring","microphone"),"Invalid hero preset.")
+            store.hero_preset=preset
+            if "STORYBOARD.json" in members:
+                store.set_storyboard(metadata("STORYBOARD.json",{}))
+            require(not store.scene_required or store.storyboard is not None or checkpoint,"Missing required storyboard.")
         history=info.get("rejected_models",[])
         require(isinstance(history,list) and len(history)<=12 and all(isinstance(x,str) and MODEL_KEY.fullmatch(x) for x in history),"Invalid rejected model history.")
         store.models.rejected.update(history)
@@ -222,23 +228,28 @@ def technical_notes(path):
     report=json.loads(p.read_text(encoding="utf-8-sig"))
     require(isinstance(report,dict) and report.get("kind")=="tracknode-technical-failure","Expected technical failure report.")
     stage=report.get("stage")
-    require(stage in ("source","build","audit"),"Unsupported technical failure stage.")
+    require(stage in ("source","build","audit","preflight"),"Unsupported technical failure stage.")
     if stage in ("source","build"):
         diagnostic=report.get("diagnostic")
         require(isinstance(diagnostic,str) and 0<len(diagnostic)<=12000,"Invalid failure diagnostic.")
         return json.dumps({"stage":stage,"diagnostic":diagnostic},ensure_ascii=False)
-    audit=report.get("audit")
+    audit=report.get("audit") if stage=="audit" else report.get("preflight")
     require(isinstance(audit,dict) and audit.get("passed") is False and not audit.get("error"),"Browser infrastructure failure is not a repair.")
     devices=audit.get("checks")
     require(isinstance(devices,list) and len(devices)==2 and all(isinstance(d,dict) for d in devices),"Incomplete audit.")
-    require({d.get("name") for d in devices}=={"desktop","mobile"},"Incomplete device audit.")
+    require({d.get("name") or d.get("device") for d in devices}=={"desktop","mobile"},"Incomplete device audit.")
     notes=[]
     for d in devices:
         checks=d.get("checks")
         require(isinstance(checks,dict) and bool(checks) and all(type(v) is bool for v in checks.values()),"Invalid audit checks.")
         failed=[k for k,v in checks.items() if not v]
         require(all(k in TECHNICAL_CHECKS for k in failed),"Non-repairable or unknown audit failure.")
+        name=d.get("name") or d.get("device")
         metrics=d.get("metrics") if isinstance(d.get("metrics"),dict) else {}
+        actual=d.get("actual") if isinstance(d.get("actual"),dict) else {}
+        overflow=metrics.get("overflow")
+        if not isinstance(overflow,(int,float)):
+            overflow=actual.get("overflow") if isinstance(actual.get("overflow"),(int,float)) else None
         scalar_keys=("fraction","progress","targetProgress","objectYaw","turn","direction","coverage","clipped","framed","compositionShift",
                      "screenTop","screenHeight","viewportHeight","screenWidth","viewportWidth","cameraMode","cameraDistance",
                      "pinMode","screenPosition","bufferResizes","bufferWidth","bufferHeight","canvasHeight","canvasWidth")
@@ -273,7 +284,7 @@ def technical_notes(path):
                 "menuInteraction":{"tested":interaction.get("tested") is True,"initialExpanded":interaction.get("initialExpanded") if isinstance(interaction.get("initialExpanded"),str) else None,
                     "toggleCount":interaction.get("toggleCount") if type(interaction.get("toggleCount")) is int else None,"closed":nav_snapshot("closed"),"opened":nav_snapshot("opened"),
                     "error":interaction.get("error")[:240] if isinstance(interaction.get("error"),str) else None}}
-        detail={"name":d["name"],"failed":failed,"pageFailures":bounded_page_failures(audit,d,checks),"navigation":navigation,"overflow":metrics.get("overflow"),
+        detail={"name":name,"failed":failed,"pageFailures":bounded_page_failures(audit,d,checks),"navigation":navigation,"overflow":overflow,
                 "errors":d.get("errors",[]),"missing":d.get("missing",[]),
                 "heroFraming":d.get("heroFraming",[]),
                 "overflowCandidates":[{"fraction":step.get("actual"),"overflow":step.get("horizontalOverflow"),"elements": [compact_record(c,("tag","id","className","left","right","width","position","minWidth","whiteSpace","transform","excess")) for c in step.get("overflowCandidates",[])[:5] if isinstance(c,dict)]} for step in d.get("steps",[])[:5] if isinstance(step,dict) and step.get("overflowCandidates")],

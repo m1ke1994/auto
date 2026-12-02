@@ -319,7 +319,7 @@ def main():
                     raise ValueError("Invalid conditional asset approval.")
                 if tier not in ("premium","conditional"):
                     raise ValueError("Unknown asset quality tier.")
-                restore(STORE,root/item["folder"]/"candidate.zip")
+                restore(STORE,root/item["folder"]/"candidate.zip",model_only=True)
                 if len(MODELS.credits)!=1 or item["path"] not in [c["path"] for c in MODELS.credits.values()]:
                     raise ValueError("Selected model does not match archive.")
                 STORE.files.clear()

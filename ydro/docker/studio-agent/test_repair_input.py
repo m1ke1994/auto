@@ -28,6 +28,21 @@ class RepairTests(unittest.TestCase):
             self.assertIn("chair",new.models.rejected)
             with self.assertRaises(ValueError):
                 new.models.save("chair")
+    def test_model_import_preserves_multipage_plan(self):
+        with tempfile.TemporaryDirectory() as d:
+            path=Path(d)/"model.zip"
+            old=SiteStore(MediaLibrary(""),ModelLibrary())
+            old.write("src/App.vue","<template><main>Site</main></template>")
+            old.write("src/style.css","main { color: red; }")
+            old.set_plan("Model candidate placeholder art direction. "*3)
+            old.export(path,"test")
+            with zipfile.ZipFile(path) as archive:
+                self.assertNotIn("PAGES.json",archive.namelist())
+            new=SiteStore(MediaLibrary(""),ModelLibrary())
+            new.set_pages([{"slug":"menu","title":"Меню"}])
+            restore(new,path,model_only=True)
+            self.assertEqual(new.pages,[{"slug":"menu","title":"Меню"}])
+            self.assertEqual(new.files,{})
     def test_restore_keeps_uploaded_editor_images(self):
         import hashlib
         import io
@@ -206,6 +221,20 @@ class RepairTests(unittest.TestCase):
             self.assertEqual(step["overflow"],115)
             self.assertEqual(step["elements"][0]["className"],"hero-stage")
             self.assertEqual(step["elements"][0]["right"],505)
+
+    def test_preflight_failure_repairs_mobile_overflow(self):
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)/"failure.json"
+            data={"kind":"tracknode-technical-failure","stage":"preflight","preflight":{"version":1,"passed":False,"checks":[
+                {"device":"desktop","checks":{"noHorizontalOverflow":True},"actual":{"overflow":0}},
+                {"device":"mobile","checks":{"noHorizontalOverflow":False},"actual":{"overflow":29},
+                 "diagnostics":[{"code":"PREFLIGHT_NOHORIZONTALOVERFLOW","device":"mobile"}]}]}}
+            p.write_text(json.dumps(data),encoding="utf-8")
+            notes=json.loads(technical_notes(p))
+            self.assertEqual(notes["stage"],"preflight")
+            mobile=next(device for device in notes["devices"] if device["name"]=="mobile")
+            self.assertEqual(mobile["failed"],["noHorizontalOverflow"])
+            self.assertEqual(mobile["overflow"],29)
 
     def test_technical_diagnostics_reject_infrastructure(self):
         with tempfile.TemporaryDirectory() as d:
