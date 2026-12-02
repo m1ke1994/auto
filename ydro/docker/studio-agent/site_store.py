@@ -30,6 +30,8 @@ class SiteStore:
         self.review_origin = None
         self.scene_required = False
         self.storyboard = None
+        self.locale = "ru-RU"
+        self.explicit_semantic_sections = False
         self.hero_preset = None
         self.contacts = {}
         self.pages = []
@@ -76,7 +78,10 @@ class SiteStore:
         self.self_review = ""
 
     def set_storyboard(self, content):
+        raw = json.loads(content) if isinstance(content,str) else content
+        self.explicit_semantic_sections = isinstance(raw,dict) and "semantic_sections" in raw
         self.storyboard=validate_storyboard(content)
+        self.locale=self.storyboard.get("locale","ru-RU")
         self.self_review=""
 
     def scene_issues(self):
@@ -92,6 +97,12 @@ class SiteStore:
             return issues
         if not self.storyboard:
             issues.append("Save a valid storyboard before source generation.")
+        elif self.explicit_semantic_sections:
+            from section_catalog import normalize_sections
+            planned=normalize_sections(self.storyboard.get("semantic_sections"),topic=self.storyboard.get("concept",""))
+            source_sections=set(re.findall(r'<section\b[^>]*\bid=["\']([a-z][a-z0-9-]{0,47})["\'][^>]*\bdata-tn-section=["\']\1["\']',"\n".join(self.files.values())))
+            missing=[name for name in planned if name not in source_sections]
+            if missing: issues.append("Missing planned semantic sections: "+", ".join(missing))
         source="\n".join(v for p,v in self.files.items() if p.endswith(".vue"))
         locations=scene_component_locations(self.files,{"SceneCarousel","SceneStory"},set(SCENE_ALLOWED_SECTIONS))
         for name in ("SceneCarousel","SceneStory"):
@@ -278,7 +289,7 @@ class SiteStore:
         # Only trusted code controls the package manifest and Vite entrypoint.
         trusted = {
             "package.json": json.dumps({"name":"tracknode-agent-site","private":True,"version":"0.1.0","type":"module","scripts":{"dev":"vite","build":"vite build"},"dependencies":DEPENDENCIES,"devDependencies":{"vite":"6.4.1","@vitejs/plugin-vue":"5.2.4"}},indent=2),
-            "index.html": '<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>' + escape(page_title) + '</title>' + description_tag + '</head><body><div id="app"></div><script type="module" src="/src/main.js"></script></body></html>',
+            "index.html": '<!doctype html><html lang="' + escape(self.locale.split("-")[0]) + '"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>' + escape(page_title) + '</title>' + description_tag + '</head><body><div id="app"></div><script type="module" src="/src/main.js"></script></body></html>',
             "vite.config.js": "import {defineConfig} from 'vite';\nimport vue from '@vitejs/plugin-vue';\nexport default defineConfig({plugins:[vue()],base:'./'});\n",
             "src/main.js": "import {createApp} from 'vue';\nimport App from './App.vue';\nimport './style.css';\nimport {installLandingProgress} from './landing-progress.js';\nimport {installMobileNavigation} from './tn-navigation.js';\ncreateApp(App).mount('#app');\ninstallLandingProgress();\ninstallMobileNavigation();\n",
             "src/landing-progress.js": Path(__file__).with_name("landing-progress.js").read_text(encoding="utf-8"),

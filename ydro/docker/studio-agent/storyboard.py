@@ -1,6 +1,8 @@
 """Bounded storyboard contract for new cinematic projects."""
 import json
+import re
 from art_direction import HERO_DIRECTIONS
+from section_catalog import normalize_sections
 
 SECTIONS=("home","about","services","benefits","contacts")
 LAYOUTS=frozenset(("full_bleed","editorial_split","museum_focus","floating_edges",
@@ -50,6 +52,10 @@ def validate_storyboard(raw):
         return value.strip()
     concept=phrase(raw.get("concept"),"concept",1000)
     rhythm=phrase(raw.get("rhythm"),"text and color rhythm",1000)
+    locale=raw.get("locale","ru-RU")
+    if not isinstance(locale,str) or not re.fullmatch(r"[a-z]{2}(?:-[A-Z]{2})?",locale):
+        raise ValueError("Storyboard locale must be a valid locale such as ru-RU.")
+    semantic_sections=normalize_sections(raw.get("semantic_sections"),topic=concept)
     chapters=raw.get("chapters")
     if not isinstance(chapters,list) or len(chapters)!=5:
         raise ValueError("Storyboard needs five ordered business chapters.")
@@ -66,7 +72,8 @@ def validate_storyboard(raw):
         raise ValueError("Use at least three distinct layouts, one sticky_story, one carousel layout and a finale in contacts.")
     if clean[0]["layout"] in CAROUSELS|STORIES or any(c["section"] not in ("about","services","benefits") for c in clean if c["layout"] in CAROUSELS|STORIES):
         raise ValueError("Place the narrative and carousel in middle chapters, not the hero or contacts.")
-    result={"concept":concept,"rhythm":rhythm,"chapters":clean}
+    result={"concept":concept,"rhythm":rhythm,"locale":locale,
+            "semantic_sections":semantic_sections,"chapters":clean}
     if "hero" in raw:
         result["hero"]=validate_hero_options(raw["hero"])
     return result

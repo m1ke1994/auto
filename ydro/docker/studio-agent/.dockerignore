@@ -31,6 +31,8 @@
 !SceneCarousel.vue
 !SceneStory.vue
 !storyboard.py
+!section_catalog.py
+!test_section_catalog.py
 !HeroObjectStage.vue
 !AboutMetrics.vue
 !block_edit.py
