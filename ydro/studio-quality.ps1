@@ -17,6 +17,7 @@ param(
     [string]$PagesJson=""
 )
 $ErrorActionPreference = "Stop"
+if ($PagesJson -and $PagesJson.Trim() -ne "[]") { throw "New multipage generation is disabled; no paid request started." }
 Set-Location $PSScriptRoot
 . (Join-Path $PSScriptRoot "studio-progress.ps1")
 if ($AllowVisualWarnings -and $MaxRepairs -gt 0) { throw "Preview mode does not allow automatic paid visual repairs." }
@@ -84,16 +85,6 @@ $ErrorActionPreference='Continue'
 $sdkExit=$LASTEXITCODE
 $ErrorActionPreference=$previousNativePreference
 if($sdkExit -ne 0){throw "SDK check failed ($sdkExit)"}
-$pageArgs=@()
-if($PagesJson -and $PagesJson -ne '[]'){
-    if($PagesJson.Length -gt 3000){throw 'Multipage plan exceeds limit'}
-    # Fail before preflight or any paid request if either image is outdated.
-    $pageArgs=@('--pages-b64',[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($PagesJson)))
-    & docker run --rm --network none tracknode20-agent-openhands --check-pages @pageArgs | Out-Host
-    Assert-Exit 'Multipage agent runtime check (refresh images)'
-    & docker run --rm --network none --entrypoint node tracknode-studio-audit -e "import('file:///opt/audit/multipage.mjs').then(m=>{if(m.VERSION!==1)process.exit(1)})" | Out-Host
-    Assert-Exit 'Multipage audit runtime check (refresh images)'
-}
 Write-StudioProgress $ProgressFile "assets"
 if ($PreflightDirectory) {
     $preflight=(Resolve-Path -LiteralPath $PreflightDirectory).Path
@@ -123,7 +114,7 @@ while ($true) {
         $ErrorActionPreference="Continue"
         $modelArgs=@()
         if($RequireModel){$modelArgs=@('--require-model')}
-        & docker @compose run --rm --no-deps -v "$($preflight):/preflight:ro" -v "$($out):/output" openhands --preflight --profile $Profile --asset-style $AssetStyle --prompt-b64 $prompt64 @modelArgs @contactArgs @pageArgs 2>&1 |
+        & docker @compose run --rm --no-deps -v "$($preflight):/preflight:ro" -v "$($out):/output" openhands --preflight --profile $Profile --asset-style $AssetStyle --prompt-b64 $prompt64 @modelArgs @contactArgs 2>&1 |
             ForEach-Object { "$_" } | Tee-Object -FilePath $generationLog | Out-Host
         $generationExit=$LASTEXITCODE
     } finally { $ErrorActionPreference=$previousPreference }

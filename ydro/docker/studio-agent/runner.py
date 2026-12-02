@@ -192,6 +192,8 @@ def main():
             args.prompt=base64.b64decode(args.prompt_b64,validate=True).decode("utf-8")
         except (ValueError,UnicodeError):
             parser.error("Invalid base64 prompt")
+    if args.pages_b64 and not args.check_pages:
+        parser.error("New multipage generation is disabled")
     if args.pages_b64:
         import base64
         try:

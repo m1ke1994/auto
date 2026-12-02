@@ -193,7 +193,7 @@ class StudioTests(APITestCase):
         from .models import Project
         brief="Сайт школы.\nТелефон: +7 (900) 123-45-67\nEmail: info@school.example\nАдрес: Москва, учебный корпус\nГрафик: Пн–Пт 09:00–18:00"
         for user, description, pages in (
-            (self.a, brief, [{"slug":"contacts","title":"Контакты"}]),
+            (self.a, brief, []),
             (self.b, "Сайт студии без опубликованных контактов", []),
         ):
             self.client.force_authenticate(user)
@@ -693,7 +693,7 @@ class StudioTests(APITestCase):
 
 
     @override_settings(STUDIO_CINEMATIC_ENABLED=True)
-    def test_multipage_queue_preview_and_validation(self):
+    def test_legacy_multipage_preview_and_validation(self):
         from .models import Project
         from django.conf import settings
         from .page_catalog import verify_built_pages
@@ -703,13 +703,11 @@ class StudioTests(APITestCase):
         for invalid in ([{"slug":"../bad","title":"Bad"}],[{"slug":"index","title":"Bad"}],pages+pages):
             self.assertEqual(self.client.post(url,{**payload,"pages":invalid},format="json").status_code,400)
         self.assertEqual(self.client.post(url,{**payload,"engine":"quick"},format="json").status_code,400)
-        with self.captureOnCommitCallbacks(execute=True):
-            result=self.client.post(url,payload,format="json")
-        self.assertEqual(result.status_code,202)
-        self.assertEqual(result.data["pages"],pages)
-        p=Project.objects.get(pk=result.data["id"])
-        envelope=json.loads((Path(settings.STUDIO_JOB_ROOT)/"pending"/f"{p.id}.json").read_text())
-        self.assertEqual(envelope["pages"],pages)
+        # Legacy projects remain readable and verifiable; no new generation.
+        self.assertEqual(self.client.post(url,payload,format="json").status_code,400)
+        p=Project.objects.create(owner=self.a,name="School",prompt="Education",
+                                 engine="cinematic",pages=pages,site_type="multipage",
+                                 generation_status="running",generation_stage="generating")
         root=Path(settings.STUDIO_OUTPUT_ROOT)/"school"/"dist"
         root.mkdir(parents=True)
         (root/"index.html").write_text("<html><body>Home</body></html>")
@@ -733,15 +731,43 @@ class StudioTests(APITestCase):
         self.assertEqual(self.client.get(url+str(p.id)+"/").status_code,404)
 
     @override_settings(STUDIO_CINEMATIC_ENABLED=True, STUDIO_WORKER_REQUIRED=True)
-    def test_multipage_requires_worker_feature(self):
+    def test_new_multipage_rejected_before_worker_and_queue(self):
         from django.conf import settings
         from django.utils import timezone
         root=Path(settings.STUDIO_JOB_ROOT)
         root.mkdir(parents=True)
         (root/"worker-health.json").write_text(json.dumps({"protocol":1,"state":"ready","pid":123,"updated_at":timezone.now().isoformat()}))
         payload={"name":"School","prompt":"Education","pages":[{"slug":"teachers","title":"Teachers"}]}
-        self.assertEqual(self.client.post("/api/studio/projects/",payload,format="json").status_code,503)
+        from .models import Project
+        before=Project.objects.count()
+        for request in (payload,{**payload,"site_type":"multipage"},
+                        {**payload,"site_type":"landing"},
+                        {**payload,"pages":[],"site_type":"multipage"}):
+            self.assertEqual(self.client.post("/api/studio/projects/",request,format="json").status_code,400)
+        self.assertEqual(Project.objects.count(),before)
         self.assertFalse((root/"pending").exists())
+
+    @override_settings(STUDIO_CINEMATIC_ENABLED=True)
+    def test_new_landing_defaults_and_queue_guard(self):
+        from .models import Project
+        from .jobs import queue_project
+        from django.conf import settings
+        root=Path(settings.STUDIO_JOB_ROOT)
+        with self.captureOnCommitCallbacks(execute=True):
+            result=self.client.post("/api/studio/projects/",{"name":"Landing","prompt":"Test"},format="json")
+        self.assertEqual(result.status_code,202)
+        self.assertEqual(result.data["site_type"],"landing")
+        self.assertEqual(result.data["pages"],[])
+        job=json.loads((root/"pending"/f'{result.data["id"]}.json').read_text(encoding="utf-8"))
+        self.assertEqual(job["site_type"],"landing")
+        self.assertEqual(job["pages"],[])
+        legacy=Project.objects.create(owner=self.b,name="Old",prompt="Test",engine="cinematic",
+            pages=[{"slug":"teachers","title":"Teachers"}],site_type="multipage",
+            generation_status="queued")
+        queue_project(legacy,profile="standard",asset_style="realistic",hero_mode="auto",require_model=False)
+        legacy.refresh_from_db()
+        self.assertEqual(legacy.generation_status,"failed")
+        self.assertFalse((root/"pending"/f"{legacy.id}.json").exists())
 
 
     def test_failed_generation_retains_attempt_directory_without_publishing_preview(self):

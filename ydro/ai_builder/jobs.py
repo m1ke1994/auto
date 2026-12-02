@@ -30,6 +30,12 @@ def _atomic_json(path, payload):
 
 
 def queue_project(project, *, profile, asset_style, hero_mode, require_model):
+    if project.pages or project.site_type != "landing":
+        Project.objects.filter(pk=project.pk, generation_status="queued").update(
+            generation_status="failed", generation_stage="failed",
+            generation_error="Создание многостраничных сайтов временно отключено.",
+            updated_at=timezone.now())
+        return
     payload = {
         "version": 1,
         "project_id": str(project.id),

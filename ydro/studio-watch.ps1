@@ -124,6 +124,7 @@ function Process-Job([IO.FileInfo]$File){
         if($job.profile -notin @('standard','premium','cinema')){throw 'Invalid profile'}
         if($job.asset_style -notin @('realistic','stylized')){throw 'Invalid asset style'}
         if($job.hero_mode -notin @('auto','immersive','product','split','cinematic','editorial','environment')){throw 'Invalid hero mode'}
+        if($job.kind -ne 'block_edit' -and ($job.pages -or $job.site_type -eq 'multipage')){throw 'New multipage generation is disabled; no paid request started.'}
         Write-State $id @{status='running';stage='preparing';error='';run_directory=''}
         $brief=$job.name+"`n`n"+$job.prompt
         if ($brief.Length -gt 8000) { $brief=$job.prompt }
@@ -134,7 +135,6 @@ function Process-Job([IO.FileInfo]$File){
         }
         if($job.require_model -eq $true){$qualityArgs.RequireModel=$true}
         if($job.contacts){$qualityArgs.ContactsJson=($job.contacts|ConvertTo-Json -Compress -Depth 3)}
-        if($job.pages){$qualityArgs.PagesJson=(ConvertTo-Json -InputObject @($job.pages) -Compress -Depth 4)}
         if($job.kind -eq 'block_edit' -and $job.pages){
             & docker run --rm --network none --entrypoint node tracknode-studio-audit -e "import('file:///opt/audit/multipage.mjs').then(m=>{if(m.VERSION!==1)process.exit(1)})" | Out-Host
             if($LASTEXITCODE -ne 0){throw 'Multipage edit requires refreshed browser audit image; no paid request started.'}
