@@ -291,6 +291,7 @@ def main():
     signal.alarm(900)
     try:
         STORE.profile=args.profile
+        STORE.required_model=args.require_model
         stage="preflight_or_restore"
         prompt=build_prompt(args.prompt,args.profile,MEDIA.enabled,SKETCHFAB.enabled and not (args.preflight or args.repair),args.asset_style,section_defaults=not args.repair)
         if args.preflight:

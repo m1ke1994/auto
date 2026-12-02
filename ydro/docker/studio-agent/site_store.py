@@ -35,6 +35,7 @@ class SiteStore:
         self.hero_preset = None
         self.contacts = {}
         self.pages = []
+        self.required_model = False
 
     def set_pages(self, raw):
         self.pages = validate_pages(raw)
@@ -104,7 +105,15 @@ class SiteStore:
             missing=[name for name in planned if name not in source_sections]
             if missing: issues.append("Missing planned semantic sections: "+", ".join(missing))
         source="\n".join(v for p,v in self.files.items() if p.endswith(".vue"))
-        locations=scene_component_locations(self.files,{"SceneCarousel","SceneStory"},set(SCENE_ALLOWED_SECTIONS))
+        if self.locale == "ru-RU":
+            visible=re.sub(r"<[^>]+>|\{\{.*?\}\}"," ",source)
+            cyrillic=len(re.findall(r"[А-Яа-яЁё]",visible))
+            foreign=len(re.findall(r"\b(?:la|le|les|une|dans|avec|l'art|parfum|lumière|maison|de|du|des)\b",visible,re.I))
+            if cyrillic < 20 and foreign >= 3:
+                issues.append("Site copy does not match locale ru-RU; translate visible content before export.")
+        allowed=set(SCENE_ALLOWED_SECTIONS)|set((self.storyboard or {}).get("semantic_sections") or ())
+        allowed-={"home","contacts"}
+        locations=scene_component_locations(self.files,{"SceneCarousel","SceneStory"},allowed)
         for name in ("SceneCarousel","SceneStory"):
             if not re.search(r"<"+name+r"\b",source) or not re.search(r"import\s+"+name+r"\s+from\s+['\"][^'\"]*/"+name+r"\.vue['\"]",source):
                 issues.append("Import and render trusted "+name+" in a middle chapter.")
@@ -114,11 +123,15 @@ class SiteStore:
 
     def model_issues(self):
         if not self.models:
-            return []
+            return ["Required 3D model was not imported."] if self.required_model else []
         source="\n".join(self.files.values())
         refs=set(re.findall(r"tn-models/[A-Za-z0-9_-]+/model\.gltf",source))
         paths={c["path"] for c in self.models.credits.values()}
         issues=[]
+        if self.required_model and not paths:
+            issues.append("Required 3D model was not imported.")
+        if self.required_model and not re.search(r"<CinemaModel\b",source):
+            issues.append("Required 3D model must be rendered by CinemaModel, not a photographic fallback.")
         if refs-paths:
             issues.append("Remove stale model references: "+", ".join(sorted(refs-paths)))
         if paths-refs:
@@ -301,7 +314,7 @@ class SiteStore:
             "src/components/HeroObjectStage.vue": Path(__file__).with_name("HeroObjectStage.vue").read_text(encoding="utf-8"),
             "src/components/AboutMetrics.vue": Path(__file__).with_name("AboutMetrics.vue").read_text(encoding="utf-8"),
             "README.md": "# TrackNode OpenHands source\nUntrusted AI-generated source. Inspect it and build only in an isolated, credential-free environment. No build or visual verification has been performed.\n",
-            "tracknode-agent.json": json.dumps({"engine":"openhands-sdk","model":model,"build_verified":False,"visual_verified":False,"checkpoint":checkpoint,"scene_engine":1 if self.scene_required else 0,"hero_preset":self.hero_preset,"review_origin":self.review_origin if self.self_review else None,"profile":profile,"files":sorted(self.files),"rejected_models":sorted(self.models.rejected) if self.models else []},indent=2),
+            "tracknode-agent.json": json.dumps({"engine":"openhands-sdk","model":model,"build_verified":False,"visual_verified":False,"checkpoint":checkpoint,"scene_engine":1 if self.scene_required else 0,"required_model":self.required_model,"hero_preset":self.hero_preset,"review_origin":self.review_origin if self.self_review else None,"profile":profile,"files":sorted(self.files),"rejected_models":sorted(self.models.rejected) if self.models else []},indent=2),
         }
         if self.contacts:
             entries=[]
@@ -377,7 +390,9 @@ export function installContacts(){
         trusted["public/tn-navigation-contract.json"]=json.dumps({"version":1,"controller":"trusted-mobile-navigation-v1"})
         trusted["public/tn-carousel-contract.json"]=json.dumps({"version":2,"hiddenScrollbar":True,"wheel":True})
         if self.scene_required:
-            trusted["public/tn-scene-contract.json"]=json.dumps({"version":1,"carousel":True,"story":True,"allowedSections":list(SCENE_ALLOWED_SECTIONS),"heroPreset":self.hero_preset})
+            allowed=list(dict.fromkeys((*SCENE_ALLOWED_SECTIONS,*((self.storyboard or {}).get("semantic_sections") or ()))) )
+            allowed=[section for section in allowed if section not in ("home","contacts")]
+            trusted["public/tn-scene-contract.json"]=json.dumps({"version":1,"carousel":True,"story":True,"allowedSections":allowed,"semanticSections":(self.storyboard or {}).get("semantic_sections",[]),"heroPreset":self.hero_preset})
         if self.design_brief:
             trusted["ART_DIRECTION.md"] = "# AI art direction (unverified)\n\n" + self.design_brief
         if self.self_review:

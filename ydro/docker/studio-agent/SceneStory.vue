@@ -109,6 +109,9 @@ onBeforeUnmount(() => {
   position: relative;
   min-width: 0;
   isolation: isolate;
+  --tn-content-max: 1280px;
+  --tn-side-pad: clamp(16px, 4vw, 64px);
+  --tn-media-ratio: 4 / 3;
 }
 
 .tn-story-stage {
@@ -225,8 +228,11 @@ onBeforeUnmount(() => {
     width: 100%;
     min-width: 0;
     min-height: 0;
+    aspect-ratio: var(--tn-media-ratio);
     overflow: visible;
   }
+  .tn-story .tn-story-mobile-visual > img,
+  .tn-story .tn-story-mobile-visual > * { width:100%; height:100%; object-fit:cover; }
   .tn-story .tn-story-caption {
     opacity: 1;
     transform: none;

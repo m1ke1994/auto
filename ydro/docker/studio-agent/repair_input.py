@@ -55,6 +55,9 @@ def restore(store,path,*,allow_checkpoint=False):
         scene_engine=info.get("scene_engine",0)
         require(type(scene_engine) is int and scene_engine in (0,1),"Unsupported scene engine version.")
         store.scene_required=scene_engine==1
+        required_model=info.get("required_model",False)
+        require(type(required_model) is bool,"Invalid required model flag.")
+        store.required_model=required_model
         store.set_contacts(metadata("CONTACTS.json",{}))
         preset=info.get("hero_preset")
         require(preset is None or isinstance(preset,str) and preset in ("serum","jar","tube","perfume","cup","vase","watch","ring","microphone"),"Invalid hero preset.")
