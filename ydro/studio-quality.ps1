@@ -77,8 +77,12 @@ function Ensure-StudioImage([string]$Image,[scriptblock]$Build,[string]$Label,[s
 Ensure-StudioImage "tracknode20-agent-openhands:latest" { & docker @compose build openhands } "Agent" (Join-Path $PSScriptRoot "docker/studio-agent")
 Ensure-StudioImage "tracknode-studio-build:latest" { docker build -t tracknode-studio-build -f docker/studio-build/Dockerfile docker/studio-build } "Site builder" (Join-Path $PSScriptRoot "docker/studio-build")
 Ensure-StudioImage "tracknode-studio-audit:latest" { docker build -t tracknode-studio-audit docker/studio-audit } "Browser audit" (Join-Path $PSScriptRoot "docker/studio-audit")
-& docker @compose run --rm --no-deps openhands --check
-Assert-Exit "SDK check"
+$previousNativePreference=$ErrorActionPreference
+$ErrorActionPreference='Continue'
+& docker @compose run --rm --no-deps openhands --check 2>&1 | Out-Host
+$sdkExit=$LASTEXITCODE
+$ErrorActionPreference=$previousNativePreference
+if($sdkExit -ne 0){throw "SDK check failed ($sdkExit)"}
 $pageArgs=@()
 if($PagesJson -and $PagesJson -ne '[]'){
     if($PagesJson.Length -gt 3000){throw 'Multipage plan exceeds limit'}

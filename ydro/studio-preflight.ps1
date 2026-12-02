@@ -13,7 +13,7 @@ param(
     [switch]$ReturnResult,
     [switch]$SelfTest
 )
-$ErrorActionPreference="Stop"
+$ErrorActionPreference="Continue"
 Set-Location $PSScriptRoot
 
 function Get-CandidateNames([string]$Json) {
