@@ -1,4 +1,5 @@
 // Test only local build artifacts. Network is disabled by Docker and requests are intercepted.
+import { probeMenu } from './menu-probe.mjs';
 import { chromium } from 'playwright';
 import { createCapture, finalizeAudit } from './capture.mjs';
 import { validatePageContract,auditPages } from './multipage.mjs';
@@ -165,15 +166,7 @@ try {
       if(toggleCount===1&&navigation.toggleVisible){
         menuInteraction.tested=true;
         try{
-          let opened,closed;
-          if(navigation.expanded==='true'){
-            await toggle.click({timeout:3000});await page.waitForTimeout(350);closed=await navState();
-            await toggle.click({timeout:3000});await page.waitForTimeout(350);opened=await navState();
-          }else if(navigation.expanded==='false'){
-            await toggle.click({timeout:3000});await page.waitForTimeout(350);opened=await navState();
-            await toggle.click({timeout:3000});await page.waitForTimeout(350);closed=await navState();
-            await toggle.click({timeout:3000});await page.waitForTimeout(350);opened=await navState();
-          }else{throw new Error('Mobile menu toggle has no explicit aria-expanded state');}
+          const {opened,closed}=await probeMenu(toggle,navState,navigation.expanded);
           menuInteraction.opened={allLinks:opened.allLinks,expanded:opened.expanded,toggleVisible:opened.toggleVisible};
           menuInteraction.closed={allLinks:closed.allLinks,expanded:closed.expanded,toggleVisible:closed.toggleVisible};
           menuOperable=opened.allLinks&&opened.expanded==='true'&&closed.expanded==='false';navigation=opened;
