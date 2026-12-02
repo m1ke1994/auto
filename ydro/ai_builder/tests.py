@@ -808,6 +808,76 @@ class StudioTests(APITestCase):
         self.assertIn("не завершил генерацию",refreshed.generation_error)
         self.assertIsNone(project_dist(refreshed))
 
+    @override_settings(STUDIO_CINEMATIC_ENABLED=True, STUDIO_STALE_RUNNING_SECONDS=1)
+    def test_claimed_old_generation_keeps_owner_queue_locked(self):
+        from django.conf import settings
+        from django.utils import timezone
+        from datetime import timedelta
+        from .models import Project
+        from .jobs import refresh_project
+        project=Project.objects.create(owner=self.a,name="Active",prompt="Test",engine="cinematic",
+            generation_status="running",generation_stage="generating")
+        root=Path(settings.STUDIO_JOB_ROOT)
+        state=root/"status"/f"{project.id}.json"
+        state.parent.mkdir(parents=True)
+        state.write_text(json.dumps({"project_id":str(project.id),"status":"running","stage":"generating",
+            "updated_at":(timezone.now()-timedelta(hours=1)).isoformat()}),encoding="utf-8")
+        for directory in ("pending","running"):
+            envelope=root/directory/f"{project.id}.json"
+            envelope.parent.mkdir(parents=True,exist_ok=True)
+            envelope.write_text("{}",encoding="utf-8")
+            self.assertEqual(refresh_project(project).generation_status,"running")
+            result=self.client.post("/api/studio/projects/",{"name":"Duplicate","prompt":"Test"},format="json")
+            self.assertEqual(result.status_code,409)
+            envelope.unlink()
+        self.assertEqual(refresh_project(project).generation_status,"failed")
+
+    @override_settings(STUDIO_STALE_RUNNING_SECONDS=1)
+    def test_timeout_failure_reconciles_verified_late_result(self):
+        from django.conf import settings
+        from django.utils import timezone
+        from datetime import timedelta
+        from .models import Project
+        from .jobs import refresh_project, project_dist, STALE_RUNNING_ERROR
+        import zipfile
+        project=Project.objects.create(owner=self.a,name="Recovered",prompt="Test",engine="cinematic",
+            generation_status="running",generation_stage="generating")
+        state=Path(settings.STUDIO_JOB_ROOT)/"status"/f"{project.id}.json"
+        state.parent.mkdir(parents=True)
+        def write_status(**values):
+            state.write_text(json.dumps({"project_id":str(project.id),**values}),encoding="utf-8")
+        write_status(status="running",stage="generating",
+                     updated_at=(timezone.now()-timedelta(hours=1)).isoformat())
+        project=refresh_project(project)
+        self.assertEqual(project.generation_error,STALE_RUNNING_ERROR)
+        write_status(status="complete",stage="technical-preview",run_directory="late-result")
+        self.assertEqual(refresh_project(project).generation_status,"failed")
+        run=Path(settings.STUDIO_OUTPUT_ROOT)/"late-result"
+        (run/"dist").mkdir(parents=True)
+        (run/"dist"/"index.html").write_text("<html>Recovered</html>",encoding="utf-8")
+        with zipfile.ZipFile(run/"tracknode-agent-site.zip","w") as archive:
+            archive.writestr("src/App.vue","<template>Recovered</template>")
+        self.assertEqual(refresh_project(project).generation_status,"failed")
+        (run/"studio-result.json").write_text(json.dumps({"technical_passed":True,"status":"skipped"}),encoding="utf-8")
+        project=refresh_project(project)
+        self.assertEqual(project.generation_status,"complete")
+        self.assertEqual(project.generation_error,"")
+        self.assertEqual(project_dist(project),run/"dist")
+        self.assertEqual(project.versions.count(),1)
+        self.assertEqual(refresh_project(project).versions.count(),1)
+
+    def test_worker_failure_is_not_overwritten_by_late_status(self):
+        from django.conf import settings
+        from .models import Project
+        from .jobs import refresh_project
+        project=Project.objects.create(owner=self.a,name="Failed",prompt="Test",engine="cinematic",
+            generation_status="failed",generation_stage="failed",generation_error="Worker rejected source")
+        state=Path(settings.STUDIO_JOB_ROOT)/"status"/f"{project.id}.json"
+        state.parent.mkdir(parents=True)
+        state.write_text(json.dumps({"project_id":str(project.id),"status":"complete",
+            "stage":"verified","run_directory":"wrong"}),encoding="utf-8")
+        self.assertEqual(refresh_project(project).generation_error,"Worker rejected source")
+
     def test_fresh_running_generation_is_not_marked_failed(self):
         from django.conf import settings
         from django.utils import timezone

@@ -12,6 +12,8 @@ from django.utils.dateparse import parse_datetime
 
 RUN_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
 TERMINAL = {"complete", "failed"}
+# Only this locally inferred failure may be reconciled with a later worker result.
+STALE_RUNNING_ERROR = "Обработчик Studio не завершил генерацию в срок. Задание будет восстановлено при перезапуске воркера."
 
 
 def job_root():
@@ -62,37 +64,76 @@ def queue_project(project, *, profile, asset_style, hero_mode, require_model):
 
 
 def stale_running_status(state, status, now=None):
-    """Detect a running job whose status file stopped advancing.
+    """A phase timestamp is not a heartbeat. Never time out claimed/queued work.
 
-    The worker writes ``updated_at`` at every phase transition and every phase
-    has its own deadline (the agent/repair runs are capped at 900s). A running
-    job with a much older timestamp therefore means the worker died before it
-    could write a terminal state. Returning a terminal tuple here only releases
-    the owner's lock; the worker's own recovery remains authoritative on restart.
+    The supervisor owns process recovery and the watcher writes terminal
+    results. Only an old running state without an outstanding queue envelope
+    may be treated as an orphan by the API.
     """
     if status != "running":
         return None
     raw = state.get("updated_at")
     if not isinstance(raw, str):
         return None
-    stamp = parse_datetime(raw)
-    if stamp is None or timezone.is_naive(stamp):
+    try:
+        stamp = parse_datetime(raw)
+        if stamp is None or timezone.is_naive(stamp):
+            return None
+        limit = getattr(settings, "STUDIO_STALE_RUNNING_SECONDS", 1800)
+        now = timezone.now() if now is None else now
+        if (now - stamp).total_seconds() <= limit:
+            return None
+        import uuid
+        name = str(uuid.UUID(state["project_id"])) + ".json"
+        # Pending first: the worker atomically moves pending -> running.
+        # If either exists, only worker recovery may make it terminal.
+        root = job_root()
+        for directory in ("pending", "running"):
+            try:
+                (root / directory / name).stat()
+            except FileNotFoundError:
+                continue
+            return None
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, OverflowError):
         return None
-    limit = getattr(settings, "STUDIO_STALE_RUNNING_SECONDS", 1800)
-    now = timezone.now() if now is None else now
-    if (now - stamp).total_seconds() <= limit:
-        return None
-    return ("failed", "failed",
-            "Обработчик Studio не завершил генерацию в срок. Задание будет восстановлено при перезапуске воркера.")
+    return ("failed", "failed", STALE_RUNNING_ERROR)
+
+
+def is_timeout_failure(project):
+    return (project.generation_status == "failed"
+            and project.generation_error == STALE_RUNNING_ERROR)
+
+
+def verified_recovered_run(name, stage):
+    """For late success, require the same published artifacts as the watcher."""
+    from .block_jobs import run_dist
+    dist = run_dist(name)
+    if not dist:
+        return False
+    try:
+        archive = dist.parent / "tracknode-agent-site.zip"
+        marker = dist.parent / "studio-result.json"
+        if archive.is_symlink() or not archive.is_file() or marker.is_symlink() or marker.stat().st_size > 4096:
+            return False
+        meta = json.loads(marker.read_text(encoding="utf-8"))
+        if not isinstance(meta, dict) or meta.get("technical_passed") is not True:
+            return False
+        status = meta.get("status")
+        if status == "passed":
+            return stage == "verified"
+        return status in ("needs_revision", "unavailable", "skipped") and stage == "technical-preview"
+    except (OSError, ValueError, TypeError):
+        return False
 
 
 @transaction.atomic
 def refresh_project(project):
-    if project.engine != "cinematic" or project.generation_status in TERMINAL:
+    if project.engine != "cinematic" or (project.generation_status in TERMINAL and not is_timeout_failure(project)):
         return project
     # Polling requests may race. Refresh the locked row before applying a terminal state.
     project = Project.objects.select_for_update().get(pk=project.pk)
-    if project.generation_status in TERMINAL:
+    recovering_timeout = is_timeout_failure(project)
+    if project.generation_status in TERMINAL and not recovering_timeout:
         return project
     state_path = job_root() / "status" / f"{project.id}.json"
     if not state_path.is_file():
@@ -113,9 +154,17 @@ def refresh_project(project):
     stage = state.get("stage", "")
     if not isinstance(error, str) or not isinstance(stage, str):
         return project
-    stale = stale_running_status(state, status)
-    if stale is not None:
-        status, stage, error = stale
+    if recovering_timeout:
+        # Never reopen a genuine worker failure or overwrite an accepted version.
+        # A late worker result is authoritative only for this exact project.
+        if state.get("project_id") != str(project.id) or status not in TERMINAL:
+            return project
+        if status == "complete" and not verified_recovered_run(run_directory, stage):
+            return project
+    else:
+        stale = stale_running_status(state, status) if state.get("project_id") == str(project.id) else None
+        if stale is not None:
+            status, stage, error = stale
     if (project.generation_status, project.generation_stage, project.generation_error, project.run_directory) == (status, stage[:80], error[:2000], run_directory):
         return project
     if status == "complete" and project.pages:
