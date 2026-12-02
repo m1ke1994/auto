@@ -292,7 +292,7 @@ def main():
     try:
         STORE.profile=args.profile
         stage="preflight_or_restore"
-        prompt=build_prompt(args.prompt,args.profile,MEDIA.enabled,SKETCHFAB.enabled and not (args.preflight or args.repair),args.asset_style)
+        prompt=build_prompt(args.prompt,args.profile,MEDIA.enabled,SKETCHFAB.enabled and not (args.preflight or args.repair),args.asset_style,section_defaults=not args.repair)
         if args.preflight:
             if args.repair:
                 raise ValueError("Preflight and repair cannot be combined.")

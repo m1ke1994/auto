@@ -131,7 +131,42 @@ def cinematic_direction(plan, selected, brief=""):
         "chapters":["opening","development","detail_or_contrast","resolution"]
     }
 
-def build_prompt(brief, profile, media_enabled=False, sketchfab_enabled=False, asset_style='realistic'):
+# Optional business content: guidance, not a second structural quality gate.
+SECTION_DEFAULTS = {
+    "automotive": "collection: vehicles and details; selection: individual sourcing; process: purchase steps; test-drive: viewing or test drive request",
+    "construction": "portfolio: completed or clearly labeled concept projects; technologies: materials and methods; process: construction stages; estimate: estimate request",
+    "architecture": "portfolio: projects; philosophy: design approach; process: design stages; gallery: spatial details",
+    "cafe": "menu: drinks and food; coffee: beans and preparation; atmosphere: interior; visit: visiting information",
+    "restaurant": "menu: cuisine; atmosphere: interior; concept: culinary philosophy; booking: reservation request",
+    "hotel": "rooms: accommodation; amenities: facilities; gallery: surroundings; dining: food and drink; booking: booking enquiry",
+    "beauty": "treatments: procedures; team: specialists; pricing: supplied prices; booking: appointment request",
+    "cosmetics": "collection: products; ingredients: supplied composition; ritual: how to use; gallery: product details",
+    "luxury-products": "collection: products; craftsmanship: materials and design; gallery: details; order: product enquiry",
+    "legal": "practice: areas of law; process: consultation steps; team: verified specialists; faq: general questions",
+    "medical": "specialties: services; team: verified clinicians; credentials: supplied licenses; booking: appointment request",
+    "retail": "catalog: products and categories; delivery: supplied delivery terms; returns: supplied return terms; faq: shopping questions",
+    "technology": "solutions: use cases; integrations: supported integrations; technology: approach; pricing: supplied plans; case-studies: verified examples",
+    "education": "programs: courses; format: learning format; team: verified instructors; admissions: enrollment process",
+    "manufacturing": "products: product lines; production: manufacturing methods; quality: documented standards; enquiry: request a quote",
+    "professional-services": "portfolio: relevant work; process: engagement steps; team: supplied biographies; faq: practical questions",
+    "other": "process: how it works; gallery: relevant examples; faq: practical questions; enquiry: next step",
+}
+
+
+def default_section_guidance():
+    catalog = "\n".join(f"- {category}: {sections}" for category, sections in SECTION_DEFAULTS.items())
+    return """BUSINESS SECTION DEFAULTS — use during the existing art-direction plan, no extra planning call.
+Infer the site's main business category from the user's brief (not its language or visual style). Choose the most relevant catalog row, or combine closely related rows when useful. The catalog is guidance, not a mandatory checklist. User-requested content and explicit page plan take precedence over optional defaults; do not invent extra routes or add sections the user explicitly excluded.
+Keep the existing technical home/about/services/benefits/contacts anchors, header/footer, and five-chapter Cinema storyboard unchanged. The five chapters are narrative groups, not a limit on the number of visible sections. Expand their business content using additional top-level sibling sections with unique literal id and matching data-tn-section (e.g. portfolio, collection, process, faq); do not nest marked sections. Keep contacts near the end. Use meaningful localized headings, not internal English identifiers. Add working navigation links only for relevant sections; retain the required navigation and trusted components in their supported locations.
+For a typical commercial landing without an explicit section list, aim for 7–10 substantive content sections including the five core sections (header/footer excluded). Pick roughly 2–5 relevant extras; use fewer for a deliberately short brief or when content is unavailable. The count is guidance, never an acceptance condition. Map the principal product/service offering into services rather than duplicating the same content under another heading. Optional sections must serve a distinct purpose. For an explicit multipage plan, distribute topics across those approved pages and avoid duplicating all page content on the home page.
+Choose composition independently of topic: full-bleed scene, editorial gallery, asymmetric layout, accessible carousel, sticky story, typographic feature, timeline, or responsive catalog. Vary layouts, not just colors; retain the existing trusted runtime and Cinema requirements. Do not invent a carousel or a new dependency merely to decorate an optional section.
+Never fabricate actual prices, inventory, testimonials, cases, statistics, awards, licenses, staff, guarantees, addresses, or integrations. Include these only when supplied or clearly label illustrative examples when appropriate; otherwise omit the claim or choose another useful section. A booking/order/enquiry action must use an existing real or explicitly identified demo contact flow, not pretend to be connected.
+Record the chosen topics and section order within the existing art-direction plan. No new required manifest, extra AI call, additional audit or repair requirement is introduced.
+Available optional section ideas (choose, do not copy all):
+""" + catalog
+
+
+def build_prompt(brief, profile, media_enabled=False, sketchfab_enabled=False, asset_style='realistic', *, section_defaults=True):
     sketchfab = ("Sketchfab is enabled for the authenticated local user. Use only the real downloaded model path approved by preflight. Build a scene with intentional camera framing, physically plausible lights, shadow/contact depth, scroll-linked object or camera movement and a photographic fallback. Use the trusted CinemaModel component and mark animated editorial layers data-tn-motion. Do not pretend stock props depict the real client. Attribution is exported automatically. No extra CDN or decoders." if sketchfab_enabled else "Do not create procedural 3D or substitute Three.js primitives. If preflight did not approve a downloadable Sketchfab model, use a high-quality photographic/editorial composition.")
     media = ("Pexels is available. Plan photo composition; search 1-3 targeted English queries with photo_search and select by returned alt text and orientation. Save relevant photos with photo_save (maximum six). Import every returned src/media/*.webp file as a module import in the Vue/JS file that uses it (never write a runtime string such as ./media/foo.webp in a template or data object), or reference it via a relative CSS url() from a stylesheet. Use meaningful alt, responsive cropping and lazy loading below the fold. Stock imagery is illustrative, never a real client, product, or author portrait. Credits are added by the exporter. No remote image URLs. Do not claim you visually inspected photos; search selection is metadata-based. Use photographs when they materially improve the design; do not fill every scene with stock imagery. Tables must reflow into responsive cards/columns; do not leave overflow-x:auto or overflow-x:scroll with a visible scrollbar." if media_enabled else "No stock API configured. Create original CSS/SVG editorial visuals; do not use remote image URLs or procedural 3D. Tables must reflow responsively and must not expose a visible horizontal scrollbar.")
     return """You are an art director, senior Vue engineer and motion designer working together on one original website. Design for the actual subject, not a generic template. All visible language follows the user's brief (Russian by default).
@@ -200,7 +235,7 @@ CONTACTS: where structured public details are supplied, reserve a calm, responsi
 Motion must be meaningful, not just opacity on hover. Respect prefers-reduced-motion (including JS), use accessible contrasts and readable sizes, preserve natural scrolling, avoid horizontal overflow at 390px, keep focus visible, and dispose listeners, animation frames, timelines, WebGL resources. Provide a graceful fallback if WebGL fails. Do not invent client names, dates, works, endorsements, prices or contacts as facts. Clearly label fictional examples. Avoid overengineering simple business sites.
 Mandatory landing page rule for every profile: use normal vertical document scrolling (window/document.scrollingElement), never a separate full-page scroll container or horizontal page scroll. The trusted entrypoint already installs a fixed 3px horizontal reading progress bar at the top of the viewport, filling strictly left to right from 0% to 100% according to document scroll position. Do not generate another progress bar, vertical progress rail, scroll percentage overlay, or competing indicator. Set the CSS custom property --tn-progress-color on :root to match the design accent. Preserve native scrollbar, keyboard and touch scrolling. Lenis must use the default window/document scrolling, not virtual or nested scrolling. The trusted entrypoint imports App.vue and style.css. Save essential files early, write compact complete sources, allow time for review within 30 steps.
 
-Profile: """ + PROFILES[profile] + "\n\nMedia: " + media + "\n\n" + sketchfab + "\n\nAsset style: " + asset_style + " (explicitly selected; realistic is default)\n\nUser brief:\n" + brief
+Profile: """ + PROFILES[profile] + "\n\nMedia: " + media + "\n\n" + sketchfab + "\n\nAsset style: " + asset_style + " (explicitly selected; realistic is default)" + ("\n\n" + default_section_guidance() if section_defaults else "") + "\n\nUser brief:\n" + brief
 HERO_DIRECTIONS = {
     "large-static": (0, r"building|architecture|interior|здани|архитектур|интерьер"),
     "large-dynamic": (90, r"\b(?:car|cars|yacht|aircraft|airplane|vehicle)\b|автомобил|яхт|самол[её]т"),
