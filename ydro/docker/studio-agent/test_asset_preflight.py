@@ -203,3 +203,62 @@ class PreflightTests(unittest.TestCase):
         self.assertEqual(choose_review({"reviews":reviews},names)["candidate"],"candidate-2")
         reviews[1]["score"]=64
         self.assertIsNone(choose_review({"reviews":reviews},names))
+
+    def test_required_import_failure_uses_disjoint_reserve_within_same_budget(self):
+        import argparse
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        import asset_preflight as preflight
+
+        for required,fail_first in ((True,True),(False,True),(True,False)):
+            with self.subTest(required=required,fail_first=fail_first):
+                with tempfile.TemporaryDirectory() as tmp, patch.object(preflight,"ROOT",Path(tmp)):
+                    args=argparse.Namespace(
+                        brief="Car website", exclude_model_id=[],
+                        asset_query=["sports car","sports coupe","supercar"],
+                        asset_subject="car", hero="auto", profile="cinema",
+                        style="realistic", require_model=required,
+                    )
+                    batches=[
+                        [{"id":f"{n:032x}","name":f"model {n}","metadata_score":100-n}
+                         for n in range(start,start+4)]
+                        for start in (1,5,9)
+                    ]
+                    imported=[]
+                    screened=[]
+                    with patch.object(preflight,"SketchfabLibrary") as sketch_cls, \
+                         patch.object(preflight,"screen_catalog") as screen, \
+                         patch.object(preflight,"candidate_zip"):
+                        sketch=sketch_cls.return_value
+                        sketch.enabled=True
+                        sketch.searches=0
+                        def search(query):
+                            sketch.searches+=1
+                            return batches[sketch.searches-1]
+                        sketch.search.side_effect=search
+                        def review(plan,library,pool,**kwargs):
+                            screened.append(set(pool))
+                            return [next(iter(pool.values()))]
+                        screen.side_effect=review
+                        def save(uid):
+                            model_library=sketch_cls.call_args.args[1]
+                            model_library.downloads+=1
+                            imported.append(uid)
+                            if fail_first and len(imported)==1:
+                                raise ValueError("Too many model dependencies.")
+                            return {"path":"tn-models/fixture/model.gltf"}
+                        sketch.save.side_effect=save
+                        preflight.prepare(args)
+                        manifest=preflight.load("candidates.json")
+                        recovery=required and fail_first
+                        self.assertEqual(len(screened),2 if recovery else 1)
+                        self.assertEqual(sketch.search.call_count,3 if recovery else 2)
+                        self.assertEqual(len(imported),2 if recovery else 1)
+                        self.assertEqual(len(manifest),0 if fail_first and not required else 1)
+                        if recovery:
+                            self.assertTrue(screened[0].isdisjoint(screened[1]))
+                            self.assertEqual(manifest[0]["id"],imported[1])
+                            self.assertEqual(screen.call_args.kwargs["report_name"],"catalog-review-recovery.json")
+                        self.assertEqual(sketch.max_download_attempts,preflight.MAX_CANDIDATES)
+                        self.assertEqual(sketch_cls.call_args.args[1].downloads,len(imported))
