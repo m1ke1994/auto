@@ -63,7 +63,7 @@ for ($attempt=0; $attempt -le $MaxTechnicalRepairs; $attempt++) {
         Expand-Archive -LiteralPath $archive -DestinationPath $source
         # Apply the trusted, offline mobile-navigation runtime before every build.
         # This also upgrades older source archives without another paid model call.
-        docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --memory 256m --cpus 1 --pids-limit 64 --user 0:0 --tmpfs "/tmp:rw,size=32m" -v "$($source):/source:rw" --entrypoint python tracknode20-agent-openhands /opt/studio-agent/navigation_runtime.py /source | Out-Host
+        docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --memory 256m --cpus 1 --pids-limit 64 --user 10001:10001 --tmpfs "/tmp:rw,size=32m" -v "$($source):/source:rw" --entrypoint python tracknode20-agent-openhands /opt/studio-agent/navigation_runtime.py /source | Out-Host
         if ($LASTEXITCODE -ne 0) { throw "Trusted mobile-navigation normalization failed; original source and prior outputs preserved: $run" }
         $null=New-Item -ItemType Directory -Path $dist
         $buildLog=Join-Path $run "build.log"
