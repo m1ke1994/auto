@@ -17,9 +17,10 @@ $ErrorActionPreference='Stop'
     @'
 param(
     [string]$Prompt,[string]$Profile,[string]$AssetStyle,[string]$HeroMode,
-    [string]$ResultFile,[string]$ProgressFile,[int]$MaxRepairs,[int]$MaxTechnicalRepairs,
+    [string]$ResultFile,[string]$ProgressFile,[int]$MaxRepairs,[int]$MaxTechnicalRepairs,[int]$MaxGenerationRetries,
     [switch]$AllowVisualWarnings
 )
+if(!$PSBoundParameters.ContainsKey('MaxGenerationRetries') -or $MaxGenerationRetries -ne 0 -or $MaxTechnicalRepairs -ne 0){throw 'Unauthorized paid retry policy'}
 $run=Join-Path $PSScriptRoot 'studio-agent-output/failed-attempt-fixture'
 $null=New-Item -ItemType Directory -Force -Path (Join-Path $run 'quality-report')
 [IO.File]::WriteAllText((Join-Path $run 'quality-report/quality-report.json'),'{"error":"simulated"}',[Text.UTF8Encoding]::new($false))

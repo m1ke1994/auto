@@ -6,7 +6,8 @@ param(
     [switch]$RebuildImages,
     [switch]$AllowVisualWarnings,
     [ValidateRange(0,1)][int]$MaxRepairs=0,
-    [ValidateRange(0,10)][int]$MaxTechnicalRepairs=3,
+    [ValidateRange(0,10)][int]$MaxTechnicalRepairs=0,
+    [ValidateRange(0,1)][int]$MaxGenerationRetries=0,
     [ValidateSet("auto","immersive","product","split","cinematic","editorial","environment")][string]$HeroMode="auto",
     [switch]$RequireModel,
     [string]$PreflightDirectory="",
@@ -159,7 +160,7 @@ while ($true) {
 
     $transientPattern='(?i)(litellm\.exceptions\.(InternalServerError|RateLimitError|ServiceUnavailableError|Timeout|APIConnectionError)|status_code\s*=\s*(408|425|429|500|502|503|504)|HTTP\s*(408|425|429|500|502|503|504)|temporarily unavailable|connection reset|connection error|read timeout|timed out|TLS handshake)'
     $transient=($generationExit -eq 124) -or ($generationLogText -match $transientPattern)
-    if (!$transient -or $generationAttempt -ge 1) {
+    if (!$transient -or $generationAttempt -ge $MaxGenerationRetries) {
         throw "AI generation failed ($generationExit); no safe automatic retry remains. Any checkpoint and diagnostics are preserved: $out"
     }
 
