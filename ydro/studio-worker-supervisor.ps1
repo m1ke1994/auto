@@ -70,7 +70,9 @@ try {
                 }
                 $exe=(Get-Process -Id $PID).Path
                 $script=Join-Path $PSScriptRoot 'studio-watch.ps1'
-                $worker=Start-Process -FilePath $exe -ArgumentList @('-NoLogo','-NoProfile','-ExecutionPolicy','Bypass','-File',('"'+$script+'"')) -WorkingDirectory $PSScriptRoot -WindowStyle Hidden -RedirectStandardOutput (Join-Path $root 'watcher.log') -RedirectStandardError (Join-Path $root 'watcher-error.log') -PassThru
+                $startArgs=@{FilePath=$exe;ArgumentList=@('-NoLogo','-NoProfile','-ExecutionPolicy','Bypass','-File',('"'+$script+'"'));WorkingDirectory=$PSScriptRoot;RedirectStandardOutput=(Join-Path $root 'watcher.log');RedirectStandardError=(Join-Path $root 'watcher-error.log');PassThru=$true}
+                if($IsWindows){$startArgs.WindowStyle='Hidden'}
+                $worker=Start-Process @startArgs
                 Log-Worker "Watcher started: PID $($worker.Id)"
             }
             while(!$worker.HasExited){
