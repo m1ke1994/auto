@@ -419,6 +419,7 @@ def main():
     p=argparse.ArgumentParser()
     p.add_argument("stage",choices=("prepare","select","promote"))
     p.add_argument("--brief",default="")
+    p.add_argument("--brief-b64",default="",help="UTF-8 brief encoded as base64 for reliable CLI transport")
     p.add_argument("--profile",choices=("standard","premium","cinema"),default="cinema")
     p.add_argument("--style",choices=("realistic","stylized"),default="realistic")
     p.add_argument("--hero",choices=("auto",*MODES),default="auto")
@@ -427,6 +428,14 @@ def main():
     p.add_argument("--asset-subject",default="")
     p.add_argument("--exclude-model-id",action="append",default=[])
     args=p.parse_args()
+    if args.brief_b64:
+        import base64
+        try:
+            if len(args.brief_b64)>44000:
+                raise ValueError()
+            args.brief=base64.b64decode(args.brief_b64,validate=True).decode("utf-8")
+        except (ValueError,UnicodeError):
+            p.error("Invalid base64 brief")
     signal.signal(signal.SIGALRM,lambda *_: os._exit(124))
     signal.alarm(600 if args.stage=="prepare" else 30 if args.stage=="promote" else 150)
     try:

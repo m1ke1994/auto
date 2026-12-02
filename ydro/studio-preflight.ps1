@@ -112,7 +112,8 @@ if ($ResumeDirectory) {
     if ($AssetSubject) { $extra+= @("--asset-subject",$AssetSubject) }
     if ($ExcludeModelId.Count -gt 16) { throw "Maximum 16 excluded model IDs" }
     foreach ($id in $ExcludeModelId) { $extra+= @("--exclude-model-id",$id) }
-    & docker @compose run --rm --no-deps --entrypoint python -v "$($out):/preflight" openhands /opt/studio-agent/asset_preflight.py prepare --brief $Prompt --profile $Profile --style $AssetStyle --hero $HeroMode @extra | Out-Host
+    $prompt64=[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($Prompt))
+    & docker @compose run --rm --no-deps --entrypoint python -v "$($out):/preflight" openhands /opt/studio-agent/asset_preflight.py prepare --brief-b64 $prompt64 --profile $Profile --style $AssetStyle --hero $HeroMode @extra | Out-Host
     Check "Asset preparation"
 }
 $candidates=@(Get-CandidateNames (Get-Content -LiteralPath (Join-Path $out "candidates.json") -Raw -Encoding UTF8))

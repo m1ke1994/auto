@@ -11,3 +11,11 @@ test('carousel audit uses bounded readiness retry and actionable button diagnost
   assert.doesNotMatch(source,/click\(\{\s*force\s*:\s*true/);
   assert.equal((source.match(/targeted-readiness-retry/g)||[]).length,1);
 });
+
+test('browser preflight waits for CinemaModel terminal state', async()=>{
+  const source=await readFile(new URL('./preflight.mjs', import.meta.url),'utf8');
+  assert.match(source,/waitForFunction/);
+  assert.match(source,/tnModelState/);
+  assert.match(source,/15000/);
+  assert.doesNotMatch(source,/waitForTimeout\(500\)/);
+});

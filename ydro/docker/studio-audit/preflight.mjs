@@ -24,7 +24,16 @@ try {
     const page=await context.newPage();
     page.on('pageerror',error=>errors.push(String(error).slice(0,400)));
     await page.goto(origin+'/',{waitUntil:'load',timeout:30000});
-    await page.waitForTimeout(500);
+    // CinemaModel initializes Three/WebGL and GLTF asynchronously. A fixed
+    // 500ms snapshot turns a healthy slow load into a false failure. Wait for
+    // the observable terminal state, while still keeping the preflight bounded.
+    let modelReadinessTimedOut=false;
+    try {
+      await page.waitForFunction(()=>[...document.querySelectorAll('[data-tn-model]')]
+        .every(node=>node.dataset.tnModelState && node.dataset.tnModelState!=='loading'),null,{timeout:15000});
+    } catch {
+      modelReadinessTimedOut=true;
+    }
     const actual=await page.evaluate(()=>{
       const root=document.scrollingElement;
       const nav=document.querySelector('header[data-tn-header] nav');
@@ -32,7 +41,7 @@ try {
       const scene=[...document.querySelectorAll('[data-tn-section]')].map(section=>({section:section.dataset.tnSection,carousel:!!section.querySelector('[data-tn-carousel]'),story:!!section.querySelector('[data-tn-story]')}));
       return {bodyText:(document.body.innerText||'').trim().length,overflow:Math.max(0,root.scrollWidth-root.clientWidth),footer:!!document.querySelector('footer[data-tn-footer]'),nav:!!nav,sections:sections.length,scene,models:[...document.querySelectorAll('[data-tn-model]')].map(n=>n.dataset.tnModelState||'loading')};
     });
-    const checks={rendered:actual.bodyText>80,noHorizontalOverflow:actual.overflow<=2,noJsErrors:errors.length===0,noMissingAssets:missing.length===0,noExternalRequests:blocked.length===0,footer:actual.footer,navigation:actual.nav,sections:actual.sections>=5,modelsReady:actual.models.every(state=>state!=='loading')};
+    const checks={rendered:actual.bodyText>80,noHorizontalOverflow:actual.overflow<=2,noJsErrors:errors.length===0,noMissingAssets:missing.length===0,noExternalRequests:blocked.length===0,footer:actual.footer,navigation:actual.nav,sections:actual.sections>=5,modelsReady:!modelReadinessTimedOut&&actual.models.every(state=>state==='ready'||state==='fallback')};
     report.checks.push({device,checks,actual,errors,missing,blocked,diagnostics:Object.entries(checks).filter(([,ok])=>!ok).map(([check])=>({code:'PREFLIGHT_'+check.toUpperCase(),device,expected:true,actual:checks[check],viewport:{width,height},reason:'Fast browser preflight condition failed'}))});
     await context.close();
   }
