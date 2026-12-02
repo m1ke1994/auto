@@ -1,5 +1,6 @@
 // Test only local build artifacts. Network is disabled by Docker and requests are intercepted.
 import { probeMenu } from './menu-probe.mjs';
+import { offeringSectionIds, inspectSection, distinctOfferingCount } from './service-cards.mjs';
 import { chromium } from 'playwright';
 import { createCapture, finalizeAudit } from './capture.mjs';
 import { validatePageContract,auditPages } from './multipage.mjs';
@@ -95,11 +96,15 @@ try {
     // Visit actual content sections individually; sample-based screenshots alone
     // can miss short sections and reveal-on-scroll content.
     const required=['home','about','services','benefits','contacts'];
-    const sections=[],sectionModelSamples=[];
-    for(const id of required){
+    const offeringIds=await page.locator('main section[id][data-tn-section]').evaluateAll(offeringSectionIds);
+    const sections=[],sectionModelSamples=[],offeringRows=[];
+    // The core screenshot/section contract stays fixed. Additional business
+    // sections containing actual offerings get the same visibility probe.
+    for(const id of new Set([...required,...offeringIds])){
+      const isRequired=required.includes(id);
       stage=name+' section '+id;
       const section=page.locator('main section[data-tn-section="'+id+'"][id="'+id+'"]');
-      if(await section.count()!==1){sections.push({id,exists:false});continue;}
+      if(await section.count()!==1){if(isRequired)sections.push({id,exists:false});continue;}
       await section.evaluate(e=>{
         e.scrollIntoView({block:'start',behavior:'instant'});
         if(e.hasAttribute('data-tn-hero-film')&&!matchMedia('(prefers-reduced-motion: reduce),(max-height:600px)').matches){
@@ -110,28 +115,11 @@ try {
       if(id==='about'&&await section.locator('[data-tn-about-metrics]').count()){
         await page.waitForFunction(()=>document.querySelector('#about [data-tn-about-metrics]')?.dataset.tnMetricState==='complete',{}, {timeout:4000}).catch(()=>{});
       }
-      await capture(page,name+'-section-'+id+'.png');
-      sectionModelSamples.push(...await page.locator('[data-tn-model]').evaluateAll(nodes=>nodes.map((n,index)=>({index,path:n.dataset.tnModel,state:n.dataset.tnModelState,frames:Number(n.dataset.tnFrames||0),pose:n.dataset.tnCameraPose||'',motionPose:n.dataset.tnModelMotionPose||n.dataset.tnCameraPose||'',nativeMotion:!!n.dataset.tnModelMotionPose,preset:n.dataset.tnMotionPreset||'custom',canvas:!!n.querySelector('canvas')}))));
-      sections.push(await section.evaluate((e,id)=>{
-        const visible=x=>{
-          if(!x||!x.getClientRects().length)return false;
-          for(let n=x;n;n=n.parentElement){
-            const s=getComputedStyle(n);
-            if(s.display==='none'||s.visibility==='hidden'||Number(s.opacity)<.05)return false;
-          }
-          const r=x.getBoundingClientRect();
-          return r.width>0&&r.height>0;
-        };
-        const text=x=>(x?.innerText||'').trim();
-        const heading=[...e.querySelectorAll(id==='home'?'h1':'h2,h3')].find(x=>visible(x)&&text(x).length>=3);
-        const cards=[...e.querySelectorAll('[data-tn-service]')].filter(x=>visible(x)&&text(x).length>=30&&[...x.querySelectorAll('h2,h3,h4')].some(h=>visible(h)&&text(h).length>=3));
-        const distinctCards=new Set(cards.map(x=>text(x).replace(/\s+/g,' '))).size;
-        const cta=[...e.querySelectorAll('a[href="#contacts"],a[href="#services"]')].some(x=>visible(x)&&text(x).length>=2);
-        const rect=e.getBoundingClientRect();
-        return {id,exists:true,visible:visible(e),heading:!!heading,textLength:text(e).length,
-          reachable:rect.bottom>0&&rect.top<innerHeight,
-          distinctCards,cta,heroModel:!!e.querySelector('[data-tn-model]')};
-      },id));
+      if(isRequired)await capture(page,name+'-section-'+id+'.png');
+      if(isRequired)sectionModelSamples.push(...await page.locator('[data-tn-model]').evaluateAll(nodes=>nodes.map((n,index)=>({index,path:n.dataset.tnModel,state:n.dataset.tnModelState,frames:Number(n.dataset.tnFrames||0),pose:n.dataset.tnCameraPose||'',motionPose:n.dataset.tnModelMotionPose||n.dataset.tnCameraPose||'',nativeMotion:!!n.dataset.tnModelMotionPose,preset:n.dataset.tnMotionPreset||'custom',canvas:!!n.querySelector('canvas')}))));
+      const {cardTexts,...row}=await section.evaluate(inspectSection,id);
+      if(isRequired)sections.push(row);
+      if(offeringIds.includes(id))offeringRows.push({id,cardTexts,distinctCards:row.distinctCards});
     }
     const aboutMetrics=await page.evaluate(()=>{
       const root=document.querySelector('#about [data-tn-about-metrics]');
@@ -567,7 +555,9 @@ try {
         Math.abs(end.yaw-start.yaw)>=60&&Math.abs(mid.yaw-start.yaw)>=20&&Math.abs(end.yaw-mid.yaw)>=15&&Math.abs(reverse.yaw-q.yaw)<=5;
     }
     if(sceneContract?.heroPreset){checks.heroObjectLayout=heroObject?.layoutOk===true;if(name==="desktop")checks.heroObjectMotion=heroObject?.motionOk===true;}
-    checks.serviceCards=sections.some(x=>x.id==='services'&&x.distinctCards>=3);
+    const distinctServiceCards=distinctOfferingCount(offeringRows);
+    const serviceCardSections=offeringRows.map(({id,distinctCards})=>({id,distinctCards}));
+    checks.serviceCards=distinctServiceCards>=3;
     if(aboutMetrics.present) checks.aboutMetrics=aboutMetrics.count>0&&aboutMetrics.complete&&aboutMetrics.values.every(Boolean);
     if(report.profile==='cinema'||storyVisualLayouts.length) checks.storyVisuals=storyVisualLayouts.length>0&&storyVisualLayouts.every(x=>x.ok);
     if(expectedModels.length && report.profile==='cinema') checks.heroImportedModel=sections.some(x=>x.id==='home'&&x.heroModel);
@@ -625,10 +615,10 @@ try {
       device:name,page:'index.html',selector:check==='sceneComponents'?'[data-tn-section]':null,
       component:check==='sceneComponents'?'SceneCarousel/SceneStory':null,
       expected:true,actual:checks[check],viewport:{width,height},
-      reason:check==='sceneComponents'?(sceneComponentDiagnostics||{rows:[],carousel:false,story:false}):'Browser quality condition failed',
+      reason:check==='sceneComponents'?(sceneComponentDiagnostics||{rows:[],carousel:false,story:false}):check==='serviceCards'?{distinctServiceCards,required:3,sections:serviceCardSections}:'Browser quality condition failed',
       repairCategory:check==='sceneComponents'?'source-structure':'targeted-diagnosis'
     }));
-    report.checks.push({name,checks,pages,diagnostics,film:{enabled:isFilm,pinned:pinnedFilm,compact:compactFilm,smooth:smoothFilm,stableCamera,product:productFilm||directedFilm},metrics:result,sections,navigation,heroFraming,heroObject,aboutMetrics,steps,filmSamples,heroFilmFailures,filmIdle,filmRelease,shortFilm,tabletFilm,sceneDiagnostics,sceneComponentDiagnostics,storyVisualLayouts,errors:errors.slice(0,20),missing:missing.slice(0,20),blocked:blocked.slice(0,20)});
+    report.checks.push({name,checks,pages,diagnostics,film:{enabled:isFilm,pinned:pinnedFilm,compact:compactFilm,smooth:smoothFilm,stableCamera,product:productFilm||directedFilm},metrics:result,sections,serviceCardSections,distinctServiceCards,navigation,heroFraming,heroObject,aboutMetrics,steps,filmSamples,heroFilmFailures,filmIdle,filmRelease,shortFilm,tabletFilm,sceneDiagnostics,sceneComponentDiagnostics,storyVisualLayouts,errors:errors.slice(0,20),missing:missing.slice(0,20),blocked:blocked.slice(0,20)});
     await context.close();
   }
 } catch(error){report.error=String(error).slice(0,700);report.errorStage=stage;}

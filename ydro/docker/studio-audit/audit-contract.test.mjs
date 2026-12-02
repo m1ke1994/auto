@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
+import {offeringSectionIds,distinctOfferingCount} from './service-cards.mjs';
 
 test('carousel audit uses bounded readiness retry and actionable button diagnostics', async()=>{
   const source=await readFile(new URL('./audit.mjs', import.meta.url),'utf8');
@@ -29,4 +30,19 @@ test('horizontal overflow is measured from scrollable width, not clipped transfo
   // Candidate diagnostics still identify the real culprit, skipping clipped nodes.
   assert.match(source,/const clipped=e=>\{let n=e\.parentElement/);
   assert.match(source,/overflowX!=='visible'\|\|s\.overflowY!=='visible'/);
+});
+
+test('service cards can live in a separate collection or catalog without weakening the threshold', async()=>{
+  const section=(id,hasCards,marker=id)=>({id,getAttribute:()=>marker,querySelector:()=>hasCards?{}:null});
+  assert.deepEqual(offeringSectionIds([section('services',false),section('collection',true),section('catalog',true),section('collection',true),section('bad id',true),section('wrong',true,'other')]),['collection','catalog']);
+  const rows=[{id:'collection',cardTexts:['Espresso','Filter','Desserts','Atmosphere']}];
+  assert.equal(distinctOfferingCount(rows),4);
+  assert.equal(distinctOfferingCount([{id:'services',cardTexts:['One','Two']},{id:'catalog',cardTexts:['One','Two']}]),2);
+  assert.equal(distinctOfferingCount([]),0);
+  const source=await readFile(new URL('./audit.mjs',import.meta.url),'utf8');
+  assert.match(source,/evaluateAll\(offeringSectionIds\)/);
+  assert.match(source,/section\.evaluate\(inspectSection,id\)/);
+  assert.match(source,/checks\.serviceCards=distinctServiceCards>=3/);
+  assert.match(source,/if\(isRequired\)await capture/);
+  assert.match(source,/if\(isRequired\)sections\.push\(row\)/);
 });
