@@ -61,7 +61,7 @@ try {
       const root=document.scrollingElement;
       const visible=e=>{if(!e)return false;const r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>0&&r.height>0&&s.visibility!=='hidden'&&s.display!=='none'&&Number(s.opacity)>0;};
       const footer=document.querySelector('footer[data-tn-footer]');
-      const outsideOverflow=()=>Math.max(0,...[...document.querySelectorAll('body *')].filter(e=>{const b=e.getBoundingClientRect();const track=e.closest('[data-tn-carousel-track]');return b.width>0&&b.height>0&&!track&&(b.right>root.clientWidth+2||b.left< -2)}.map(e=>{const b=e.getBoundingClientRect();return Math.max(b.right-root.clientWidth,-b.left,0)}));
+      const outsideOverflow=()=>Math.max(0,...[...document.querySelectorAll('body *')].filter(e=>{const b=e.getBoundingClientRect();const track=e.closest('[data-tn-carousel-track]');return b.width>0&&b.height>0&&!track&&(b.right>root.clientWidth+2||b.left< -2)}).map(e=>{const b=e.getBoundingClientRect();return Math.max(b.right-root.clientWidth,-b.left,0)}));
       return {title:document.title,bodyText:(document.body.innerText||'').trim().length,overflow:outsideOverflow(),scrollHeight:root.scrollHeight,viewport:root.clientHeight,footer:visible(footer)&&footer.innerText.trim().length>15,footerLinks:footer?.querySelectorAll('a[href]').length||0,scenes:[...document.querySelectorAll('[data-tn-scene]')].filter(visible).length,brokenImages:[...document.images].filter(i=>i.complete&&!i.naturalWidth).length};
     });
     const steps=[];
