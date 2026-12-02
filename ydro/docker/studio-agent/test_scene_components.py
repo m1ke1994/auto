@@ -18,7 +18,7 @@ class SceneComponentTests(unittest.TestCase):
         import json, tempfile, zipfile
         from site_store import SiteStore, RESERVED
         carousel=(ROOT/"SceneCarousel.vue").read_text(encoding="utf-8")
-        for token in ('data-tn-carousel-runtime="2"', 'overflow:clip;contain:layout paint', 'scrollbar-width:none', '::-webkit-scrollbar', 'passive:false', 'event.cancelable', 'el.scrollLeft>=max-2'):
+        for token in ('data-tn-carousel-runtime="2"', 'overflow-x:hidden;overflow-y:visible;clip-path:inset(0);contain:layout paint', 'overflow-x:auto;overflow-y:hidden;contain:layout paint', 'scrollbar-width:none', '::-webkit-scrollbar', 'passive:false', 'event.cancelable', 'el.scrollLeft>=max-2'):
             self.assertIn(token,carousel)
         self.assertIn("src/components/SceneCarousel.vue",RESERVED)
         s=SiteStore()

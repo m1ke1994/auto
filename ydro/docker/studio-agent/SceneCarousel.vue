@@ -98,8 +98,8 @@ onBeforeUnmount(()=>{track.value?.removeEventListener('wheel',wheel);observer?.d
 </template>
 
 <style scoped>
-.tn-carousel{width:100%;max-width:100%;min-width:0;overflow:clip;contain:layout paint;--tn-slide-width:76%;--tn-slide-gap:clamp(12px,2.5vw,32px);--tn-content-max:1280px;--tn-side-pad:clamp(16px,4vw,64px);--tn-card-radius:22px;--tn-media-ratio:4/5}
-.tn-carousel-track{display:flex;position:relative;direction:ltr;align-items:stretch;gap:var(--tn-slide-gap);overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;overscroll-behavior-inline:contain;scrollbar-width:none!important;-ms-overflow-style:none;max-width:100%;min-width:0;width:100%;padding:8px 0 20px;box-sizing:border-box;touch-action:pan-x pan-y}
+.tn-carousel{width:100%;max-width:100%;min-width:0;overflow-x:hidden;overflow-y:visible;clip-path:inset(0);contain:layout paint;--tn-slide-width:76%;--tn-slide-gap:clamp(12px,2.5vw,32px);--tn-content-max:1280px;--tn-side-pad:clamp(16px,4vw,64px);--tn-card-radius:22px;--tn-media-ratio:4/5}
+.tn-carousel-track{display:flex;position:relative;direction:ltr;align-items:stretch;gap:var(--tn-slide-gap);overflow-x:auto;overflow-y:hidden;contain:layout paint;scroll-snap-type:x mandatory;overscroll-behavior-inline:contain;scrollbar-width:none!important;-ms-overflow-style:none;max-width:100%;min-width:0;width:100%;padding:8px 0 20px;box-sizing:border-box;touch-action:pan-x pan-y}
 .tn-carousel-track::-webkit-scrollbar{display:none!important;width:0!important;height:0!important}
 .tn-carousel-track::before,.tn-carousel-track::after{content:'';flex:0 0 max(0px,calc((100% - var(--tn-slide-width))/2 - var(--tn-slide-gap)))}
 .tn-carousel-slide{flex:0 0 var(--tn-slide-width);min-width:0;box-sizing:border-box;scroll-snap-align:center;border-radius:var(--tn-slide-radius,var(--tn-card-radius));overflow:hidden;background:var(--tn-slide-bg,transparent);display:flex}
