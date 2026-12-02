@@ -109,44 +109,48 @@ for ($attempt=0; $attempt -le $MaxTechnicalRepairs; $attempt++) {
             for($auditAttempt=0;$auditAttempt -lt 2;$auditAttempt++){
                 $null=New-Item -ItemType Directory -Path $report
                 if($auditAttempt -eq 0){
-                    docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --memory 1g --cpus 2 --pids-limit 128 --tmpfs "/tmp:rw,exec,size=256m,mode=1777" -v "$($dist):/site:ro" -v "$($report):/report" --entrypoint node tracknode-studio-audit /opt/audit/preflight.mjs | Out-Host
-                    $preflightExit=$LASTEXITCODE
-                    $preflightPath=Join-Path $report 'preflight.json'
-                    $preflight=$null
-                    if(Test-Path -LiteralPath $preflightPath -PathType Leaf){
-                        try{$preflight=Get-Content -LiteralPath $preflightPath -Raw -Encoding UTF8 | ConvertFrom-Json}
-                        catch{Write-Warning "Browser preflight report unreadable: $preflightPath"}
-                    }
-                    if($preflightExit -ne 0 -or !$preflight -or $preflight.passed -ne $true){
-                        # A report with device checks is a functional candidate failure and
-                        # must enter the bounded technical-repair loop. Only a missing or
-                        # explicitly browser/infrastructure-failed report is terminal after
-                        # the existing transient retry budget is exhausted.
-                        $preflightRows=@($preflight.checks)
-                        $preflightFailureNames=@(foreach($row in $preflightRows){
-                            foreach($check in $row.checks.PSObject.Properties){
-                                if($check.Value -ne $true){[string]$check.Name}
-                            }
-                        })
-                        $preflightFailures=@($preflightFailureNames | Sort-Object -Unique)
-                        $preflightInfrastructure=(!$preflight -or @($preflight.errors).Count -gt 0 -and !$preflightFailures)
-                        if($preflightInfrastructure){
-                            if($auditAttempt -eq 0){
-                                $preflightRetry=Join-Path $run 'quality-report-preflight-attempt-1'
-                                if(Test-Path -LiteralPath $preflightRetry){throw "Browser preflight infrastructure retry directory already exists: $preflightRetry"}
-                                Move-Item -LiteralPath $report -Destination $preflightRetry
-                                Write-Warning "OFFLINE_PREFLIGHT_RETRY: transient/browser infrastructure failure; first report preserved: $preflightRetry"
-                                continue
-                            }
-                            $detail=if($preflight -and $preflight.errors){(@($preflight.errors) -join '; ')}else{"exit=$preflightExit; report unavailable"}
-                            throw "Browser preflight infrastructure failure after bounded retry: $detail. Report: $preflightPath"
+                    for($preflightAttempt=0;$preflightAttempt -lt 2;$preflightAttempt++){
+                        docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --memory 1g --cpus 2 --pids-limit 128 --tmpfs "/tmp:rw,exec,size=256m,mode=1777" -v "$($dist):/site:ro" -v "$($report):/report" --entrypoint node tracknode-studio-audit /opt/audit/preflight.mjs | Out-Host
+                        $preflightExit=$LASTEXITCODE
+                        $preflightPath=Join-Path $report 'preflight.json'
+                        $preflight=$null
+                        if(Test-Path -LiteralPath $preflightPath -PathType Leaf){
+                            try{$preflight=Get-Content -LiteralPath $preflightPath -Raw -Encoding UTF8 | ConvertFrom-Json}
+                            catch{Write-Warning "Browser preflight report unreadable: $preflightPath"}
                         }
-                        $unsupportedPreflight=@($preflightFailures | Where-Object {$_ -notin $repairableChecks})
-                        if($unsupportedPreflight.Count -gt 0){
-                            throw "Browser preflight failure requires separate diagnosis: $($unsupportedPreflight -join ', '). Report: $preflightPath"
+                        if($preflightExit -ne 0 -or !$preflight -or $preflight.passed -ne $true){
+                            # A report with device checks is a functional candidate failure and
+                            # must enter the bounded technical-repair loop. Only a missing or
+                            # explicitly browser/infrastructure-failed report is terminal after
+                            # the existing transient retry budget is exhausted.
+                            $preflightRows=@($preflight.checks)
+                            $preflightFailureNames=@(foreach($row in $preflightRows){
+                                foreach($check in $row.checks.PSObject.Properties){
+                                    if($check.Value -ne $true){[string]$check.Name}
+                                }
+                            })
+                            $preflightFailures=@($preflightFailureNames | Sort-Object -Unique)
+                            $preflightInfrastructure=(!$preflight -or @($preflight.errors | Where-Object {$_}).Count -gt 0 -or $preflightRows.Count -ne 2 -or !$preflightFailures)
+                            if($preflightInfrastructure){
+                                if($preflightAttempt -eq 0){
+                                    $preflightRetry=Join-Path $run 'quality-report-preflight-attempt-1'
+                                    if(Test-Path -LiteralPath $preflightRetry){throw "Browser preflight infrastructure retry directory already exists: $preflightRetry"}
+                                    Move-Item -LiteralPath $report -Destination $preflightRetry
+                                    $null=New-Item -ItemType Directory -Path $report
+                                    Write-Warning "OFFLINE_PREFLIGHT_RETRY: transient/browser infrastructure failure; first report preserved: $preflightRetry"
+                                    continue
+                                }
+                                $detail=if($preflight -and $preflight.errors){(@($preflight.errors) -join '; ')}else{"exit=$preflightExit; report unavailable"}
+                                throw "Browser preflight infrastructure failure after bounded retry: $detail. Report: $preflightPath"
+                            }
+                            $unsupportedPreflight=@($preflightFailures | Where-Object {$_ -notin $repairableChecks})
+                            if($unsupportedPreflight.Count -gt 0){
+                                throw "Browser preflight failure requires separate diagnosis: $($unsupportedPreflight -join ', '). Report: $preflightPath"
+                            }
+                            $diagnostic=@{kind="tracknode-technical-failure";stage="preflight";preflight=$preflight}
+                            Write-Warning "BROWSER_PREFLIGHT_FAILED: repairable checks=$($preflightFailures -join ', '); full audit deferred. Report: $preflightPath"
                         }
-                        $diagnostic=@{kind="tracknode-technical-failure";stage="preflight";preflight=$preflight}
-                        Write-Warning "BROWSER_PREFLIGHT_FAILED: repairable checks=$($preflightFailures -join ', '); full audit deferred. Report: $preflightPath"
+                        break
                     }
                 }
                 if($diagnostic -and $diagnostic.stage -eq 'preflight'){ break }
