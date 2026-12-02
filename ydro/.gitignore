@@ -23,3 +23,8 @@ backups/
 .studio-visual-review-ledger.json.tmp
 
 /studio-version-backups/
+
+# Local-only handover artifacts (do not commit)
+/StartupProfileData-NonInteractive
+/docker/studio-worker-cli/docker
+/docker/studio-worker-cli/docker-compose
