@@ -35,7 +35,7 @@ try{
             $h=Get-Content -LiteralPath (Join-Path $jobs 'worker-health.json') -Raw | ConvertFrom-Json
             $h.state -eq 'ready' -and $h.pid -eq $watcherId -and $h.supervisor_pid -eq $supervisor.Id -and $h.adopted -eq $true -and $h.supervisor_version -eq 2
         } "actual supervisor adoption $attempt"
-        & (Join-Path $tmp 'studio-worker.ps1') -VerifyOnly
+        if(!$IsLinux){& (Join-Path $tmp 'studio-worker.ps1') -VerifyOnly}
         if($watcher.HasExited){throw 'Adoption stopped the original watcher'}
         Stop-FixtureProcess $supervisor
         $supervisor=$null

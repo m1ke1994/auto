@@ -20,3 +20,23 @@ function Write-StudioJson([string]$Path,[hashtable]$Payload){
         if([IO.File]::Exists($temp)){[IO.File]::Delete($temp)}
     }
 }
+
+function Get-StudioPipelineProcess([int]$ProcessId=0){
+    if(!$IsLinux){
+        if($ProcessId){Get-CimInstance Win32_Process -Filter "ProcessId=$ProcessId" -ErrorAction Stop}
+        else{Get-CimInstance Win32_Process -ErrorAction Stop}
+        return
+    }
+    $entries=if($ProcessId){Get-Item -LiteralPath "/proc/$ProcessId" -ErrorAction SilentlyContinue}
+             else{Get-ChildItem -LiteralPath /proc -Directory | Where-Object Name -Match '^\d+$'}
+    foreach($entry in $entries){
+        try{
+            $cmd=[IO.File]::ReadAllText("$($entry.FullName)/cmdline").Replace([char]0,' ')
+            if(!$cmd){continue}
+            $stat=[IO.File]::ReadAllText("$($entry.FullName)/stat")
+            # After the parenthesized comm, index 19 is the process start tick (field 22).
+            $start=$stat.Substring($stat.LastIndexOf(')')+2).Split(' ')[19]
+            [pscustomobject]@{ProcessId=[int]$entry.Name;CommandLine=$cmd;CreationDate=$start}
+        }catch [IO.FileNotFoundException]{continue}catch [IO.DirectoryNotFoundException]{continue}
+    }
+}

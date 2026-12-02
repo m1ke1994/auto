@@ -25,7 +25,7 @@ function Find-ExistingWatcher {
     if(!(Test-Path -LiteralPath $pidFile)){return $null}
     $oldId=0
     if(![int]::TryParse((Get-Content -LiteralPath $pidFile -Raw).Trim(),[ref]$oldId) -or $oldId -le 0){return $null}
-    $old=Get-CimInstance Win32_Process -Filter "ProcessId=$oldId" -ErrorAction Stop
+    $old=Get-StudioPipelineProcess $oldId
     if(!$old -or !$old.CommandLine -or $old.CommandLine.IndexOf((Join-Path $PSScriptRoot 'studio-watch.ps1'),[StringComparison]::OrdinalIgnoreCase) -lt 0){return $null}
     # Require the matching acknowledgement AND the actual exclusive watcher
     # lock. Never start another watcher or kill this one if adoption is unsafe.
@@ -35,14 +35,14 @@ function Find-ExistingWatcher {
     try {
         $probe=[IO.File]::Open((Join-Path $root 'watcher.lock'),[IO.FileMode]::Open,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None)
     }catch [IO.IOException]{
-        if(($_.Exception.HResult -band 0xffff) -notin @(32,33)){throw}
+        if(($_.Exception.HResult -band 0xffff) -notin @(32,33) -and !($IsLinux -and ($_.Exception.HResult -band 0xffff) -eq 11)){throw}
     }finally{if($probe){$probe.Dispose()}}
     if($probe){throw 'Existing watcher does not hold its workspace lock; adoption deferred'}
     $candidate=Get-Process -Id $oldId -ErrorAction Stop
     try{
         $null=$candidate.Handle
         if($candidate.HasExited){$candidate.Dispose();return $null}
-        $identity=Get-CimInstance Win32_Process -Filter "ProcessId=$oldId" -ErrorAction Stop
+        $identity=Get-StudioPipelineProcess $oldId
         if(!$identity -or $identity.CreationDate -ne $old.CreationDate){throw 'Watcher identity changed during adoption'}
         return $candidate
     }catch{$candidate.Dispose();throw}
