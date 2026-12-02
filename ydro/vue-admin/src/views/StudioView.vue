@@ -9,9 +9,23 @@ const projects=ref([]), current=ref(null), name=ref(''), prompt=ref(''), instruc
 const deletedProjectIds=ref(new Set())
 const publicContacts=ref({phone:'',email:'',address:'',yandex_map:''})
 const engine=ref('cinematic'), style=ref('auto'), assetStyle=ref('realistic'), heroMode=ref('auto'), requireModel=ref(false)
-const previewPage=ref('home')
+const siteKind=ref('landing'), pagePlan=ref([]), previewPage=ref('home')
+const newPage=()=>({slug:'',title:''})
+const multiUnavailable=computed(()=>config.value.worker?.required&&!config.value.worker?.multipage_available)
+const pagePlanError=computed(()=>{
+  if(engine.value!=='cinematic'||siteKind.value!=='multipage')return ''
+  const rows=pagePlan.value
+  if(rows.length<1||rows.length>5)return 'Добавьте от одной до пяти страниц.'
+  if(rows.some(p=>!p.title.trim()||p.title.trim().length<2||p.title.trim().toLowerCase()==='главная'||/[<>{}]/.test(p.title)||! /^[a-z][a-z0-9-]{0,31}$/.test(p.slug)||['index','home','assets','api','admin','tn-pages-contract'].includes(p.slug)))return 'Укажите названия и уникальные адреса латиницей (например, teachers).'
+  if(new Set(rows.map(p=>p.slug)).size!==rows.length||new Set(rows.map(p=>p.title.trim().toLowerCase())).size!==rows.length)return 'Названия и адреса страниц не должны повторяться.'
+  return ''
+})
 const previewPages=computed(()=>previewPageList(current.value?.pages,historicalVersion.value,candidateReady.value?blockEdit.value:null,compareVersion.value))
 const effectivePreviewPage=computed(()=>safePreviewPage(previewPages.value,previewPage.value))
+function chooseKind(kind){
+  siteKind.value=kind
+  if(kind==='multipage'&&!pagePlan.value.length)pagePlan.value=[{slug:'about-us',title:'О компании'},{slug:'services-list',title:'Услуги'},{slug:'contact-us',title:'Контакты'}]
+}
 const base='/api/studio/projects/'
 const config=ref({provider:null,configured:false,cinematic_enabled:false,cinematic_max_cost_usd:2.5,worker:null})
 const workerUnavailable=computed(()=>config.value.worker?.required&&!config.value.worker?.available)
@@ -426,7 +440,7 @@ function open(id){if(visualChanges.value.length&&id!==current.value?.id&&!draftS
 function newProject(from=null){
   if(visualChanges.value.length&&!draftStored.value&&!window.confirm('Хранилище недоступно. Отбросить несохранённый черновик?'))return
   resetVisual();expandedPreview.value=false;blockCatalog.value=null;blockCatalogError.value='';inspectorTab.value='edit'
-  previewPage.value='home'
+  siteKind.value=from?.site_type || (from?.pages?.length?'multipage':'landing');pagePlan.value=(from?.pages||[]).map(p=>({...p}));previewPage.value='home'
   engine.value='cinematic';style.value='auto';assetStyle.value='realistic';heroMode.value='auto';requireModel.value=false
   name.value=from?from.name+' — Cinema':''
   name.value=name.value.slice(0,120)
@@ -434,8 +448,8 @@ function newProject(from=null){
   publicContacts.value={phone:'',email:'',address:'',yandex_map:'',...(from?.contacts||{})}
   current.value=null;selected.value=null;error.value='';showPrompt.value=false
 }
-function create(){if(engine.value==='cinematic'&&activeJob.value)return;run(async()=>{
-  const payload={name:name.value,prompt:prompt.value,style:style.value,engine:engine.value,site_type:'landing',contacts:engine.value==='cinematic'?Object.fromEntries(Object.entries(publicContacts.value).filter(([,v])=>typeof v==='string'&&v.trim()).map(([k,v])=>[k,v.trim()])):{},asset_style:assetStyle.value,hero_mode:heroMode.value,require_model:requireModel.value,pages:[]}
+function create(){if(engine.value==='cinematic'&&activeJob.value)return;if(pagePlanError.value){error.value=pagePlanError.value;return}if(engine.value==='cinematic'&&siteKind.value==='multipage'&&multiUnavailable.value){error.value='Обновите Worker и образы генератора.';return;}run(async()=>{
+  const payload={name:name.value,prompt:prompt.value,style:style.value,engine:engine.value,site_type:siteKind.value,contacts:engine.value==='cinematic'?Object.fromEntries(Object.entries(publicContacts.value).filter(([,v])=>typeof v==='string'&&v.trim()).map(([k,v])=>[k,v.trim()])):{},asset_style:assetStyle.value,hero_mode:heroMode.value,require_model:requireModel.value,pages:engine.value==='cinematic'&&siteKind.value==='multipage'?pagePlan.value.map(p=>({slug:p.slug,title:p.title.trim()})):[]}
   apply((await http.post(base,payload,{timeout:engine.value==='cinematic'?15000:105000})).data)
   showPrompt.value=false;await refresh();name.value='';prompt.value=''
 })}
@@ -487,6 +501,7 @@ function openPreview(){if(previewSrc.value)window.open(previewSrc.value.split('?
   <form v-if="!current" class="panel create-form" @submit.prevent="create">
     <div class="form-heading"><span class="eyebrow">НОВЫЙ ПРОЕКТ</span><h2>Расскажите о своей идее</h2><p class="muted">Движок сам разработает композицию, подберёт материалы и создаст сайт.</p></div>
     <div class="choice-grid"><label>Тип сайта<select v-model="engine"><option value="cinematic">Полноценный сайт</option><option value="quick">Быстрый макет</option></select></label><label>Стиль<select v-model="style"><option v-for="s in styles" :key="s[0]" :value="s[0]">{{s[1]}}</option></select></label></div>
+    <fieldset v-if="engine==='cinematic'" class="site-kind"><legend>Структура сайта</legend><div class="kind-choices"><button type="button" :class="{active:siteKind==='landing'}" :aria-pressed="siteKind==='landing'" @click="chooseKind('landing')"><strong>Лендинг</strong><small>Одна страница с разделами</small></button><button type="button" :class="{active:siteKind==='multipage'}" :aria-pressed="siteKind==='multipage'" @click="chooseKind('multipage')"><strong>Многостраничный сайт</strong><small>Главная и отдельные страницы</small></button></div><div v-if="siteKind==='multipage'" class="page-plan"><p class="muted">Главная добавляется автоматически. До пяти дополнительных страниц. Адреса и названия можно изменить перед генерацией.</p><div v-for="(p,i) in pagePlan" :key="i" class="page-plan-row"><label>Название страницы {{i+1}}<input v-model="p.title" maxlength="80" required placeholder="Преподаватели"></label><label>Адрес страницы {{i+1}}<input v-model.trim="p.slug" maxlength="32" required pattern="[a-z][a-z0-9-]{0,31}" placeholder="teachers"></label><button type="button" :disabled="pagePlan.length<=1" :aria-label="'Удалить страницу '+(i+1)" @click="pagePlan.splice(i,1)">×</button></div><button type="button" :disabled="pagePlan.length>=5" @click="pagePlan.push(newPage())">+ Добавить страницу</button><p v-if="pagePlanError" class="muted" role="status">{{pagePlanError}}</p><p v-if="multiUnavailable" class="notice error">Для многостраничной генерации требуется обновить Worker и образы.</p></div></fieldset>
     <label>Название<input v-model="name" required maxlength="120" placeholder="Например, NOIR CHRONOS"></label>
     <label>Описание<textarea v-model="prompt" required maxlength="8000" rows="6" placeholder="Опишите бизнес, аудиторию, дизайн, разделы и публичные контакты (если нужны)."></textarea><small class="field-count">{{prompt.length}} / 8000</small></label>
     <template v-if="engine==='cinematic'">
@@ -506,7 +521,7 @@ function openPreview(){if(previewSrc.value)window.open(previewSrc.value.split('?
     </template>
     <p v-if="engine==='quick'" class="cost-note">Быстрый макет без фотографий и 3D.</p>
     <p v-if="engine==='cinematic'&&!config.cinematic_enabled" class="notice error">Создание полноценных сайтов временно недоступно.</p>
-    <button class="primary launch" :disabled="busy||(engine==='cinematic'?(!config.cinematic_enabled||workerUnavailable||activeJob):!config.configured)">{{busy?'Отправляем запрос…':engine==='cinematic'?'Создать сайт':'Создать быструю концепцию'}}</button>
+    <button class="primary launch" :disabled="busy||(engine==='cinematic'?(!config.cinematic_enabled||workerUnavailable||activeJob||(siteKind==='multipage'&&(multiUnavailable||!!pagePlanError))):!config.configured)">{{busy?'Отправляем запрос…':engine==='cinematic'?'Создать сайт':'Создать быструю концепцию'}}</button>
   </form>
 
   <div v-else class="workspace" :class="{'preview-expanded':expandedPreview}">
@@ -804,11 +819,19 @@ function openPreview(){if(previewSrc.value)window.open(previewSrc.value.split('?
 @container(max-width:690px){.workspace{grid-template-columns:minmax(0,1fr);grid-template-areas:"preview" "inspector"}.preview-panel{height:clamp(320px,58dvh,700px)}.project-info{height:auto;max-height:none;overflow:visible}.inspector-body{overflow:visible}.inspector-footer{position:sticky;bottom:0;z-index:2;border-radius:0 0 16px 16px}.project-switcher{flex-wrap:wrap}.project-switcher select{flex:1 1 180px}.project-switcher .delete-project{margin-left:0}.preview-title{display:grid}.studio-head-actions{gap:8px}.studio-connection{font-size:11px}}
 @container(max-width:420px){.studio-head-actions{width:100%;justify-content:space-between}.preview-title{display:none}.toolbar{justify-content:space-between}.actions button{font-size:11px;padding:7px 6px}.visual-style-controls{grid-template-columns:minmax(0,1fr)}}
 
+.site-kind{border:1px solid var(--line);border-radius:12px;padding:12px;min-width:0;margin:0}
+.kind-choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.kind-choices button{display:grid;gap:4px;text-align:left;padding:12px;min-width:0}
+.kind-choices small{color:var(--muted);font-size:11px;line-height:1.4}
+.page-plan{display:grid;gap:8px;margin-top:12px}
+.page-plan-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;align-items:end;gap:8px}
+.page-plan-row label{margin:0;min-width:0}.page-plan-row input{width:100%;min-width:0}
+.page-plan-row button{margin-bottom:2px;min-height:36px}
 .preview-pages{display:flex;align-items:center;gap:10px;justify-content:space-between;padding:0 2px 9px;min-width:0}
 .preview-pages label{display:flex;align-items:center;gap:8px;margin:0;min-width:0;font-size:12px}
 .preview-pages select{margin:0;width:clamp(120px,22vw,250px);max-width:100%;min-width:0;padding:6px 8px}
 .preview-pages small{color:var(--muted);font-size:11px;overflow-wrap:anywhere}
-@container(max-width:420px){.preview-pages{flex-wrap:wrap}}
+@container(max-width:420px){.kind-choices,.page-plan-row{grid-template-columns:minmax(0,1fr)}.preview-pages{flex-wrap:wrap}}
 
 .draft-tools{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
 .draft-tools button{flex:1}

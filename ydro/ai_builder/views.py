@@ -171,14 +171,23 @@ class ProjectInput(serializers.Serializer):
     hero_mode=serializers.ChoiceField(choices=("auto","immersive","product","split","cinematic","editorial","environment"),default="auto",write_only=True)
     require_model=serializers.BooleanField(default=False,write_only=True)
     pages=PageInput(many=True,max_length=5,required=False,default=list)
-    # Keep accepting the legacy field so old clients receive an explicit error.
-    site_type=serializers.ChoiceField(choices=("landing","multipage"),required=False,allow_null=True,default="landing")
+    # Legacy clients sent only ``pages``; infer their mode while new clients
+    # use this explicit value as the single source of truth.
+    site_type=serializers.ChoiceField(choices=("landing","multipage"),required=False,allow_null=True,default=None)
 
     def validate(self, attrs):
-        if attrs["site_type"] == "multipage" or attrs["pages"]:
-            raise serializers.ValidationError({"site_type":"Создание многостраничных сайтов временно отключено. Доступны одностраничные сайты."})
-        attrs["site_type"] = "landing"
-        attrs["pages"] = []
+        try:
+            attrs["pages"]=validate_pages(attrs["pages"])
+        except ValueError as exc:
+            raise serializers.ValidationError({"pages":str(exc)}) from exc
+        if attrs["site_type"] is None:
+            attrs["site_type"] = "multipage" if attrs["pages"] else "landing"
+        if attrs["site_type"] == "landing" and attrs["pages"]:
+            raise serializers.ValidationError({"pages":"Landing page не может содержать отдельные маршруты."})
+        if attrs["site_type"] == "multipage" and not attrs["pages"]:
+            raise serializers.ValidationError({"pages":"Multi-page website требует хотя бы одну дополнительную страницу."})
+        if attrs["pages"] and attrs["engine"]!="cinematic":
+            raise serializers.ValidationError({"pages":"Многостраничный режим доступен для полноценного сайта."})
         return attrs
 
 class EditInput(serializers.Serializer):
@@ -250,6 +259,8 @@ class Projects(StudioView):
             health=worker_health()
             if not health["available"]:
                 return Response({"detail":"Обработчик Studio недоступен. Новое задание не создано."},status=503)
+            if values["pages"] and not health["multipage_available"]:
+                return Response({"detail":"Многостраничный режим требует обновления Worker и образов генератора."},status=503)
             with transaction.atomic():
                 get_user_model().objects.select_for_update().get(pk=request.user.pk)
                 for active in Project.objects.filter(owner=request.user,engine="cinematic",generation_status__in=("queued","running")):

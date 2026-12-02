@@ -693,7 +693,7 @@ class StudioTests(APITestCase):
 
 
     @override_settings(STUDIO_CINEMATIC_ENABLED=True)
-    def test_legacy_multipage_preview_and_validation(self):
+    def test_multipage_queue_preview_and_validation(self):
         from .models import Project
         from django.conf import settings
         from .page_catalog import verify_built_pages
@@ -703,11 +703,13 @@ class StudioTests(APITestCase):
         for invalid in ([{"slug":"../bad","title":"Bad"}],[{"slug":"index","title":"Bad"}],pages+pages):
             self.assertEqual(self.client.post(url,{**payload,"pages":invalid},format="json").status_code,400)
         self.assertEqual(self.client.post(url,{**payload,"engine":"quick"},format="json").status_code,400)
-        # Creation is disabled, but historical projects remain readable and editable.
-        self.assertEqual(self.client.post(url,payload,format="json").status_code,400)
-        p=Project.objects.create(owner=self.a,name="School",prompt="Education",
-            engine="cinematic",site_type="multipage",pages=pages,
-            generation_status="running",generation_stage="generating")
+        with self.captureOnCommitCallbacks(execute=True):
+            result=self.client.post(url,payload,format="json")
+        self.assertEqual(result.status_code,202)
+        self.assertEqual(result.data["pages"],pages)
+        p=Project.objects.get(pk=result.data["id"])
+        envelope=json.loads((Path(settings.STUDIO_JOB_ROOT)/"pending"/f"{p.id}.json").read_text())
+        self.assertEqual(envelope["pages"],pages)
         root=Path(settings.STUDIO_OUTPUT_ROOT)/"school"/"dist"
         root.mkdir(parents=True)
         (root/"index.html").write_text("<html><body>Home</body></html>")
@@ -731,26 +733,15 @@ class StudioTests(APITestCase):
         self.assertEqual(self.client.get(url+str(p.id)+"/").status_code,404)
 
     @override_settings(STUDIO_CINEMATIC_ENABLED=True, STUDIO_WORKER_REQUIRED=True)
-    def test_multipage_creation_rejected_before_worker_and_queue(self):
+    def test_multipage_requires_worker_feature(self):
         from django.conf import settings
         from django.utils import timezone
         root=Path(settings.STUDIO_JOB_ROOT)
         root.mkdir(parents=True)
         (root/"worker-health.json").write_text(json.dumps({"protocol":1,"state":"ready","pid":123,"updated_at":timezone.now().isoformat()}))
         payload={"name":"School","prompt":"Education","pages":[{"slug":"teachers","title":"Teachers"}]}
-        for request in (payload, {**payload,"site_type":"multipage"},
-                        {**payload,"site_type":"landing"},
-                        {**payload,"site_type":"multipage","pages":[]}):
-            self.assertEqual(self.client.post("/api/studio/projects/",request,format="json").status_code,400)
+        self.assertEqual(self.client.post("/api/studio/projects/",payload,format="json").status_code,503)
         self.assertFalse((root/"pending").exists())
-
-    def test_new_project_input_normalizes_landing(self):
-        from .views import ProjectInput
-        for extra in ({}, {"site_type":None}, {"site_type":"landing","pages":[]}):
-            serializer=ProjectInput(data={"name":"Cafe","prompt":"Coffee",**extra})
-            self.assertTrue(serializer.is_valid(),serializer.errors)
-            self.assertEqual(serializer.validated_data["site_type"],"landing")
-            self.assertEqual(serializer.validated_data["pages"],[])
 
 
     def test_failed_generation_retains_attempt_directory_without_publishing_preview(self):
