@@ -59,6 +59,15 @@ class PageTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             store.write("src/tn-page-main.js","override")
 
+    def test_home_metadata_from_unlabelled_intro_after_heading(self):
+        store=fixture()
+        store.files['src/App.vue']=store.files['src/App.vue'].replace('class="hero-lede"','class="hero-sub"')
+        with tempfile.TemporaryDirectory() as d:
+            archive=Path(d)/'site.zip'
+            store.export(archive,'fixture')
+            with zipfile.ZipFile(archive) as z:
+                self.assertIn(b'<meta name="description" content="A demonstration school',z.read('index.html'))
+
     def test_missing_nav_and_duplicate_heading(self):
         store=fixture()
         store.files["src/components/SiteHeader.vue"]="<template><header></header></template>"

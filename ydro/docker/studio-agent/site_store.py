@@ -298,6 +298,12 @@ class SiteStore:
         page_title = visible_text(h1_match.group(1))[:90] if h1_match else "Сайт"
         hero_match = re.search(r'<p\b[^>]*class="[^"]*hero-lede[^"]*"[^>]*>(.*?)</p>', app_source, re.IGNORECASE | re.DOTALL)
         page_description = visible_text(hero_match.group(1))[:200] if hero_match else ""
+        if not page_description and h1_match:
+            intro = re.match(r"\s*<p\b[^>]*>(.*?)</p>", app_source[h1_match.end():], re.I | re.S)
+            if intro and "{{" not in intro.group(1):
+                page_description = visible_text(intro.group(1))[:200]
+        if self.pages and not checkpoint and len(page_description) < 10:
+            raise ValueError("Multipage home needs a descriptive static hero paragraph.")
         description_tag = '<meta name="description" content="' + escape(page_description, quote=True) + '">' if page_description else ""
         # Only trusted code controls the package manifest and Vite entrypoint.
         trusted = {
