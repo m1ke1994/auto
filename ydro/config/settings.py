@@ -460,5 +460,10 @@ STUDIO_AI_MODEL = env("STUDIO_AI_MODEL", "")
 STUDIO_CINEMATIC_ENABLED = STUDIO_DEMO_ENABLED and env_bool("STUDIO_CINEMATIC_ENABLED", False)
 STUDIO_CINEMATIC_MAX_COST_USD = float(env("STUDIO_CINEMATIC_MAX_COST_USD", "2.50"))
 STUDIO_WORKER_REQUIRED = env_bool("STUDIO_WORKER_REQUIRED", False)
+# A running cinematic job whose status file stops advancing well past the
+# worker's own 900s deadline is stuck (the worker died before writing a
+# terminal state). The backend marks it failed so the owner is not blocked;
+# the worker still owns the authoritative recovery transition on restart.
+STUDIO_STALE_RUNNING_SECONDS = int(env("STUDIO_STALE_RUNNING_SECONDS", "1800"))
 STUDIO_JOB_ROOT = env("STUDIO_JOB_ROOT", str(BASE_DIR / "studio-jobs"))
 STUDIO_OUTPUT_ROOT = env("STUDIO_OUTPUT_ROOT", str(BASE_DIR / "studio-agent-output"))

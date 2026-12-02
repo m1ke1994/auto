@@ -55,6 +55,31 @@ def queue_project(project, *, profile, asset_style, hero_mode, require_model):
 
 
 
+def stale_running_status(state, status, now=None):
+    """Detect a running job whose status file stopped advancing.
+
+    The worker writes ``updated_at`` at every phase transition and every phase
+    has its own deadline (the agent/repair runs are capped at 900s). A running
+    job with a much older timestamp therefore means the worker died before it
+    could write a terminal state. Returning a terminal tuple here only releases
+    the owner's lock; the worker's own recovery remains authoritative on restart.
+    """
+    if status != "running":
+        return None
+    raw = state.get("updated_at")
+    if not isinstance(raw, str):
+        return None
+    stamp = parse_datetime(raw)
+    if stamp is None or timezone.is_naive(stamp):
+        return None
+    limit = getattr(settings, "STUDIO_STALE_RUNNING_SECONDS", 1800)
+    now = timezone.now() if now is None else now
+    if (now - stamp).total_seconds() <= limit:
+        return None
+    return ("failed", "failed",
+            "Обработчик Studio не завершил генерацию в срок. Задание будет восстановлено при перезапуске воркера.")
+
+
 @transaction.atomic
 def refresh_project(project):
     if project.engine != "cinematic" or project.generation_status in TERMINAL:
@@ -82,6 +107,9 @@ def refresh_project(project):
     stage = state.get("stage", "")
     if not isinstance(error, str) or not isinstance(stage, str):
         return project
+    stale = stale_running_status(state, status)
+    if stale is not None:
+        status, stage, error = stale
     if (project.generation_status, project.generation_stage, project.generation_error, project.run_directory) == (status, stage[:80], error[:2000], run_directory):
         return project
     if status == "complete" and project.pages:

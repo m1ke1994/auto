@@ -764,6 +764,38 @@ class StudioTests(APITestCase):
         self.assertIsNone(project_dist(refreshed))
         self.assertTrue((run/"quality-report"/"quality-report.json").is_file())
 
+    def test_stale_running_generation_is_marked_failed(self):
+        from django.conf import settings
+        from django.utils import timezone
+        from datetime import timedelta
+        from .models import Project
+        from .jobs import refresh_project, project_dist
+        project=Project.objects.create(owner=self.a,name="Stuck",prompt="Test",engine="cinematic",
+            generation_status="running",generation_stage="generating")
+        state=Path(settings.STUDIO_JOB_ROOT)/"status"/f"{project.id}.json"
+        state.parent.mkdir(parents=True,exist_ok=True)
+        state.write_text(json.dumps({"project_id":str(project.id),"status":"running","stage":"generating",
+            "updated_at":(timezone.now()-timedelta(seconds=3600)).isoformat()}),encoding="utf-8")
+        refreshed=refresh_project(project)
+        self.assertEqual(refreshed.generation_status,"failed")
+        self.assertEqual(refreshed.generation_stage,"failed")
+        self.assertIn("не завершил генерацию",refreshed.generation_error)
+        self.assertIsNone(project_dist(refreshed))
+
+    def test_fresh_running_generation_is_not_marked_failed(self):
+        from django.conf import settings
+        from django.utils import timezone
+        from .models import Project
+        from .jobs import refresh_project
+        project=Project.objects.create(owner=self.a,name="Active",prompt="Test",engine="cinematic",
+            generation_status="running",generation_stage="generating")
+        state=Path(settings.STUDIO_JOB_ROOT)/"status"/f"{project.id}.json"
+        state.parent.mkdir(parents=True,exist_ok=True)
+        state.write_text(json.dumps({"project_id":str(project.id),"status":"running","stage":"generating",
+            "updated_at":timezone.now().isoformat()}),encoding="utf-8")
+        refreshed=refresh_project(project)
+        self.assertEqual(refreshed.generation_status,"running")
+        self.assertEqual(refreshed.generation_stage,"generating")
 
     def test_delete_project_removes_database_records_and_unshared_artifacts(self):
         from django.conf import settings
