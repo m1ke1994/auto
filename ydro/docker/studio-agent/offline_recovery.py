@@ -66,6 +66,19 @@ def refresh_hero(source, output, profile):
     write_archive(result,output)
 
 
+def fast_hero_refresh(source, output, profile):
+    files=read_archive(source)
+    meta=json.loads(files["tracknode-agent.json"])
+    if profile!="cinema" or meta.get("profile")!=profile or not meta.get("hero_film"):
+        return False
+    result=apply_hero_film(files)
+    # Metadata alone is not a reason to run another expensive browser audit.
+    if not any(result.get(k)!=files.get(k) for k in set(result)|set(files) if k!="tracknode-agent.json"):
+        return False
+    write_archive(result,output)
+    return True
+
+
 def write_archive(files,output):
     with output.open("xb") as stream, zipfile.ZipFile(stream, "w", zipfile.ZIP_DEFLATED) as z:
         for name, data in sorted(files.items()):
@@ -77,7 +90,7 @@ def write_archive(files,output):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("mode", choices=("checkpoint", "camera", "hero"))
+    parser.add_argument("mode", choices=("checkpoint", "camera", "hero", "fast-hero"))
     parser.add_argument("profile", choices=("standard", "premium", "cinema"))
     args = parser.parse_args()
     source = Path("/recovery-source.zip")
@@ -86,7 +99,12 @@ def main():
     try:
         if output.exists() or temporary.exists():
             raise ValueError("Recovery target already exists.")
-        {"checkpoint":recover_checkpoint,"camera":refresh_runtime,"hero":refresh_hero}[args.mode](source,temporary,args.profile)
+        if args.mode=="fast-hero":
+            if not fast_hero_refresh(source,temporary,args.profile):
+                print("FAST_REPAIR_SKIPPED: trusted Hero already current or not applicable",flush=True)
+                return 3
+        else:
+            {"checkpoint":recover_checkpoint,"camera":refresh_runtime,"hero":refresh_hero}[args.mode](source,temporary,args.profile)
         # Single owner per run directory. Publish only a complete archive.
         temporary.rename(output)
     except (OSError, ValueError, KeyError, TypeError, zipfile.BadZipFile) as exc:

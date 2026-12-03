@@ -39,6 +39,10 @@ foreach($check in $parsedChecks){
 if ($repairableChecks.Count -lt 10 -or $repairableChecks -notcontains "rendered" -or $repairableChecks -notcontains "heroFilm") {
     throw "Shared technical-repair allowlist is invalid: $checksPath"
 }
+$localHeroUsed=$false
+$repairProbeRequired=$false
+$focusHero=$false
+$heroChecks=@('heroCTA','heroLayout','heroCaptions','heroFraming')
 for ($attempt=0; $attempt -le $MaxTechnicalRepairs; $attempt++) {
     $archive=Join-Path $run "tracknode-agent-site.zip"
     $failure=Join-Path $run "technical-failure.json"
@@ -154,6 +158,34 @@ for ($attempt=0; $attempt -le $MaxTechnicalRepairs; $attempt++) {
                     }
                 }
                 if($diagnostic -and $diagnostic.stage -eq 'preflight'){ break }
+                # Diagnose the repair candidate before expensive screenshots.
+                # First generation retains its existing single full audit.
+                # A focused Hero pass is only a repair probe, never acceptance.
+                if($auditAttempt -eq 0 -and $repairProbeRequired){
+                    $diagnosticMode=if($focusHero){'--repair-hero'}else{'--diagnostic-only'}
+                    docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --memory 2g --cpus 3 --pids-limit 256 --shm-size 256m --tmpfs "/tmp:rw,exec,size=512m,mode=1777" -v "$($dist):/site:ro" -v "$($report):/report" tracknode-studio-audit $Profile $diagnosticMode | Out-Host
+                    $probeExit=$LASTEXITCODE
+                    $probePath=Join-Path $report 'diagnostic-report.json'
+                    $probe=$null
+                    if(Test-Path -LiteralPath $probePath -PathType Leaf){
+                        try{$probe=Get-Content -LiteralPath $probePath -Raw -Encoding UTF8 | ConvertFrom-Json}
+                        catch{Write-Warning 'Diagnostic report unreadable; full audit required.'}
+                    }
+                    $probeFailed=@(foreach($row in @($probe.checks)){if($row -and $row.checks){foreach($c in $row.checks.PSObject.Properties){if($c.Value -ne $true){[string]$c.Name}}}})
+                    $probeDevices=@($probe.checks | ForEach-Object {$_.name} | Sort-Object -Unique)
+                    $probeValid=$probe -and $probe.diagnosticOnly -eq $true -and $probe.passed -eq $false -and !$probe.error -and @($probe.checks).Count -eq 2 -and $probeDevices.Count -eq 2 -and $probeDevices -contains 'desktop' -and $probeDevices -contains 'mobile'
+                    if($probeValid -and $probeExit -eq 1 -and $probe.functionalPassed -eq $false -and $probeFailed.Count -gt 0){
+                        # Preserve the actual diagnostics, but never manufacture a
+                        # passing full report or screenshot manifest.
+                        $audit=$probe
+                        $auditExit=1
+                        $reportPath=Join-Path $report 'quality-report.json'
+                        Copy-Item -LiteralPath $probePath -Destination $reportPath
+                        Write-Host "FAST_DIAGNOSIS_FAILED: $($probeFailed -join ', '); screenshots deferred"
+                        break
+                    }
+                    Write-Host "FAST_DIAGNOSIS_COMPLETE: full acceptance audit required"
+                }
                 docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --memory 2g --cpus 3 --pids-limit 256 --shm-size 256m --tmpfs "/tmp:rw,exec,size=512m,mode=1777" -v "$($dist):/site:ro" -v "$($report):/report" tracknode-studio-audit $Profile | Out-Host
                 $auditExit=$LASTEXITCODE
                 $reportPath=Join-Path $report "quality-report.json"
@@ -188,7 +220,7 @@ for ($attempt=0; $attempt -le $MaxTechnicalRepairs; $attempt++) {
                 }
             }
             if(!$audit){throw "Browser audit infrastructure failure ($auditExit); no paid repair: $run"}
-            if($expectedPages.Count -and $diagnostic.stage -ne 'preflight'){
+            if($expectedPages.Count -and $diagnostic.stage -ne 'preflight' -and !($audit.diagnosticOnly -eq $true -and $audit.targetedHero -eq $true)){
                 $expectedFiles=@('index.html')+@($expectedPages|ForEach-Object{$_.slug+'.html'})
                 if($audit.multipageVersion -ne 1 -or @($audit.pagePlan).Count -ne $expectedFiles.Count -or @($audit.checks).Count -ne 2){
                     throw "Multipage audit missing or outdated; refresh runtime. No paid repair: $reportPath"
@@ -199,7 +231,7 @@ for ($attempt=0; $attempt -le $MaxTechnicalRepairs; $attempt++) {
                     if($audit.passed -eq $true -and @($device.pages|Where-Object{$_.passed -ne $true}).Count){throw "Multipage audit inconsistent: $reportPath"}
                 }
             }
-            if ($auditExit -eq 0 -and $audit.passed -eq $true) {
+            if ($auditExit -eq 0 -and $audit.passed -eq $true -and $audit.diagnosticOnly -ne $true -and $audit.screenshotsComplete -eq $true) {
                 Write-Host "QUALITY_CHECKS_PASSED: $report"
                 if ($attempt -gt 0) { Write-Host "TECHNICAL_REPAIR_ACCEPTED: $run" }
                 return $run
@@ -243,6 +275,29 @@ for ($attempt=0; $attempt -le $MaxTechnicalRepairs; $attempt++) {
         }
     }
     [IO.File]::WriteAllText($failure,($diagnostic | ConvertTo-Json -Depth 40 -Compress),[Text.UTF8Encoding]::new($false))
+    $repairProbeRequired=$true
+    $focusHero=$false
+    if($diagnostic.stage -eq 'audit' -and $Profile -eq 'cinema'){
+        $failedNames=@(foreach($device in $diagnostic.audit.checks){foreach($c in $device.checks.PSObject.Properties){if($c.Value -ne $true){[string]$c.Name}}})
+        # Restrict the focused probe to the known five-beat pinned film contract.
+        # All other defects continue through the screenshot-free full diagnostic.
+        $focusHero=$failedNames.Count -gt 0 -and @($failedNames | Where-Object {$_ -notin $heroChecks}).Count -eq 0 -and @($diagnostic.audit.checks | Where-Object {$_.film.pinned -ne $true}).Count -eq 0 -and ($failedNames -contains 'heroCaptions')
+        if(!$localHeroUsed -and @($failedNames | Where-Object {$_ -in $heroChecks}).Count -gt 0){
+            $localHeroUsed=$true
+            $local=(New-Item -ItemType Directory -Path (Join-Path (Split-Path -Parent $run) ("fast-repair-"+[guid]::NewGuid().ToString("N")))).FullName
+            Write-Host "FAST_REPAIR_TRUSTED_HERO: $local"
+            docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --memory 1g --pids-limit 128 --tmpfs '/tmp:rw,size=64m' -v "$($archive):/recovery-source.zip:ro" -v "$($local):/output" --entrypoint python tracknode20-agent-openhands /opt/studio-agent/offline_recovery.py fast-hero cinema | Out-Host
+            $localExit=$LASTEXITCODE
+            if($localExit -eq 0 -and (Test-Path -LiteralPath (Join-Path $local 'tracknode-agent-site.zip') -PathType Leaf)){
+                $run=$local
+                Write-RunPointer $run
+                # One free local attempt, independent of the three paid attempts.
+                $attempt--
+                continue
+            }
+            Write-Host "FAST_REPAIR_NOT_APPLIED: exit=$localExit; original preserved"
+        }
+    }
     if ($attempt -ge $MaxTechnicalRepairs) {
         $summary=$diagnostic.stage
         if ($diagnostic.stage -eq "audit") {

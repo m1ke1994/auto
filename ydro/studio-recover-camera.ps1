@@ -1,5 +1,5 @@
 # Rebuild a previously generated cinema site with the corrected trusted camera.
-param([Parameter(Mandatory=$true)][string]$RunDirectory,[switch]$RefreshHero,[ValidateRange(0,2)][int]$MaxTechnicalRepairs=0)
+param([Parameter(Mandatory=$true)][string]$RunDirectory,[switch]$RefreshHero,[ValidateRange(0,3)][int]$MaxTechnicalRepairs=0)
 $ErrorActionPreference='Stop'
 Set-Location $PSScriptRoot
 $original=(Resolve-Path -LiteralPath $RunDirectory).Path

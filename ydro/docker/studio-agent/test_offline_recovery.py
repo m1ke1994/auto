@@ -103,3 +103,20 @@ class OfflineRecoveryTests(unittest.TestCase):
             self.assertEqual(source.read_bytes(),original)
             with self.assertRaises(FileExistsError):
                 refresh_hero(source,output,"cinema")
+
+    def test_fast_hero_refresh_repairs_stale_trusted_runtime_once(self):
+        from offline_recovery import fast_hero_refresh, write_archive
+        from block_edit import apply_hero_film
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            home='<section id="home" data-tn-section="home"><div class="hero-stage"><CinemaModel model-path="tn-models/watch/model.gltf" label="Wristwatch" /></div><div class="hero-content"><h1>AUREL</h1></div></section>'
+            contact='<section id="contacts" data-tn-section="contacts"><h2>Contact</h2></section>'
+            files=apply_hero_film({"src/App.vue":("<template>"+home+contact+"</template>").encode(),"src/style.css":b"body{color:red}","tracknode-agent.json":b'{"engine":"openhands-sdk","profile":"cinema"}',"public/photo.webp":b"original"})
+            files["src/components/CinemaModel.vue"]=b"old runtime"
+            write_archive(files,root/"source.zip")
+            original=(root/"source.zip").read_bytes()
+            self.assertTrue(fast_hero_refresh(root/"source.zip",root/"fixed.zip","cinema"))
+            self.assertEqual(read_archive(root/"fixed.zip")["public/photo.webp"],b"original")
+            self.assertFalse(fast_hero_refresh(root/"fixed.zip",root/"noop.zip","cinema"))
+            self.assertFalse((root/"noop.zip").exists())
+            self.assertEqual((root/"source.zip").read_bytes(),original)
