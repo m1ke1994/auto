@@ -5,7 +5,7 @@ import {
   heroFilmProgress, pinnedFilmFrame, centeredViewOffset, smoothScrollProgress,
   scrollFrameElapsed, modelPixelRatio, needsTransformPin, stableFilmCameraTrack,
   filmCameraDistance, filmCameraPose, filmCaptionOpacity, resolvedFilmDirection,
-  clampFilmCompositionShift, filmPointerTarget, easeFilmPointer, filmPointerOrbit, filmAtmosphere, filmObjectPoint, productShotCoverage, editorialFrame,
+  clampFilmCompositionShift, filmPointerTarget, easeFilmPointer, filmPointerOrbit, filmAtmosphere, filmObjectPoint, productShotCoverage, editorialFrame, editorialProjectionShift,
 } from './cinematic-motion.js'
 
 test('all presets are bounded, deterministic and genuinely distinct',()=>{
@@ -389,4 +389,52 @@ test('editorial safe zone preserves centered narrow products and fits broad obje
  }
  const wide=editorialFrame(.22,.60,mobile,.5,.35,true),detail=editorialFrame(.3,.83,mobile,.5,.35,true)
  assert.ok(.83*detail.scale>(.60*wide.scale)*1.3)
+})
+
+test('editorial projection converts downward screen Y to upward camera shift',()=>{
+  // PerspectiveCamera.setViewOffset with a full-size subview changes NDC by
+  // (-2*offsetX/w,+2*offsetY/h). AABB need not start centered.
+  for(const [w,h] of [[390,844],[320,568],[834,1112],[1440,900]]){
+    for(const frame of [{x:.5,y:.36},{x:.65,y:.4},{x:.42,y:.7},{x:.5,y:.5}]){
+      const xs=[-.24,.38],ys=[-.4,.62]
+      const [x,y]=centeredViewOffset(xs,ys,w,h)
+      const [shift,verticalShift]=editorialProjectionShift(frame)
+      const offsetX=x-shift*w,offsetY=y+verticalShift*h
+      const screenX=xs.map(v=>(v-2*offsetX/w+1)/2)
+      const screenY=ys.map(v=>(1-v-2*offsetY/h)/2)
+      assert.ok(Math.abs((screenX[0]+screenX[1])/2-frame.x)<1e-10)
+      assert.ok(Math.abs((screenY[0]+screenY[1])/2-frame.y)<1e-10)
+    }
+  }
+})
+test('AUREL mobile editorial regression: ten reported projections remain above copy',()=>{
+  const w=390,h=844
+  // Reproduce the measured projected widths/heights and safe zones from
+  // camera-recovery-74b4c292c1284c25bc57d3b0cc802d02 on 390x844.
+  const samples=[
+    [0,.025,74.529,398.6212,315.471,684.3996,.77539],
+    [.125,.10083,87.594,380.9816,302.406,638.064,.68721],
+    [.25,.10083,87.204,379.0404,302.796,639.9208,.68721],
+    [.375,.10083,86.775,377.1836,303.225,641.7776,.68721],
+    [.5,.10083,86.424,375.4112,303.576,643.6344,.68721],
+    [.625,.10083,88.725,378.0276,301.275,641.018,.68721],
+    [.75,.10083,91.065,380.644,298.935,638.4016,.68721],
+    [.875,.10083,92.937,381.91,297.063,637.0512,.68721],
+    [1,.10083,94.848,383.2604,295.152,635.7852,.68721],
+    [.25,.10083,87.204,379.0404,302.796,639.9208,.68721]
+  ]
+  for(const [fraction,top,l,t,r,b,scale] of samples){
+    const zone=[.04,top,.96,.69183]
+    const ex=(r-l)/w/scale,ey=(b-t)/h/scale
+    const frame=editorialFrame(ex,ey,zone,.5,(zone[1]+zone[3])/2,true)
+    const [sx,sy]=editorialProjectionShift(frame)
+    // Project the centered extents through the exact full-size view offset.
+    const xs=[-ex*frame.scale,ex*frame.scale],ys=[-ey*frame.scale,ey*frame.scale]
+    const left=(1+xs[0]+2*sx)/2,right=(1+xs[1]+2*sx)/2
+    const upper=(1-ys[1]-2*sy)/2,lower=(1-ys[0]-2*sy)/2
+    assert.ok(left>=zone[0]-1e-7&&right<=zone[2]+1e-7)
+    assert.ok(upper>=zone[1]-1e-7&&lower<=zone[3]+1e-7)
+    assert.ok(lower*h<599.90625,'copy overlap at '+fraction)
+    assert.ok(Math.abs((upper+lower)*h/2-(h-(t+b)/2))<.2)
+  }
 })

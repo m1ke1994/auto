@@ -3,7 +3,7 @@ import { ref, onMounted, onBeforeUnmount } from 'vue'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
-import { MOTION_PRESETS, LIGHTING_PRESETS, presetShots, heroMotionShots, cameraTrackProgress, heroFilmProgress, pinnedFilmFrame, centeredViewOffset, clampFilmCompositionShift, smoothScrollProgress, scrollFrameElapsed, modelPixelRatio, needsTransformPin, stableFilmCameraTrack, filmCameraDistance, filmCameraPose, filmCaptionOpacity, resolvedFilmDirection, filmPointerTarget, easeFilmPointer, filmPointerOrbit, filmAtmosphere, editorialFrame } from '../cinematic-motion.js'
+import { MOTION_PRESETS, LIGHTING_PRESETS, presetShots, heroMotionShots, cameraTrackProgress, heroFilmProgress, pinnedFilmFrame, centeredViewOffset, clampFilmCompositionShift, smoothScrollProgress, scrollFrameElapsed, modelPixelRatio, needsTransformPin, stableFilmCameraTrack, filmCameraDistance, filmCameraPose, filmCaptionOpacity, resolvedFilmDirection, filmPointerTarget, easeFilmPointer, filmPointerOrbit, filmAtmosphere, editorialFrame, editorialProjectionShift } from '../cinematic-motion.js'
 
 const props = defineProps({
   modelPath: { type: String, required: true },
@@ -361,12 +361,14 @@ function renderFrame(timestamp) {
       const left=split?clamp((Math.max(copy?.right??screen.left+w*.32,caption?.right??screen.left+w*.32)-screen.left+gap)/w,.32,.72):.04
       const bottom=split?.94:clamp((Math.min(copy?.top??screen.top+h*.65,caption?.top??screen.top+h*.88)-screen.top-gap)/h,top+.035,.88)
       const zone=[left,top,.96,bottom]
-      const frame=editorialFrame(extentX,extentY,zone,.5+shift,split?.5+verticalShift:(top+bottom)/2,!split)
+      const frame=editorialFrame(extentX,extentY,zone,.5+shift,split?.5-verticalShift:(top+bottom)/2,!split)
       camera.zoom=frame.scale
       camera.updateProjectionMatrix()
       initial=posedCorners.map(v=>v.clone().project(camera))
       xs=initial.map(p=>p.x);ys=initial.map(p=>p.y)
-      shift=frame.x-.5;verticalShift=frame.y-.5
+      // CSS screen Y is downward; the projection's vertical shift is upward.
+      const [editorialX,editorialY]=editorialProjectionShift(frame)
+      shift=editorialX;verticalShift=editorialY
       host.value.dataset.tnEditorialScale=frame.scale.toFixed(5)
       host.value.dataset.tnEditorialZone=zone.map(v=>v.toFixed(5)).join(',')
     }

@@ -186,6 +186,14 @@ export function editorialFrame(extentX,extentY,zone,preferredX=.5,preferredY=.5,
   return {scale,x,y}
 }
 
+/** Convert a screen-space center (Y increases downward) into the shift
+ * convention used by PerspectiveCamera.setViewOffset below: positive
+ * vertical offset moves the projected object UP. Keep legacy drift intact.
+ */
+export function editorialProjectionShift(frame){
+  return [frame.x-.5,.5-frame.y]
+}
+
 /** Frame-rate independent, bounded scroll easing. Exact endpoints after settling. */
 export function smoothScrollProgress(current,target,elapsedMs) {
   const end=clamp(finite(target,0),0,1)
