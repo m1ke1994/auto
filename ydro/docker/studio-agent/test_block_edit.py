@@ -334,6 +334,7 @@ class BlockEditTests(unittest.TestCase):
         self.assertEqual(app.count(b'data-tn-film-premium="1"'),1)
         self.assertIn(b'[data-tn-premium-layout="1"]',out['src/style.css'])
         self.assertIn(b'Premium product campaign',out['src/style.css'])
+        self.assertIn(b'height:auto !important;min-height:0 !important;max-height:none !important;box-sizing:border-box !important;display:flex !important;flex-direction:column !important;justify-content:flex-start',out['src/style.css'])
         self.assertIn(b'--tn-premium-progress',out['src/style.css'])
         self.assertIn(b'<h1>AUREL</h1>',app)
         self.assertIn(b'<a href="#about">Read more</a>',app)

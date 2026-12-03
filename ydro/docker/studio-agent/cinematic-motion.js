@@ -325,6 +325,11 @@ export function productShotCoverage(progress){
   const i=Math.min(3,Math.floor(p*4)),t=p*4-i,e=t*t*(3-2*t)
   return shots[i]+(shots[i+1]-shots[i])*e
 }
+// Reduced-motion product frame has no editorial crop and must satisfy the
+// ordinary .62 coverage floor. Preserve all larger frames and cap correction.
+export function staticProductZoom(coverage){
+  return Number.isFinite(coverage)&&coverage>0&&coverage<.64?Math.min(1.2,.64/coverage):1
+}
 /** Camera distance is planned once per viewport, never fitted afresh on scroll. */
 export function stableFilmCameraTrack(corners,yaw,pitch,start,turn,aspect,fov=38,direction='legacy'){
   const radians=Math.PI/180

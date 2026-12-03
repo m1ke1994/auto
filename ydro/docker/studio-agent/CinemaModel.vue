@@ -3,7 +3,7 @@ import { ref, onMounted, onBeforeUnmount } from 'vue'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
-import { MOTION_PRESETS, LIGHTING_PRESETS, presetShots, heroMotionShots, cameraTrackProgress, heroFilmProgress, pinnedFilmFrame, centeredViewOffset, clampFilmCompositionShift, smoothScrollProgress, scrollFrameElapsed, modelPixelRatio, needsTransformPin, stableFilmCameraTrack, filmCameraDistance, filmCameraPose, filmCaptionOpacity, resolvedFilmDirection, filmPointerTarget, easeFilmPointer, filmPointerOrbit, filmAtmosphere, editorialFrame, editorialProjectionShift, premiumProductFrame, directorPoints, directorFocus, directorReframe } from '../cinematic-motion.js'
+import { MOTION_PRESETS, LIGHTING_PRESETS, presetShots, heroMotionShots, cameraTrackProgress, heroFilmProgress, pinnedFilmFrame, centeredViewOffset, clampFilmCompositionShift, smoothScrollProgress, scrollFrameElapsed, modelPixelRatio, needsTransformPin, stableFilmCameraTrack, filmCameraDistance, filmCameraPose, filmCaptionOpacity, resolvedFilmDirection, filmPointerTarget, easeFilmPointer, filmPointerOrbit, filmAtmosphere, editorialFrame, editorialProjectionShift, premiumProductFrame, staticProductZoom, directorPoints, directorFocus, directorReframe } from '../cinematic-motion.js'
 
 const props = defineProps({
   modelPath: { type: String, required: true },
@@ -359,6 +359,12 @@ function renderFrame(timestamp) {
     let initial=posedCorners.map(v=>v.clone().project(camera))
     const w=renderWidth,h=renderHeight
     let xs=initial.map(p=>p.x),ys=initial.map(p=>p.y)
+    if(staticFilm&&filmDirection==='compact-product'){
+      camera.zoom=staticProductZoom(Math.max(Math.max(...xs)-Math.min(...xs),Math.max(...ys)-Math.min(...ys))/2)
+      camera.updateProjectionMatrix()
+      initial=posedCorners.map(v=>v.clone().project(camera))
+      xs=initial.map(p=>p.x);ys=initial.map(p=>p.y)
+    }
     const product=filmRoot.dataset.tnFilmComposition==='product'&&!motionQuery.matches
     const extentX=(Math.max(...xs)-Math.min(...xs))/2
     const extentY=(Math.max(...ys)-Math.min(...ys))/2

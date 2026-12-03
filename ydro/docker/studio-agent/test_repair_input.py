@@ -288,3 +288,25 @@ class RepairTests(unittest.TestCase):
             self.assertEqual(notes["sceneFailures"]["carousels"][0]["after"]["section"],"gallery")
             self.assertEqual(notes["sceneFailures"]["stories"][0]["stage"],"last")
             self.assertEqual(notes["sceneFailures"]["carousels"][0]["after"]["slideCenters"],[0,651])
+
+    def test_exact_hero_targets_survive_large_report(self):
+        report={"kind":"tracknode-technical-failure","stage":"audit","audit":{"passed":False,"checks":[
+            {"name":"desktop","checks":{"heroCTA":False,"heroLayout":False,"heroCaptions":False},
+             "diagnostics":[{"reason":"x"*40000}],
+             "heroActions":{"cta":False,"layout":False,"copy":{"top":12,"bottom":912,"height":900},"screen":{"bottom":900},
+                 "copyStyle":{"height":"900px","minHeight":"100vh"},
+                 "links":[{"href":"#services","valid":True,"visible":True,"inside":False,"hit":False,"box":{"top":862,"bottom":912}}]},
+             "filmSamples":[{"fraction":0,"viewportWidth":1440,"viewportHeight":900,"captions":[{"text":"Opening","opacity":1,"top":954,"bottom":1095,"fontSize":47.52}]}]},
+            {"name":"mobile","checks":{"heroFraming":False},
+             "heroFraming":[{"role":"primary","state":"ready","coverage":.60,"editorialScale":1,"clipped":False,"width":390,"height":548.59,"viewportWidth":390,"viewportHeight":844}]}]}}
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)/"failure.json"
+            p.write_text(json.dumps(report),encoding="utf-8")
+            serialized=technical_notes(p)
+            self.assertLessEqual(len(serialized),18000)
+            desktop,mobile=json.loads(serialized)["devices"]
+            targets=desktop["repairTargets"]
+            self.assertEqual(targets["heroActions"]["copyStyle"]["minHeight"],"100vh")
+            self.assertEqual(targets["heroActions"]["links"][0]["box"]["bottom"],912)
+            self.assertEqual(targets["heroCaptions"]["samples"][0]["active"][0]["bottom"],1095)
+            self.assertEqual(mobile["repairTargets"]["heroFraming"]["models"][0]["coverage"],.60)

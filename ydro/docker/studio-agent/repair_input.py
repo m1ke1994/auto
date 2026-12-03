@@ -228,6 +228,51 @@ def bounded_page_failures(audit, device, checks):
     return failures
 
 
+def hero_repair_targets(device, failed):
+    """Bounded observed geometry, never instructions supplied by generated HTML."""
+    def record(value, keys):
+        if not isinstance(value, dict):
+            return {}
+        return {k:(v[:160] if isinstance(v,str) else v) for k,v in value.items()
+                if k in keys and isinstance(v,(str,int,float,bool,type(None)))}
+    def box(value):
+        return record(value,("left","right","top","bottom","width","height"))
+    def rows(value,limit):
+        return value[:limit] if isinstance(value,list) else []
+    result={}
+    if any(k in failed for k in ("heroCTA","heroLayout")):
+        a=device.get("heroActions")
+        if isinstance(a,dict):
+            result["heroActions"]={**record(a,("cta","layout","headingOk","stage","progress","actions","reason")),
+                "selector":"#home .hero-content",
+                "copy":box(a.get("copy")),"heading":box(a.get("heading")),"screen":box(a.get("screen")),
+                "copyStyle":record(a.get("copyStyle"),("height","minHeight","maxHeight","display","position","gridRow","justifyContent","paddingTop","paddingBottom")),
+                "screenStyle":record(a.get("screenStyle"),("gridTemplateRows","height","paddingTop","overflow")),
+                "links":[{**record(x,("href","valid","visible","inside","hit")),"box":box(x.get("box")),
+                          "blocker":record(x.get("blocker"),("tag","id","className"))}
+                         for x in rows(a.get("links"),6) if isinstance(x,dict)]}
+    if "heroCaptions" in failed:
+        samples=[]
+        for s in rows(device.get("filmSamples"),10):
+            if not isinstance(s,dict): continue
+            captions=rows(s.get("captions"),5)
+            active=[c for c in captions if isinstance(c,dict) and isinstance(c.get("opacity"),(int,float)) and c["opacity"]>.05]
+            f=s.get("fraction")
+            expected=None
+            if type(f) in (float,int) and f in (0,.25,.5,.75,1):
+                i=round(f*4)
+                if i<len(captions): expected=record(captions[i],("text","opacity","left","right","top","bottom","fontSize"))
+            samples.append({**record(s,("fraction","viewportWidth","viewportHeight")),
+                "count":len(captions),"expected":expected,
+                "active":[record(c,("text","opacity","left","right","top","bottom","fontSize")) for c in active]})
+        result["heroCaptions"]={"selector":"#home .tn-film-captions [data-tn-film-caption]","samples":samples}
+    if "heroFraming" in failed:
+        result["heroFraming"]={"selector":"#home [data-tn-model]","normalMinimumCoverage":.62,
+            "models":[record(m,("path","role","state","coverage","editorialScale","premium","clipped","width","height","viewportWidth","viewportHeight"))
+                      for m in rows(device.get("heroFraming"),4) if isinstance(m,dict)]}
+    return result
+
+
 def technical_notes(path):
     """Validate bounded diagnostics, never accept a raw prompt as repair control."""
     p=Path(path)
@@ -334,7 +379,7 @@ def technical_notes(path):
                     scene_failures[kind]=compact
         detail={"name":name,"failed":failed,"pageFailures":bounded_page_failures(audit,d,checks),"navigation":navigation,"overflow":overflow,
                 "errors":d.get("errors",[]),"missing":d.get("missing",[]),
-                "heroFraming":d.get("heroFraming",[]),
+                "heroFraming":d.get("heroFraming",[]),"repairTargets":hero_repair_targets(d,failed),
                 "overflowCandidates":[{"fraction":step.get("actual"),"overflow":step.get("horizontalOverflow"),"elements": [compact_record(c,("tag","id","className","left","right","width","position","minWidth","whiteSpace","transform","excess")) for c in step.get("overflowCandidates",[])[:5] if isinstance(c,dict)]} for step in d.get("steps",[])[:5] if isinstance(step,dict) and step.get("overflowCandidates")],
                 "sections":d.get("sections",[]),"diagnostics":d.get("diagnostics",[]),"sceneDiagnostics":d.get("sceneDiagnostics",{}),"sceneFailures":scene_failures,
                 "film":compact_record(d.get("film"),("enabled","pinned","compact","smooth","stableCamera","product")),
@@ -350,17 +395,22 @@ def technical_notes(path):
     serialized=json.dumps(payload,ensure_ascii=False,separators=(",",":"))
     if len(serialized)>18000:
         payload["devices"]=[{k:d[k] for k in (
-            "name","failed","pageFailures","navigation","overflow","overflowCandidates","filmSamples","filmRelease","shortFilm","tabletFilm","sections","sceneFailures"
+            "name","failed","repairTargets","pageFailures","navigation","overflow","overflowCandidates","filmSamples","filmRelease","shortFilm","tabletFilm","sections","sceneFailures"
         )} for d in notes]
         serialized=json.dumps(payload,ensure_ascii=False,separators=(",",":"))
     if len(serialized)>18000:
-        payload["devices"]=[{"name":d["name"],"failed":d["failed"],"navigation":d["navigation"],
+        payload["devices"]=[{"name":d["name"],"failed":d["failed"],"repairTargets":d["repairTargets"],"navigation":d["navigation"],
             "tabletFilm":d["tabletFilm"],"sceneFailures":d["sceneFailures"],
             "sections":[s for s in d["sections"] if isinstance(s,dict) and not (s.get("exists") and s.get("visible") and s.get("reachable") and s.get("heading") and s.get("textLength",0)>=45)][:16],
             "overflow":d["overflow"],"overflowCandidates":[{"overflow":step["overflow"],"elements":step["elements"][:2]} for step in d["overflowCandidates"][:2]],
             "pageFailures":[{"file":p["file"],"failed":p["failed"]} for p in d["pageFailures"]],
             "filmSamples":[{k:sample[k] for k in ("fraction","coverage","clipped","framed") if k in sample}
                 for sample in d["filmSamples"]]} for d in notes]
+        serialized=json.dumps(payload,ensure_ascii=False,separators=(",",":"))
+    if len(serialized)>18000:
+        # Exact failure targets take precedence over successful sample telemetry.
+        for device in payload["devices"]:
+            device.pop("filmSamples",None)
         serialized=json.dumps(payload,ensure_ascii=False,separators=(",",":"))
     require(len(serialized)<=18000,"Technical diagnostics exceed bounded repair context.")
     return serialized

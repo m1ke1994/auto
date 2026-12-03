@@ -5,7 +5,7 @@ import {
   heroFilmProgress, pinnedFilmFrame, centeredViewOffset, smoothScrollProgress,
   scrollFrameElapsed, modelPixelRatio, needsTransformPin, stableFilmCameraTrack,
   filmCameraDistance, filmCameraPose, filmCaptionOpacity, resolvedFilmDirection,
-  clampFilmCompositionShift, filmPointerTarget, easeFilmPointer, filmPointerOrbit, filmAtmosphere, filmObjectPoint, productShotCoverage, editorialFrame, editorialProjectionShift, premiumProductFrame, directorPoints, directorFocus, directorReframe,
+  clampFilmCompositionShift, filmPointerTarget, easeFilmPointer, filmPointerOrbit, filmAtmosphere, filmObjectPoint, productShotCoverage, editorialFrame, editorialProjectionShift, premiumProductFrame, staticProductZoom, directorPoints, directorFocus, directorReframe,
 } from './cinematic-motion.js'
 
 test('all presets are bounded, deterministic and genuinely distinct',()=>{
@@ -506,4 +506,13 @@ test('point-directed macro crop is bounded, reversible and protects the text col
   }
  }
  assert.ok(applied>100)
+})
+
+test('reduced motion AMBRE NOIR opening meets ordinary framing without relaxing the audit',()=>{
+ assert.ok(Math.abs(.60*staticProductZoom(.60)-.64)<1e-10)
+ for(const x of [.55,.58,.60,.62,.64,.83,.98])assert.ok(x*staticProductZoom(x)>=.62&&x*staticProductZoom(x)<=.98)
+ assert.equal(staticProductZoom(.83),1)
+ assert.equal(staticProductZoom(NaN),1)
+ assert.equal(staticProductZoom(0),1)
+ assert.equal(staticProductZoom(.2),1.2)
 })
