@@ -6,7 +6,7 @@ import zipfile
 from pathlib import Path
 from html import escape, unescape
 from urllib.parse import urlsplit
-from quality import quality_issues, scene_component_locations, literal_attribute
+from quality import quality_issues, scene_component_locations, literal_attribute, duplicate_attribute_issues
 from section_catalog import commercial_sections, locked_sections
 from storyboard import validate_storyboard
 from site_pages import validate_pages, page_issues, add_entries, TRUSTED_FILES
@@ -191,7 +191,7 @@ class SiteStore:
         profile=profile or self.profile or "premium"
         files=self.files
         caption_count=None
-        compiler_issues=[]
+        compiler_issues=duplicate_attribute_issues(self.files)
         if profile=="cinema" and self.models and self.models.credits:
             from block_edit import apply_hero_film, primary_hero_film, BlockEditError, FilmMarkup, find_block
             from storyboard import validate_hero_options

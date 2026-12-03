@@ -300,3 +300,33 @@ const options = { scrub: true }
 
 if __name__=="__main__":
     unittest.main()
+
+
+class DuplicateAttributeRegressionTests(unittest.TestCase):
+    def test_detects_duplicate_attributes_with_locations(self):
+        from quality import duplicate_attribute_issues
+        for markup, key in [
+            ('<div class="a" class="b"></div>', 'class'),
+            ('<img src="a" src="b" />', 'src'),
+            ('<Card :items="a" :items="b" />', ':items'),
+            ('<button @click="a" @click="b">Go</button>', '@click'),
+            ('<div data-tn-film-experience="1" data-tn-film-experience="1"></div>', 'data-tn-film-experience'),
+            ('<input disabled disabled />', 'disabled'),
+        ]:
+            with self.subTest(key=key):
+                issues=duplicate_attribute_issues({"src/App.vue":"<template>\n"+markup+"\n</template>"})
+                self.assertEqual(len(issues),1)
+                self.assertIn("src/App.vue:2:",issues[0])
+                self.assertIn("Duplicate attribute "+key,issues[0])
+
+    def test_distinct_bindings_comments_and_script_are_not_duplicates(self):
+        from quality import duplicate_attribute_issues
+        source="""<script setup>const sample='<div class="a" class="b">'</script>
+<template><!-- <div id="a" id="b"> --><div class="a" :class="state" data-note="class='x' class='y'"><img src="a" /><img src="b" /></div></template>"""
+        self.assertEqual(duplicate_attribute_issues({"src/App.vue":source}),[])
+
+    def test_quality_gate_blocks_duplicate_in_any_profile(self):
+        for profile in ("standard","premium","cinema"):
+            store=SiteStore()
+            store.write("src/App.vue",'<template><main class="a" class="b"></main></template>')
+            self.assertTrue(any("Duplicate attribute class" in issue for issue in store.source_issues(profile)))

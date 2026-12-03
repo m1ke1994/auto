@@ -80,8 +80,62 @@ def scene_component_locations(files, targets, allowed_sections, *, semantic_only
 def literal_attribute(tag, name, value):
     return bool(re.search(r"(?<![\w:-])" + re.escape(name) + r"\s*=\s*(['\"])" + re.escape(value) + r"\1", tag))
 
-def quality_issues(files, profile, *, compiled_caption_count=None):
+class _DuplicateAttributes(HTMLParser):
+    """Keep the original attribute tokens; dict(attrs) silently loses duplicates."""
+    def __init__(self, path):
+        super().__init__(convert_charrefs=False)
+        self.path=path
+        self.issues=[]
+        self.template_depth=0
+    def handle_starttag(self, tag, attrs):
+        if tag=="template":
+            self.template_depth+=1
+        if not self.template_depth:
+            return
+        self.check(tag)
+    def handle_endtag(self, tag):
+        if tag=="template":
+            self.template_depth=max(0,self.template_depth-1)
+    def handle_startendtag(self, tag, attrs):
+        if self.template_depth or tag=="template":
+            self.check(tag)
+    def check(self, tag):
+        # HTMLParser lowercases attribute names. Use original tokens to match
+        # Vue's exact spelling and do not confuse quoted values with attributes.
+        raw=self.get_starttag_text()
+        start=re.match(r"<[^\s/>]+",raw)
+        if not start:
+            return
+        token=re.compile(r"""\s+([^\s=/>]+)(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+))?""")
+        pos=start.end()
+        seen=set()
+        while pos<len(raw):
+            m=token.match(raw,pos)
+            if not m:
+                break
+            key=m.group(1)
+            if key in seen:
+                line,col=self.getpos()
+                offset=m.start(1)
+                prefix=raw[:offset]
+                row=line+prefix.count("\n")
+                column=(len(prefix.rsplit("\n",1)[-1])+1 if "\n" in prefix else col+offset+1)
+                self.issues.append(f"{self.path}:{row}:{column}: Duplicate attribute {key} on <{tag}>. Remove identical duplicates or merge conflicting values without losing behavior.")
+            seen.add(key)
+            pos=m.end()
+
+def duplicate_attribute_issues(files):
     issues=[]
+    for path,source in files.items():
+        if path.endswith(".vue"):
+            parser=_DuplicateAttributes(path)
+            parser.feed(source)
+            parser.close()
+            issues.extend(parser.issues)
+    return issues
+
+def quality_issues(files, profile, *, compiled_caption_count=None):
+    issues=duplicate_attribute_issues(files)
     app=files.get("src/App.vue","")
     footer=files.get("src/components/SiteFooter.vue","")
     header=files.get("src/components/SiteHeader.vue","")

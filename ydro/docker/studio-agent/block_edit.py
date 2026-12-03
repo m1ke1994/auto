@@ -833,7 +833,7 @@ def apply_hero_film(files, overrides=None):
     turn=0 if options.get("motion")=="still" else HERO_DIRECTIONS[direction][0]
     speed=options.get("speed","balanced")
     lighting=options.get("lighting","auto")
-    opening_text=re.sub(r'\s+data-tn-film-(?:composition|direction|speed|lighting|pointer|experience)="[^"]+"',"",opening_text)
+    opening_text=re.sub(r"""\s+data-tn-film-(?:composition|direction|speed|lighting|pointer|experience)(?=\s|=|>)(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+))?""","",opening_text)
     composition=' data-tn-film-composition="product"' if direction=="compact-product" else ''
     opening_text=opening_text[:-1]+f' data-tn-film-turn="{turn}" data-tn-film-pace="compact" data-tn-film-engine="smooth" data-tn-film-camera="stable" data-tn-film-direction="{direction}" data-tn-film-speed="{speed}" data-tn-film-lighting="{lighting}" data-tn-film-pointer="1" data-tn-film-experience="1"{composition}>'
     markup=normalize_film_markup(opening_text+markup[opening.end():])

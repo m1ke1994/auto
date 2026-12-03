@@ -133,6 +133,13 @@ class BlockEditTests(unittest.TestCase):
         self.assertIn(self.about.encode(),out["src/App.vue"])
         self.assertEqual(out["public/photo.webp"],self.files["public/photo.webp"])
         self.assertEqual(apply_hero_film(out)["src/App.vue"],out["src/App.vue"])
+        from quality import duplicate_attribute_issues
+        self.assertEqual(duplicate_attribute_issues({"src/App.vue":out["src/App.vue"].decode()}),[])
+        for value in (b"'1'",b'1'):
+            legacy=dict(out)
+            legacy["src/App.vue"]=out["src/App.vue"].replace(b'data-tn-film-experience="1"',b'data-tn-film-experience='+value)
+            upgraded=apply_hero_film(legacy)
+            self.assertEqual(upgraded["src/App.vue"],out["src/App.vue"])
         self.assertEqual(apply_hero_film(out)["src/style.css"],out["src/style.css"])
     def test_hero_categories_are_subject_specific_and_ambiguous_is_static(self):
         from art_direction import HERO_DIRECTIONS, classify_film_subject
