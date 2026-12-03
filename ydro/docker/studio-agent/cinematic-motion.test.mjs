@@ -469,6 +469,7 @@ test('director uses only bounded mesh metadata and deterministic geometry fallba
  const build=(p,d='compact-product',l='wristwatch')=>directorPoints(p,[-1,-1,-1],[1,1,1],d,l)
  const plan=build(parts)
  assert.equal(plan.mode,'metadata');assert.equal(plan.primary.kind,'dial');assert.equal(plan.secondary.kind,'crown')
+ assert.equal(build([box('циферблат',[0,.2,.3],.3)],'compact-product','Часы').primary.kind,'dial')
  assert.deepEqual(plan,build(parts))
  assert.deepEqual(directorFocus(plan,0).point,plan.primary.point)
  assert.equal(directorFocus(plan,0).weight,0);assert.equal(directorFocus(plan,1).weight,0)

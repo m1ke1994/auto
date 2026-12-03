@@ -188,12 +188,12 @@ export function editorialFrame(extentX,extentY,zone,preferredX=.5,preferredY=.5,
 
 // Director v3. A named part is a metadata hint, never a visual recognition claim.
 const detailRules=Object.freeze({
-  watch:[['dial',/\b(dial|watch face|watchface|clock face|циферблат)\b/i],['crown',/\b(crown|winder|bezel|заводная)\b/i],['bracelet',/\b(bracelet|strap|band|ремешок)\b/i]],
-  bottle:[['label',/\b(label|etikett|этикетка)\b/i],['cap',/\b(cap|lid|stopper|nozzle|pump|крышка)\b/i],['vessel',/\b(bottle|glass|flacon|флакон)\b/i]],
-  device:[['display',/\b(display|screen|panel|экран)\b/i],['lens',/\b(lens|camera|objective|объектив)\b/i],['controls',/\b(button|switch|port|controls)\b/i]],
-  vehicle:[['headlight',/\b(headlight[s]?|headlamp[s]?|front light[s]?|фара)\b/i],['wheel',/\b(wheel[s]?|rim[s]?|tire[s]?|tyre[s]?|колесо)\b/i],['grille',/\b(grille|grill|hood|bonnet)\b/i]],
-  architecture:[['entrance',/\b(entrance|door|portal|entry|вход)\b/i],['facade',/\b(facade|façade|window[s]?|фасад)\b/i],['detail',/\b(column|stair|balcony|roof)\b/i]],
-  general:[['detail',/\b(detail|inlay|engraving|emblem|logo|ornament|handle|knob)\b/i]]
+  watch:[['dial',/(?<![\p{L}\p{N}])(dial|watch face|watchface|clock face|циферблат)(?![\p{L}\p{N}])/iu],['crown',/(?<![\p{L}\p{N}])(crown|winder|bezel|заводная)(?![\p{L}\p{N}])/iu],['bracelet',/(?<![\p{L}\p{N}])(bracelet|strap|band|ремешок)(?![\p{L}\p{N}])/iu]],
+  bottle:[['label',/(?<![\p{L}\p{N}])(label|etikett|этикетка)(?![\p{L}\p{N}])/iu],['cap',/(?<![\p{L}\p{N}])(cap|lid|stopper|nozzle|pump|крышка)(?![\p{L}\p{N}])/iu],['vessel',/(?<![\p{L}\p{N}])(bottle|glass|flacon|флакон)(?![\p{L}\p{N}])/iu]],
+  device:[['display',/(?<![\p{L}\p{N}])(display|screen|panel|экран)(?![\p{L}\p{N}])/iu],['lens',/(?<![\p{L}\p{N}])(lens|camera|objective|объектив)(?![\p{L}\p{N}])/iu],['controls',/(?<![\p{L}\p{N}])(button|switch|port|controls)(?![\p{L}\p{N}])/iu]],
+  vehicle:[['headlight',/(?<![\p{L}\p{N}])(headlight[s]?|headlamp[s]?|front light[s]?|фара)(?![\p{L}\p{N}])/iu],['wheel',/(?<![\p{L}\p{N}])(wheel[s]?|rim[s]?|tire[s]?|tyre[s]?|колесо)(?![\p{L}\p{N}])/iu],['grille',/(?<![\p{L}\p{N}])(grille|grill|hood|bonnet)(?![\p{L}\p{N}])/iu]],
+  architecture:[['entrance',/(?<![\p{L}\p{N}])(entrance|door|portal|entry|вход)(?![\p{L}\p{N}])/iu],['facade',/(?<![\p{L}\p{N}])(facade|façade|window[s]?|фасад)(?![\p{L}\p{N}])/iu],['detail',/(?<![\p{L}\p{N}])(column|stair|balcony|roof)(?![\p{L}\p{N}])/iu]],
+  general:[['detail',/(?<![\p{L}\p{N}])(detail|inlay|engraving|emblem|logo|ornament|handle|knob)(?![\p{L}\p{N}])/iu]]
 })
 function detailFamily(direction,label){
   const s=String(label||'').slice(0,240).toLowerCase()

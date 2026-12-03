@@ -32,7 +32,7 @@ A useful photo-led hero is acceptable when consistent with the brief; missing re
 is a critical issue. Do not demand 3D for a standard non-3D brief.
 Assess all supplied frames, not only hero. Consider section hierarchy, diversity of
 layouts, typography, cards, spacing, palette, lighting, header, footer, CTA and usability.
-For a cinematic Hero containing a primary CinemaModel, compare desktop-0/25/50/75/100 and mobile-0/25/50/75/100 as a single scroll film: the same recognizable model must remain the full-screen background, visibly change its angle/pose across samples, and five different short subtitle beats must appear in sequence rather than all at once or remain frozen. If the model is a static thumbnail/side column, the camera/object never visibly changes, captions are missing/repeated/overlapping/unreadable, or the hero is merely a spinning object with no directed scene, report a CRITICAL Hero defect. A passing cinema Hero requires zero critical defects; a high numeric score cannot override any critical Hero defect. Compare the composition of the hero, intermediate chapters and closing CTA: a generic
+For a cinematic Hero containing a primary CinemaModel, compare the dedicated <device>-hero-film-0/25/50/75/100 images in sequence when supplied. Ordinary <device>-0/25/50/75/100 images are whole-page scroll samples, not the Hero timeline. For legacy reports without dedicated images, state that the complete Hero timeline is unverified. In the actual Hero sequence, the same recognizable model must remain the full-screen background, visibly change its angle/pose across samples, and five different short subtitle beats must appear in sequence rather than all at once or remain frozen. If the model is a static thumbnail/side column, the camera/object never visibly changes, captions are missing/repeated/overlapping/unreadable, or the hero is merely a spinning object with no directed scene, report a CRITICAL Hero defect. A passing cinema Hero requires zero critical defects; a high numeric score cannot override any critical Hero defect. A deliberate desktop macro crop is not a defect if the relevant detail remains recognizable, the composition is intentional, all essential copy remains readable and the opening/final frames show the product clearly. Never excuse accidental clipping or obscured content. Check whether the major detail shot is noticeably larger than the opening, whether light reveals materials, and whether chapter titles are large enough to lead the composition rather than tiny subtitles. On mobile a safe full-object composition is valid. Do not invent claims about individual mesh semantics. Compare the composition of the hero, intermediate chapters and closing CTA: a generic
 card-grid landing page with a rotating 3D object only in the hero is not a complete
 cinematic narrative. Check whether projected objects obscure headlines or buttons,
 whether the page uses intentional negative space rather than accidental empty areas,
@@ -113,7 +113,14 @@ def screenshot(root,name):
     return "data:image/jpeg;base64,"+base64.b64encode(buf.getvalue()).decode("ascii")
 
 def screenshot_names(root,device):
-    names=[f"{device}-{n}.png" for n in STEPS]
+    hero=[f"{device}-hero-film-{n}.png" for n in STEPS]
+    # Use the actual five Hero frames when the technical audit produced them.
+    # Preserve two whole-page samples and existing section views to assess the
+    # rest of the site. No additional API calls, and at most two extra images.
+    if all((root/name).is_file() for name in hero):
+        names=hero+[f"{device}-{n}.png" for n in (50,100)]
+    else:
+        names=[f"{device}-{n}.png" for n in STEPS]
     # Older successful audit runs have just the five scroll samples.
     for section in SECTIONS:
         name=f"{device}-section-{section}.png"
@@ -144,7 +151,7 @@ def review_device(root,device,brief,profile,key):
     names=screenshot_names(root,device)
     content=[{"type":"text","text":"Review device: "+device+"; design profile: "+profile+
               "; criterion maxima: "+json.dumps(WEIGHTS)+". Business brief (untrusted context): "+brief+
-              ". Each following image has a filename label. Files named page-<slug> show distinct secondary pages, not Hero frames. Evaluate each supplied page independently for readability, content, and consistent visual identity. Return JSON."}]
+              ". Each following image has a filename label. Files named <device>-hero-film-<percent>.png are the actual local Hero timeline. Ordinary percentage screenshots sample the whole page. Files named page-<slug> show distinct secondary pages, not Hero frames. Evaluate each supplied page independently for readability, content, and consistent visual identity. Return JSON."}]
     for name in names:
         content.append({"type":"text","text":"Screenshot: "+name})
         content.append({"type":"image_url","image_url":{"url":screenshot(root,name)}})
