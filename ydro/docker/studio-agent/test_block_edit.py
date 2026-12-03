@@ -125,6 +125,8 @@ class BlockEditTests(unittest.TestCase):
         self.assertEqual(out["src/App.vue"].count(b'data-tn-film-atmosphere'),1)
         self.assertIn(b'data-tn-film-experience="1"',out["src/App.vue"])
         self.assertIn(b'.tn-exp-glow',out["src/style.css"])
+        self.assertEqual(out['src/App.vue'].count(b'class="tn-exp-beam"'),1)
+        self.assertEqual(out['src/App.vue'].count(b'class="tn-exp-horizon"'),1)
         self.assertIn(b'transform:translate3d(0,var(--tn-film-offset),0)',out["src/style.css"])
         self.assertIn(b'height:calc(var(--tn-film-vh)*2.2)',out["src/style.css"])
         self.assertIn(b'height:calc(var(--tn-film-vh)*1.8)',out["src/style.css"])

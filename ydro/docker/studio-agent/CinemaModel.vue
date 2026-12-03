@@ -210,7 +210,7 @@ function renderFrame(timestamp) {
     if(filmRoot.dataset.tnFilmExperience==='1'){
       const a=filmAtmosphere(current,filmDirection,staticFilm)
       for(const [key,value] of Object.entries(a)){
-        if(key!=='phase')filmStyle('--tn-exp-'+key,value.toFixed(4)+(key==='x'||key==='y'||key==='drift'?'%':''))
+        if(key!=='phase')filmStyle('--tn-exp-'+key,value.toFixed(4)+(key==='x'||key==='y'||key==='drift'||key==='sweepX'?'%':''))
       }
       filmData('tnExperiencePhase',String(a.phase))
     }
@@ -273,10 +273,13 @@ function renderFrame(timestamp) {
   const modelYaw=THREE.MathUtils.degToRad(fullFilm?shots[0].modelYaw+filmTurn*current:blend(from.modelYaw,to.modelYaw))
   const lift=fullFilm||props.ground?0:blend(from.lift,to.lift)
   const lightAngle=(stableCamera?THREE.MathUtils.degToRad(filmPose.light):THREE.MathUtils.degToRad(blend(from.light,to.light)))+THREE.MathUtils.degToRad(pointerCurrent[0]*12)
-  modelPivot.rotation.y=modelYaw
+  const tiltPitch=fullFilm?finite(filmPose.tiltPitch,0):0
+  const tiltRoll=fullFilm?finite(filmPose.tiltRoll,0):0
+  modelPivot.rotation.set(THREE.MathUtils.degToRad(tiltPitch),modelYaw,THREE.MathUtils.degToRad(tiltRoll),'ZXY')
   modelPivot.position.y=lift
-  // Fit the transformed bounds, not the original unrotated box.
-  const posedCorners=corners.map(c=>c.clone().applyAxisAngle(yAxis,modelYaw).addScaledVector(yAxis,lift))
+  // The trusted track fits this exact Y-X-Z transform.
+  const posedCorners=corners.map(c=>c.clone().applyQuaternion(modelPivot.quaternion).addScaledVector(yAxis,lift))
+  if(fullFilm)host.value.dataset.tnModelTilt=[tiltPitch,tiltRoll].map(v=>v.toFixed(3)).join(',')
   if(stableCamera&&filmPose&&filmKeyBase>0)keyLight.intensity=filmKeyBase*finite(filmPose.keyGain,1)
   keyLight.position.set(4*Math.cos(lightAngle)+5*Math.sin(lightAngle),6-pointerCurrent[1]*.6,5*Math.cos(lightAngle)-4*Math.sin(lightAngle))
   let pitch=THREE.MathUtils.degToRad(stableCamera?shots[0].pitch+filmPose.pitch:blend(from.pitch,to.pitch))

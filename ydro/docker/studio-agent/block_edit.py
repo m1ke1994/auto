@@ -581,6 +581,25 @@ FILM_CSS="""
   #home[data-tn-film-experience="1"] .tn-film-atmosphere {display:none !important;}
 }
 #home[data-tn-film-experience="1"][data-tn-film-fallback] .tn-film-atmosphere {display:none !important;}
+/* Subject-specific studio environment, no extra WebGL or animation loops. */
+#home[data-tn-film-experience="1"] .tn-exp-horizon {
+  inset:0; opacity:var(--tn-exp-horizon,0);
+  background:linear-gradient(180deg,transparent 58%,color-mix(in srgb,currentColor 18%,transparent) 69%,transparent 86%);
+}
+#home[data-tn-film-experience="1"] .tn-exp-beam {
+  inset:0; opacity:var(--tn-exp-beam,0);
+  background:linear-gradient(113deg,transparent 25%,color-mix(in srgb,currentColor 12%,transparent) 48%,transparent 70%);
+  mask-image:radial-gradient(ellipse at var(--tn-exp-sweepX,50%) 42%,#000 0%,transparent 69%);
+}
+#home[data-tn-film-experience="1"]:not([data-tn-film-fallback]) .hero-content {
+  text-shadow:0 1px 5px #000,0 2px 18px #000,0 0 32px rgb(0 0 0 / .8) !important;
+}
+@media (prefers-reduced-motion:no-preference) {
+  #home[data-tn-film-experience="1"]:not([data-tn-film-fallback]) > .tn-film-screen::after {
+    content:""; position:absolute; inset:0; z-index:2; pointer-events:none;
+    background:linear-gradient(180deg,rgb(0 0 0 / .42),transparent 40%,transparent 82%,rgb(0 0 0 / .20));
+  }
+}
 /* TN_FILM_V2_END */
 """
 
@@ -683,7 +702,7 @@ def install_film_atmosphere(markup):
     word=" ".join(unescape(re.sub(r"<[^>]+>"," ",title.group(1))).split()) if title else ""
     if "{{" in word or "}}" in word or len(word)>24: word=""
     word=escape(word).replace("{","&#123;").replace("}","&#125;")
-    overlay='<div class="tn-film-atmosphere" data-tn-film-atmosphere aria-hidden="true"><div class="tn-exp-glow"></div><div class="tn-exp-word">'+word+'</div><div class="tn-exp-halo"></div><div class="tn-exp-edge"></div></div>'
+    overlay='<div class="tn-film-atmosphere" data-tn-film-atmosphere aria-hidden="true"><div class="tn-exp-glow"></div><div class="tn-exp-horizon"></div><div class="tn-exp-beam"></div><div class="tn-exp-word">'+word+'</div><div class="tn-exp-halo"></div><div class="tn-exp-edge"></div></div>'
     offset=screen["open_end"]
     return markup[:offset]+overlay+markup[offset:]
 

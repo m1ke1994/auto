@@ -5,7 +5,7 @@ import {
   heroFilmProgress, pinnedFilmFrame, centeredViewOffset, smoothScrollProgress,
   scrollFrameElapsed, modelPixelRatio, needsTransformPin, stableFilmCameraTrack,
   filmCameraDistance, filmCameraPose, filmCaptionOpacity, resolvedFilmDirection,
-  clampFilmCompositionShift, filmPointerTarget, easeFilmPointer, filmPointerOrbit, filmAtmosphere,
+  clampFilmCompositionShift, filmPointerTarget, easeFilmPointer, filmPointerOrbit, filmAtmosphere, filmObjectPoint,
 } from './cinematic-motion.js'
 
 test('all presets are bounded, deterministic and genuinely distinct',()=>{
@@ -119,9 +119,8 @@ test('stable film camera includes the runtime dolly in its projected coverage gu
         const progress=i/240,pose=filmCameraPose(progress,direction)
         const cy=Math.cos((opening+pose.yaw)*radians),sy=Math.sin((opening+pose.yaw)*radians)
         const cp=Math.cos((14+pose.pitch)*radians),sp=Math.sin((14+pose.pitch)*radians)
-        const angle=turn*progress*radians,c=Math.cos(angle),s=Math.sin(angle)
-        const points=corners.map(([x,y,z])=>{
-          const rx=x*c+z*s,rz=z*c-x*s
+        const points=corners.map(corner=>{
+          const [rx,y,rz]=filmObjectPoint(corner,turn*progress,pose)
           return [rx*cy-rz*sy,-rx*sy*sp+y*cp-rz*cy*sp,rx*sy*cp+y*sp+rz*cy*cp]
         })
         const distance=filmCameraDistance(track,progress)*pose.distance
@@ -294,8 +293,7 @@ test('director camera fits stationary and rotating subjects on mobile and deskto
         const p=i/240,pose=filmCameraPose(p,direction),d=filmCameraDistance(track,p)*pose.distance
         const cy=Math.cos((45+pose.yaw)*radians),sy=Math.sin((45+pose.yaw)*radians)
         const cp=Math.cos((14+pose.pitch)*radians),sp=Math.sin((14+pose.pitch)*radians)
-        const c=Math.cos(turn*p*radians),s=Math.sin(turn*p*radians)
-        const points=corners.map(([x,y,z])=>{const rx=x*c+z*s,rz=z*c-x*s;return [rx*cy-rz*sy,-rx*sy*sp+y*cp-rz*cy*sp,rx*sy*cp+y*sp+rz*cy*cp]})
+        const points=corners.map(corner=>{const [rx,y,rz]=filmObjectPoint(corner,turn*p,pose);return [rx*cy-rz*sy,-rx*sy*sp+y*cp-rz*cy*sp,rx*sy*cp+y*sp+rz*cy*cp]})
         assert.ok(points.every(v=>d-v[2]>.01))
         const xs=points.map(v=>v[0]/((d-v[2])*th)),ys=points.map(v=>v[1]/((d-v[2])*tv))
         const ex=(Math.max(...xs)-Math.min(...xs))/2,ey=(Math.max(...ys)-Math.min(...ys))/2
@@ -324,4 +322,33 @@ test('product detail dolly is stronger while opening and finale return to wide',
  assert.ok(first.distance/detail.distance>1.1)
  assert.equal(first.distance,last.distance)
  assert.ok(detail.distance<filmCameraPose(.25,'compact-product').distance)
+})
+
+test('object choreography has true pitch and roll only for appropriate subjects',()=>{
+  const pose=filmCameraPose(.25,'compact-product')
+  assert.ok(Math.abs(pose.tiltPitch)>=5&&Math.abs(pose.tiltRoll)>=9)
+  const v=filmObjectPoint([0,1,0],0,pose)
+  assert.ok(Math.abs(v[0])>.1&&Math.abs(v[2])>.08)
+  assert.ok(Math.abs(Math.hypot(...v)-1)<1e-10)
+  const r=filmObjectPoint([1,0,0],90,{tiltPitch:90,tiltRoll:90})
+  assert.ok(Math.abs(r[0]+1)<1e-10&&Math.abs(r[1])<1e-10&&Math.abs(r[2])<1e-10)
+  for(const name of ['large-static','large-dynamic','human-scale','universal','legacy']){
+    for(const p of [0,.25,.5,.75,1]){
+      const q=filmCameraPose(p,name)
+      assert.equal(q.tiltPitch||0,0);assert.equal(q.tiltRoll||0,0)
+    }
+  }
+  for(const p of [0,1])assert.deepEqual(filmObjectPoint([1,2,3],0,filmCameraPose(p,'compact-product')),[1,2,3])
+})
+test('atmosphere distinguishes buildings, vehicles and compact products',()=>{
+ const names=['large-static','large-dynamic','compact-product','organic','abstract','human-scale','universal']
+ assert.equal(new Set(names.map(n=>JSON.stringify(filmAtmosphere(.75,n)))).size,names.length)
+ assert.equal(filmAtmosphere(.75,'large-static').halo,0)
+ assert.ok(filmAtmosphere(.75,'large-dynamic').beam>filmAtmosphere(.75,'compact-product').beam)
+ assert.ok(filmAtmosphere(.75,'large-static').horizon>filmAtmosphere(.75,'compact-product').horizon)
+ for(const n of names)for(let i=0;i<=100;i++){
+   const a=filmAtmosphere(i/100,n)
+   for(const k of ['beam','horizon','halo','glow','word','fade'])assert.ok(a[k]>=0&&a[k]<=1)
+   assert.ok(a.sweepX>=18&&a.sweepX<=82)
+ }
 })

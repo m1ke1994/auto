@@ -98,13 +98,34 @@ const directorShots = Object.freeze({
   'human-scale': [[0,0,1.10,-14,0,.94],[-12,-1,1.08,18,0,1.03],[-18,2,1.05,32,0,1.09],[-25,0,1.08,-18,0,1.02],[-30,0,1.10,0,0,1]],
   universal: [[0,0,1.10,-22,0,.90],[-5,1,1.08,18,0,1.02],[-9,2,1.06,36,0,1.08],[-13,0,1.08,-20,0,1.02],[-16,0,1.10,0,0,1]]
 })
+// Object choreography is separate from the camera. Angles in degrees.
+// Rotate local Y first, then world X and Z; the fit uses the identical transform.
+const directorTilts=Object.freeze({
+  'large-static':[[0,0],[0,0],[0,0],[0,0],[0,0]],
+  'large-dynamic':[[0,0],[0,0],[0,0],[0,0],[0,0]],
+  'compact-product':[[0,0],[-5,9],[7,-5],[-4,-11],[0,0]],
+  organic:[[0,0],[0,2],[2,0],[0,-2],[0,0]],
+  abstract:[[0,0],[6,10],[-8,-5],[4,-9],[0,0]],
+  'human-scale':[[0,0],[0,0],[0,0],[0,0],[0,0]],
+  universal:[[0,0],[0,0],[0,0],[0,0],[0,0]]
+})
+export function filmObjectPoint([x,y,z],yaw,pose={}){
+  const r=Math.PI/180,a=yaw*r,b=finite(pose.tiltPitch,0)*r,c=finite(pose.tiltRoll,0)*r
+  const ca=Math.cos(a),sa=Math.sin(a),cb=Math.cos(b),sb=Math.sin(b),cc=Math.cos(c),sc=Math.sin(c)
+  const rx=x*ca+z*sa,rz=z*ca-x*sa
+  const py=y*cb-rz*sb,pz=y*sb+rz*cb
+  return [rx*cc-py*sc,rx*sc+py*cc,pz]
+}
 function directedPose(p, direction) {
   const frames=Object.hasOwn(directorShots,direction)?directorShots[direction]:null
   if(!frames)return null
   const i=Math.min(3,Math.floor(p*4))
   const t=p*4-i, e=t*t*(3-2*t)
   const [yaw,pitch,distance,light,shift,keyGain]=frames[i].map((v,j)=>v+(frames[i+1][j]-v)*e)
-  return {yaw,pitch,distance,light,shift,keyGain}
+  const tiltFrames=directorTilts[direction]
+  const [tiltPitch,tiltRoll]=tiltFrames[i].map((v,j)=>v+(tiltFrames[i+1][j]-v)*e)
+  return {yaw,pitch,distance,light,shift,keyGain,tiltPitch,tiltRoll}
+
 }
 
 /** Evaluate camera, key light and screen composition from the same progress. */
@@ -196,9 +217,9 @@ export function stableFilmCameraTrack(corners,yaw,pitch,start,turn,aspect,fov=38
     const sy=Math.sin((yaw+pose.yaw)*radians)
     const cp=Math.cos((pitch+pose.pitch)*radians)
     const sp=Math.sin((pitch+pose.pitch)*radians)
-    const angle=(start+turn*i/(count-1))*radians,c=Math.cos(angle),s=Math.sin(angle)
-    const points=corners.map(([x,y,z])=>{
-      const rx=x*c+z*s,rz=z*c-x*s
+    const angle=start+turn*i/(count-1)
+    const points=corners.map(corner=>{
+      const [rx,y,rz]=filmObjectPoint(corner,angle,pose)
       return [rx*cy-rz*sy,-rx*sy*sp+y*cp-rz*cy*sp,rx*sy*cp+y*sp+rz*cy*cp]
     })
     const actualFit=Math.max(.15,...points.map(([x,y,z])=>z+Math.max(Math.abs(x)/(th*.84),Math.abs(y)/(tv*.84),.15)))
@@ -281,6 +302,20 @@ export function filmAtmosphere(progress,direction='universal',reduced=false){
   const frames=[[.24,50,42,.35,0,0,.08],[.65,72,43,.23,-7,.16,.03],[.87,40,52,.08,0,.05,.02],[.76,28,40,.28,7,.55,.04],[.42,50,45,.42,0,.10,.34]]
   const i=Math.min(3,Math.floor(p*4)),t=p*4-i,e=t*t*(3-2*t)
   const [glow,x,y,word,drift,halo,fade]=frames[i].map((v,j)=>v+(frames[i+1][j]-v)*e)
-  const strength=direction==='large-static'?.65:direction==='organic'?.75:1
-  return {glow:glow*strength,x,y,word,drift,halo:halo*strength,fade,phase:Math.min(4,Math.floor(p*4+.5))}
+  const looks={
+    'large-static':[.65,.12,.65,0, .35],
+    'large-dynamic':[1,.70,.18,0,.8],
+    'compact-product':[1,.30,.15,1,.65],
+    organic:[.75,.10,.55,.3,.2],
+    abstract:[1,.62,.08,.8,.85],
+    'human-scale':[.8,.24,.55,.1,.4],
+    universal:[.7,.16,.3,.15,.25],
+    legacy:[1,.16,.3,1,.25]
+  }
+  const [strength,beamStrength,horizonStrength,haloStrength,wordStrength]=looks[direction]||looks.universal
+  const sweep=Math.sin(Math.PI*p)
+  return {glow:glow*strength,x,y,word:word*wordStrength,drift,halo:halo*haloStrength,fade,
+    beam:beamStrength*sweep,horizon:horizonStrength*(.35+.65*sweep),sweepX:18+64*p,
+    phase:Math.min(4,Math.floor(p*4+.5))}
+
 }
