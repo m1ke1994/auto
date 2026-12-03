@@ -3,7 +3,7 @@ import { ref, onMounted, onBeforeUnmount } from 'vue'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
-import { MOTION_PRESETS, LIGHTING_PRESETS, presetShots, heroMotionShots, cameraTrackProgress, heroFilmProgress, pinnedFilmFrame, centeredViewOffset, clampFilmCompositionShift, smoothScrollProgress, scrollFrameElapsed, modelPixelRatio, needsTransformPin, stableFilmCameraTrack, filmCameraDistance, filmCameraPose, filmCaptionOpacity, resolvedFilmDirection, filmPointerTarget, easeFilmPointer, filmPointerOrbit, filmAtmosphere } from '../cinematic-motion.js'
+import { MOTION_PRESETS, LIGHTING_PRESETS, presetShots, heroMotionShots, cameraTrackProgress, heroFilmProgress, pinnedFilmFrame, centeredViewOffset, clampFilmCompositionShift, smoothScrollProgress, scrollFrameElapsed, modelPixelRatio, needsTransformPin, stableFilmCameraTrack, filmCameraDistance, filmCameraPose, filmCaptionOpacity, resolvedFilmDirection, filmPointerTarget, easeFilmPointer, filmPointerOrbit, filmAtmosphere, editorialFrame } from '../cinematic-motion.js'
 
 const props = defineProps({
   modelPath: { type: String, required: true },
@@ -329,6 +329,7 @@ function renderFrame(timestamp) {
     const zoom=centeredFilm?1:blend(from.distance,to.distance)
     distance=fit*(primaryHero?clamp(zoom,1,1.08):(opening>0?THREE.MathUtils.lerp(zoom,clamp(zoom,.98,1.08),opening):zoom))
   }
+  if(camera.zoom!==1){camera.zoom=1;camera.updateProjectionMatrix()}
   const far=Math.max(100,distance+radius*8)
   if(camera.far!==far){camera.far=far;camera.updateProjectionMatrix()}
   camera.position.copy(target).addScaledVector(direction,distance)
@@ -338,17 +339,38 @@ function renderFrame(timestamp) {
     // setViewOffset persists between frames. Measure from the base projection,
     // otherwise centering compounds the previous scroll frame's product drift.
     if(camera.view?.enabled)camera.clearViewOffset()
-    const initial=posedCorners.map(v=>v.clone().project(camera))
+    let initial=posedCorners.map(v=>v.clone().project(camera))
     const w=renderWidth,h=renderHeight
-    const xs=initial.map(p=>p.x),ys=initial.map(p=>p.y)
-    const [x,y]=centeredViewOffset(xs,ys,w,h)
+    let xs=initial.map(p=>p.x),ys=initial.map(p=>p.y)
     const product=filmRoot.dataset.tnFilmComposition==='product'&&!motionQuery.matches
     const extentX=(Math.max(...xs)-Math.min(...xs))/2
     const extentY=(Math.max(...ys)-Math.min(...ys))/2
     const requestedShift=product?(filmDirection==='legacy'?Math.sin(current*2*Math.PI)*.065:finite(filmPose.shift,0)):0
     const requestedVerticalShift=product ? .035 : 0
-    const shift=product?clampFilmCompositionShift(requestedShift,extentX):0
-    const verticalShift=product?clampFilmCompositionShift(requestedVerticalShift,extentY):0
+    let shift=product?clampFilmCompositionShift(requestedShift,extentX):0
+    let verticalShift=product?clampFilmCompositionShift(requestedVerticalShift,extentY):0
+    delete host.value.dataset.tnEditorialScale
+    delete host.value.dataset.tnEditorialZone
+    if(filmRoot.dataset.tnFilmEditorial==='1'&&!staticFilm){
+      const screen=filmScreen.getBoundingClientRect()
+      const copy=filmRoot.querySelector('.hero-content')?.getBoundingClientRect()
+      const caption=filmRoot.querySelector('.tn-film-captions')?.getBoundingClientRect()
+      const split=matchMedia('(min-width:1024px) and (min-aspect-ratio:5/4)').matches
+      const top=clamp((header?.getBoundingClientRect().bottom??0)-screen.top,0,h*.22)/h+.025
+      const gap=16
+      const left=split?clamp((Math.max(copy?.right??screen.left+w*.32,caption?.right??screen.left+w*.32)-screen.left+gap)/w,.32,.72):.04
+      const bottom=split?.94:clamp((Math.min(copy?.top??screen.top+h*.65,caption?.top??screen.top+h*.88)-screen.top-gap)/h,top+.035,.88)
+      const zone=[left,top,.96,bottom]
+      const frame=editorialFrame(extentX,extentY,zone,.5+shift,split?.5+verticalShift:(top+bottom)/2,!split)
+      camera.zoom=frame.scale
+      camera.updateProjectionMatrix()
+      initial=posedCorners.map(v=>v.clone().project(camera))
+      xs=initial.map(p=>p.x);ys=initial.map(p=>p.y)
+      shift=frame.x-.5;verticalShift=frame.y-.5
+      host.value.dataset.tnEditorialScale=frame.scale.toFixed(5)
+      host.value.dataset.tnEditorialZone=zone.map(v=>v.toFixed(5)).join(',')
+    }
+    const [x,y]=centeredViewOffset(xs,ys,w,h)
     host.value.dataset.tnModelCompositionShift=[shift,verticalShift].map(v=>v.toFixed(4)).join(',')
     camera.setViewOffset(w,h,x-shift*w,y+verticalShift*h,w,h)
   }

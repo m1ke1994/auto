@@ -93,3 +93,12 @@ test('scene interaction audit waits for actual state and geometry rather than fi
  assert.doesNotMatch(source,/await page.waitForTimeout\(250\);\s*const (first|last)=await story/);
  assert.match(source,/check==='storyProgress'\?sceneDiagnostics.stories.filter/);
 });
+
+test('editorial film audits visible copy and captions against projected model geometry',async()=>{
+ const source=await readFile(new URL('./audit.mjs',import.meta.url),'utf8');
+ assert.match(source,/checks.heroEditorialLayout=filmSamples.length===10/);
+ assert.match(source,/liveCopy.every\(b=>!overlap\(b,modelBox\)\)/);
+ assert.match(source,/liveCaptions.every\(c=>!overlap\(c,modelBox\)/);
+ assert.match(source,/bounds\[0\]>=zone\[0\]-.005/);
+ assert.match(source,/coverageOf\(middle\)-coverageOf\(first\)>=.17/);
+});

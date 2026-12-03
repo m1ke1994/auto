@@ -38,5 +38,6 @@
   "heroDirection",
   "heroCaptionTimeline",
   "heroCameraAndLight",
-  "heroPointer"
+  "heroPointer",
+  "heroEditorialLayout"
 ]

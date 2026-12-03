@@ -5,7 +5,7 @@ import {
   heroFilmProgress, pinnedFilmFrame, centeredViewOffset, smoothScrollProgress,
   scrollFrameElapsed, modelPixelRatio, needsTransformPin, stableFilmCameraTrack,
   filmCameraDistance, filmCameraPose, filmCaptionOpacity, resolvedFilmDirection,
-  clampFilmCompositionShift, filmPointerTarget, easeFilmPointer, filmPointerOrbit, filmAtmosphere, filmObjectPoint, productShotCoverage,
+  clampFilmCompositionShift, filmPointerTarget, easeFilmPointer, filmPointerOrbit, filmAtmosphere, filmObjectPoint, productShotCoverage, editorialFrame,
 } from './cinematic-motion.js'
 
 test('all presets are bounded, deterministic and genuinely distinct',()=>{
@@ -373,4 +373,20 @@ test('product film actually changes projected size between wide and detail shots
    assert.ok(sizes[2]/sizes[0]>1.35)
    assert.ok(Math.abs(sizes[4]-sizes[0])<.003)
  }
+})
+
+test('editorial safe zone preserves centered narrow products and fits broad objects',()=>{
+ const desktop=[.34,.10,.96,.94],mobile=[.04,.10,.96,.60]
+ const watch=editorialFrame(.22,.6,desktop,.5,.5)
+ assert.equal(watch.scale,1);assert.equal(watch.x,.5)
+ for(const zone of [desktop,mobile])for(const x of [.15,.3,.6,.83])for(const y of [.15,.4,.6,.83]){
+   for(const preferred of [.35,.5,.65]){
+     const f=editorialFrame(x,y,zone,preferred,.5,zone===mobile)
+     assert.ok(f.scale>0&&f.scale<=1)
+     assert.ok(f.x-x*f.scale/2>=zone[0]-1e-8&&f.x+x*f.scale/2<=zone[2]+1e-8)
+     assert.ok(f.y-y*f.scale/2>=zone[1]-1e-8&&f.y+y*f.scale/2<=zone[3]+1e-8)
+   }
+ }
+ const wide=editorialFrame(.22,.60,mobile,.5,.35,true),detail=editorialFrame(.3,.83,mobile,.5,.35,true)
+ assert.ok(.83*detail.scale>(.60*wide.scale)*1.3)
 })

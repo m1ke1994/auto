@@ -176,6 +176,16 @@ export function clampFilmCompositionShift(shift,halfExtent,safeEdge=1) {
   return clamp(finite(shift,0),-limit,limit)
 }
 
+/** Fit fractional projected extents to the text-safe area without cropping. */
+export function editorialFrame(extentX,extentY,zone,preferredX=.5,preferredY=.5,stacked=false){
+  const [l,t,r,b]=zone
+  const w=Math.max(.001,r-l),h=Math.max(.001,b-t)
+  const scale=Math.min(1,w/Math.max(.001,extentX),h/Math.max(.001,extentY),stacked?h/.86:1)
+  const x=clamp(preferredX,l+extentX*scale/2,r-extentX*scale/2)
+  const y=clamp(preferredY,t+extentY*scale/2,b-extentY*scale/2)
+  return {scale,x,y}
+}
+
 /** Frame-rate independent, bounded scroll easing. Exact endpoints after settling. */
 export function smoothScrollProgress(current,target,elapsedMs) {
   const end=clamp(finite(target,0),0,1)

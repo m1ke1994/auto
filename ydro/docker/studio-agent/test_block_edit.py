@@ -304,3 +304,17 @@ class BlockEditTests(unittest.TestCase):
         fixed=ensure_film_action(wrapper,sources)
         self.assertEqual(fixed.count('class="hero-actions"'),1)
         self.assertIn('<span>Existing</span><a class="btn" data-tn-film-action',fixed)
+
+    def test_editorial_product_recompile_preserves_copy_and_existing_actions(self):
+        from block_edit import apply_hero_film
+        home='<section id="home" data-tn-section="home"><div class="hero-stage"><CinemaModel model-path="tn-models/watch/model.gltf" label="Wristwatch" /></div><div class="hero-content"><h1>AUREL</h1><p class="hero-sub">Existing description</p><div class="hero-actions"><a href="#about">Read more</a></div></div></section>'
+        self.files["src/App.vue"]=("<template>"+home+self.about+"</template>").encode()
+        out=apply_hero_film(self.files,{"captions":["Opening","Reveal","Detail","Character","Finale"]})
+        app=out["src/App.vue"]
+        self.assertEqual(app.count(b'data-tn-film-editorial="1"'),1)
+        self.assertIn(b'data-tn-film-index="05" data-tn-film-total="05"',app)
+        self.assertIn(b'<h1>AUREL</h1>',app)
+        self.assertIn(b'<a href="#about">Read more</a>',app)
+        self.assertIn(self.about.encode(),app)
+        self.assertEqual(apply_hero_film(out)["src/App.vue"],app)
+        self.assertEqual(apply_hero_film(out)["src/style.css"],out["src/style.css"])

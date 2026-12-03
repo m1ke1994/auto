@@ -600,20 +600,30 @@ FILM_CSS="""
     background:linear-gradient(180deg,rgb(0 0 0 / .42),transparent 40%,transparent 82%,rgb(0 0 0 / .20));
   }
 }
-/* Portrait product: keep editorial copy outside the center of the object.
-   Mobile and wider objects retain the original audited layout. */
-@media(min-width:1200px) and (min-aspect-ratio:3/2) and (prefers-reduced-motion:no-preference) {
-  #home[data-tn-film-experience="1"][data-tn-product-portrait="1"]:not([data-tn-film-fallback]) .hero-content {
-    inset:calc(var(--header-h,64px) + 32px) auto auto 5% !important;
-    width:24% !important;max-width:24% !important;margin:0 !important;text-align:left !important;
-  }
-  #home[data-tn-film-experience="1"][data-tn-product-portrait="1"]:not([data-tn-film-fallback]) .hero-content h1 {font-size:clamp(1.7rem,3.8vw,4rem) !important;}
-  #home[data-tn-film-experience="1"][data-tn-product-portrait="1"]:not([data-tn-film-fallback]) .hero-actions {justify-content:flex-start !important;}
+/* Editorial safe zones: keep a full-screen model canvas and reserve actual text space. */
+@media(prefers-reduced-motion:no-preference) {
+  #home[data-tn-hero-film][data-tn-film-version="2"][data-tn-film-editorial="1"]:not([data-tn-film-fallback]) .hero-content {inset:auto 5% 13% !important;width:auto !important;max-width:none !important;padding:0 !important;margin:0 !important;text-align:left !important;}
+  #home[data-tn-hero-film][data-tn-film-version="2"][data-tn-film-editorial="1"]:not([data-tn-film-fallback]) .hero-content h1 {font-size:clamp(1.55rem,min(7vw,5.6vh),2.8rem) !important;line-height:1.04 !important;text-wrap:balance;letter-spacing:-.025em !important;}
+  #home[data-tn-hero-film][data-tn-film-version="2"][data-tn-film-editorial="1"]:not([data-tn-film-fallback]) .hero-eyebrow {font-size:clamp(.65rem,1.6vw,.76rem) !important;letter-spacing:.16em !important;margin:0 0 7px !important;}
+  #home[data-tn-hero-film][data-tn-film-version="2"][data-tn-film-editorial="1"]:not([data-tn-film-fallback]) .hero-sub {margin:10px 0 0 !important;max-width:44ch !important;font-size:clamp(.8rem,1.15vw,1.05rem) !important;line-height:1.5 !important;}
+  #home[data-tn-hero-film][data-tn-film-version="2"][data-tn-film-editorial="1"]:not([data-tn-film-fallback]) .hero-actions {margin:14px 0 0 !important;justify-content:flex-start !important;gap:8px !important;}
+  #home[data-tn-hero-film][data-tn-film-version="2"][data-tn-film-editorial="1"]:not([data-tn-film-fallback]) .hero-actions a {min-height:40px !important;display:inline-flex !important;align-items:center;justify-content:center;box-sizing:border-box;}
+  #home[data-tn-hero-film][data-tn-film-version="2"][data-tn-film-editorial="1"]:not([data-tn-film-fallback]) .tn-film-captions:has([data-tn-film-caption="intro"]) {inset:auto 5% 3% !important;width:auto !important;max-width:none !important;margin:0 !important;display:grid !important;place-items:stretch !important;text-align:left !important;}
+  #home[data-tn-hero-film][data-tn-film-version="2"][data-tn-film-editorial="1"]:not([data-tn-film-fallback]) .tn-film-captions [data-tn-film-caption] {position:relative !important;inset:auto !important;grid-area:1/1 !important;width:100% !important;max-width:100% !important;box-sizing:border-box;align-self:end;text-align:left !important;border-radius:0 !important;background:none !important;border-top:1px solid color-mix(in srgb,var(--tn-exp-accent,#d6b48a) 50%,transparent);padding:7px 0 0 !important;font-size:clamp(.86rem,1.6vw,1.15rem) !important;line-height:1.25 !important;}
+  #home[data-tn-hero-film][data-tn-film-version="2"][data-tn-film-editorial="1"]:not([data-tn-film-fallback]) .tn-film-captions [data-tn-film-index]::before {content:attr(data-tn-film-index) " / " attr(data-tn-film-total);display:inline-block;margin-right:12px;color:var(--tn-exp-accent,#d6b48a);font-size:.68em;font-variant-numeric:tabular-nums;letter-spacing:.12em;}
+  #home[data-tn-hero-film][data-tn-film-version="2"][data-tn-film-editorial="1"]:not([data-tn-film-fallback]) .tn-exp-word {opacity:calc(var(--tn-exp-word,.35)*.24);}
+  #home[data-tn-hero-film][data-tn-film-version="2"][data-tn-film-editorial="1"]:not([data-tn-film-fallback]) .hero-scrollcue {display:none !important;}
+}
+@media(min-width:1024px) and (min-aspect-ratio:5/4) and (prefers-reduced-motion:no-preference) {
+  #home[data-tn-hero-film][data-tn-film-version="2"][data-tn-film-editorial="1"]:not([data-tn-film-fallback]) .hero-content {inset:max(calc(var(--header-h,64px) + 18px),24%) auto auto 5% !important;width:27% !important;max-width:27% !important;}
+  #home[data-tn-hero-film][data-tn-film-version="2"][data-tn-film-editorial="1"]:not([data-tn-film-fallback]) .hero-content h1 {font-size:clamp(1.75rem,min(4.4vw,7.2vh),4rem) !important;}
+  #home[data-tn-hero-film][data-tn-film-version="2"][data-tn-film-editorial="1"]:not([data-tn-film-fallback]) .tn-film-captions:has([data-tn-film-caption="intro"]) {inset:auto auto 6% 5% !important;width:27% !important;max-width:27% !important;}
+  #home[data-tn-hero-film][data-tn-film-version="2"][data-tn-film-editorial="1"]:not([data-tn-film-fallback]) > .tn-film-screen::after {background:linear-gradient(90deg,rgba(0,0,0,.42),transparent 47%,transparent) !important;}
 }
 /* TN_FILM_V2_END */
 """
 
-def install_film_captions(markup, captions):
+def install_film_captions(markup, captions, editorial=False):
     if not captions:
         return markup
     parsed=FilmMarkup(markup)
@@ -622,7 +632,8 @@ def install_film_captions(markup, captions):
     for index,(position,caption) in enumerate(zip(("intro","left","center","right","outro"),captions)):
         center=index/max(1,len(captions)-1)
         start,end=max(0,center-.118),min(1,center+.118)
-        beats.append(f'<p data-tn-film-caption="{position}" data-tn-film-start="{start:.3f}" data-tn-film-end="{end:.3f}">{escape(caption).replace("{","&#123;")}</p>')
+        index_attr=f' data-tn-film-index="{index+1:02d}" data-tn-film-total="{len(captions):02d}"' if editorial else ""
+        beats.append(f'<p data-tn-film-caption="{position}" data-tn-film-start="{start:.3f}" data-tn-film-end="{end:.3f}"{index_attr}>{escape(caption).replace("{","&#123;")}</p>')
     previous=parsed.by_class("tn-film-captions")
     overlay='<div class="tn-film-captions">'+"\n".join(beats)+'</div>'
     offset=screen["open_end"]
@@ -862,13 +873,15 @@ def apply_hero_film(files, overrides=None):
     turn=0 if options.get("motion")=="still" else HERO_DIRECTIONS[direction][0]
     speed=options.get("speed","balanced")
     lighting=options.get("lighting","auto")
-    opening_text=re.sub(r"""\s+data-tn-film-(?:composition|direction|speed|lighting|pointer|experience)(?=\s|=|>)(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+))?""","",opening_text)
+    opening_text=re.sub(r"""\s+data-tn-film-(?:composition|direction|speed|lighting|pointer|experience|editorial)(?=\s|=|>)(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+))?""","",opening_text)
     composition=' data-tn-film-composition="product"' if direction=="compact-product" else ''
+    if direction in ("compact-product","universal"):
+        composition+=' data-tn-film-editorial="1"'
     opening_text=opening_text[:-1]+f' data-tn-film-turn="{turn}" data-tn-film-pace="compact" data-tn-film-engine="smooth" data-tn-film-camera="stable" data-tn-film-direction="{direction}" data-tn-film-speed="{speed}" data-tn-film-lighting="{lighting}" data-tn-film-pointer="1" data-tn-film-experience="1"{composition}>'
     markup=normalize_film_markup(opening_text+markup[opening.end():])
     markup=ensure_film_action(markup,sources)
     captions=options.get("captions") or film_caption_copy(markup,storyboard,sources)
-    markup=install_film_captions(markup,captions)
+    markup=install_film_captions(markup,captions,editorial=direction in ('compact-product','universal'))
     markup=install_film_atmosphere(markup)
     result=dict(files)
     result[name]=(sources[name][:start]+markup+sources[name][end:]).encode()

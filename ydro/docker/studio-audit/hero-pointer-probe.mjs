@@ -5,14 +5,14 @@ function pointerSnapshot(el){
     offset:(el.dataset.tnPointerOffset||'').split(',').map(Number),
     pose:el.dataset.tnModelMotionPose,progress:Number(el.dataset.tnCameraProgress),
     target:Number(el.dataset.tnModelTargetProgress),yaw:Number(el.dataset.tnObjectYaw),
-    clipped:el.dataset.tnModelClipped,coverage:Number(el.dataset.tnModelCoverage),
+    clipped:el.dataset.tnModelClipped,coverage:Number(el.dataset.tnModelCoverage),editorialScale:Number(el.dataset.tnEditorialScale||1),
     frames:Number(el.dataset.tnFrames),resizes:Number(el.dataset.tnModelBufferResizes),
     buffer:[el.querySelector('canvas')?.width,el.querySelector('canvas')?.height]
   };
 }
 export function activePointerFrameValid(a,b){
   return !!a.pose&&!!b.pose&&a.pose!==b.pose&&a.frames>b.frames&&a.enabled==='true'&&
-    a.clipped==='false'&&Number.isFinite(a.coverage)&&a.coverage>=.55&&a.coverage<=.98&&
+    a.clipped==='false'&&Number.isFinite(a.coverage)&&a.coverage/(a.editorialScale||1)>=.55&&a.coverage<=.98&&
     Math.abs(a.progress-b.progress)<=.003&&Math.abs(a.yaw-b.yaw)<=.003&&
     a.resizes===b.resizes&&String(a.buffer)===String(b.buffer);
 }
@@ -51,7 +51,7 @@ export async function probeHeroPointer(page,device){
           return {enabled:el.dataset.tnPointerEnabled,runtime:el.dataset.tnPointerRuntime,offset,
             pose:el.dataset.tnModelMotionPose,progress:Number(el.dataset.tnCameraProgress),
             target:Number(el.dataset.tnModelTargetProgress),yaw:Number(el.dataset.tnObjectYaw),
-            clipped:el.dataset.tnModelClipped,coverage:Number(el.dataset.tnModelCoverage),
+            clipped:el.dataset.tnModelClipped,coverage:Number(el.dataset.tnModelCoverage),editorialScale:Number(el.dataset.tnEditorialScale||1),
             frames:Number(el.dataset.tnFrames),resizes:Number(el.dataset.tnModelBufferResizes),
             buffer:[el.querySelector('canvas')?.width,el.querySelector('canvas')?.height]};
         },{selector,before:details.before.frames},{timeout:3500}).catch(()=>null);
