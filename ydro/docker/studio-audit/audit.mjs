@@ -8,10 +8,79 @@ import { createCapture, finalizeAudit } from './capture.mjs';
 import { validatePageContract,auditPages } from './multipage.mjs';
 import { readFile, writeFile, realpath, readdir } from 'node:fs/promises';
 import { resolve, extname, sep } from 'node:path';
+function inspectHeroFraming(nodes){return nodes.map(n=>{
+      const r=n.getBoundingClientRect();
+      const bounds=(n.dataset.tnModelScreenBounds||'').split(',').map(Number);
+      // Bounding-box intersections are advisory. A transparent area or deliberate
+      // text overlay may be harmless; use actual screenshots for artistic judgment.
+      const overlap=[];
+      if(bounds.length===4&&bounds.every(Number.isFinite)){
+        const [x1,y1,x2,y2]=bounds;
+        const box={left:r.left+x1*r.width,right:r.left+x2*r.width,top:r.top+y1*r.height,bottom:r.top+y2*r.height};
+        for(const e of document.querySelectorAll('#home h1,#home a[href="#contacts"],#home a[href="#services"]')){
+          const t=e.getBoundingClientRect();
+          const area=Math.max(0,Math.min(t.right,box.right)-Math.max(t.left,box.left))*Math.max(0,Math.min(t.bottom,box.bottom)-Math.max(t.top,box.top));
+          if(t.width*t.height>0&&area/(t.width*t.height)>.05) overlap.push({element:e.tagName.toLowerCase(),text:e.innerText.trim().slice(0,80),boxOverlap:Number((area/(t.width*t.height)).toFixed(3))});
+        }
+      }
+      return {projectedBoxOverlap:overlap,path:n.dataset.tnModel,role:n.dataset.tnModelRole||'primary',state:n.dataset.tnModelState,coverage:Number(n.dataset.tnModelCoverage||0),editorialScale:Number(n.dataset.tnEditorialScale||1),premium:n.dataset.tnPremiumProduct==='1'&&n.closest('#home')?.dataset.tnFilmPremium==='1',
+        clipped:n.dataset.tnModelClipped==='true',width:r.width,height:r.height,viewportWidth:innerWidth,viewportHeight:innerHeight};
+    
+  })}
+function heroFramingValid(heroFraming,name){return heroFraming.length>0&&heroFraming.every(m=>m.state==='ready'&&(m.premium?m.coverage>=.55:m.coverage/(m.editorialScale||1)>=.62)&&m.coverage<=.98&&!m.clipped&&(m.role==='accent'?(m.width>=m.viewportWidth*(name==='desktop'?.12:.25)&&m.height>=100):(m.width>=m.viewportWidth*(name==='desktop'?.32:.70)&&m.height>=m.viewportHeight*(name==='desktop'?.38:.25))))}
+function heroCaptionsValid(beats,reverse,quarter,editorialFilm){
+  const visible=beats.map((s,i)=>s.captions?.[i]);
+  return beats.every((s,i)=>s.captions?.length===5&&s.captions.every((c,j)=>i===j
+            ? c.opacity>=.95&&c.left>=0&&c.right<=s.viewportWidth&&c.top>=s.viewportHeight*.5&&c.bottom<=s.viewportHeight
+            : c.opacity<=.01))&&new Set(visible.map(c=>c?.text).filter(Boolean)).size===5&&
+            (editorialFilm?visible.every(c=>c&&Math.abs(c.left-visible[0].left)<=3):new Set(visible.map(c=>c&&[Math.round(c.left+c.right),Math.round(c.top)].join(','))).size>=4)&&
+            reverse.captions?.every((c,i)=>Math.abs(c.opacity-quarter.captions[i].opacity)<=.05)===true
+}
+function describeHeroCaptions(root){
+  const opacity=el=>{let alpha=1;for(let n=el;n&&n!==root.parentElement;n=n.parentElement){const s=getComputedStyle(n);if(s.visibility==='hidden'||s.display==='none')return 0;alpha*=Number(s.opacity)}return alpha};
+  return {viewportWidth:innerWidth,viewportHeight:innerHeight,captions:[...root.querySelectorAll('[data-tn-film-caption]')].map(el=>{
+    const {left,right,top,bottom}=el.getBoundingClientRect();
+    return {text:el.textContent.trim(),opacity:opacity(el),left,right,top,bottom,fontSize:parseFloat(getComputedStyle(el).fontSize)};
+  })};
+}
+// Only the four explicitly supported Hero defects are probed here. This
+// is a repair hint, never a full quality certificate.
+async function probeRepairHero(page,name){
+  const root=page.locator('#home[data-tn-film-version="2"]');
+  if(await root.count()!==1)throw Error('Targeted repair probe requires a pinned Hero');
+  const heroFraming=await page.locator('#home [data-tn-model]').evaluateAll(inspectHeroFraming);
+  const heroActions=await probeFilmActions(page,name);
+  const editorialFilm=await root.getAttribute('data-tn-film-editorial')==='1';
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  await page.mouse.move(-5,-5);
+  await page.evaluate(()=>window.dispatchEvent(new Event('blur')));
+  const filmSamples=[];
+  for(const fraction of [0,.25,.5,.75,1,.25]){
+    await page.evaluate(f=>{
+      const root=document.querySelector('#home[data-tn-film-version="2"]'),r=root.getBoundingClientRect();
+      window.scrollTo({top:scrollY+r.top+Math.max(0,r.height-innerHeight)*f,behavior:'instant'});
+    },fraction);
+    await page.waitForFunction(f=>{
+      const host=document.querySelector('#home [data-tn-model-role="primary"]');
+      const p=Number(host?.dataset.tnCameraProgress),target=Number(host?.dataset.tnModelTargetProgress??host?.dataset.tnCameraProgress);
+      return host?.dataset.tnModelState==='ready'&&Math.abs(p-f)<=.0025&&Math.abs(p-target)<=.001;
+    },fraction,{timeout:12000});
+    const sample=await root.evaluate(describeHeroCaptions);
+    filmSamples.push({...sample,fraction});
+  }
+  const beats=filmSamples.slice(0,5),quarter=beats[1],reverse=filmSamples[5];
+  // Shorter caption plans retain the full audit's separate timeline contract.
+  // This targeted mode is selected only when the previous five-beat check
+  // actually failed; don't let dropping captions evade the check.
+  const captionsOk=heroCaptionsValid(beats,reverse,quarter,editorialFilm);
+  return {name,checks:{heroCTA:heroActions.cta,heroLayout:heroActions.layout,heroCaptions:captionsOk,heroFraming:heroFramingValid(heroFraming,name)},heroActions,heroFraming,filmSamples,film:{enabled:true,pinned:true,product:true}};
+}
 const root = await realpath('/site');
 const origin = 'http://studio.invalid';
 const types = {'.html':'text/html; charset=utf-8','.js':'text/javascript','.css':'text/css','.webp':'image/webp','.png':'image/png','.jpg':'image/jpeg','.svg':'image/svg+xml','.woff2':'font/woff2','.json':'application/json','.gltf':'model/gltf+json','.glb':'model/gltf-binary','.bin':'application/octet-stream','.jpeg':'image/jpeg'};
-const report = { profile: process.argv[2] || 'cinema', checks: [], artistic_quality_verified: false };
+const diagnosticOnly=process.argv.includes('--diagnostic-only')||process.argv.includes('--repair-hero');
+const targetedHero=process.argv.includes('--repair-hero');
+const report = { profile: process.argv[2] || 'cinema', checks: [], artistic_quality_verified: false,diagnosticOnly,targetedHero };
 const modelDirs=await readdir(resolve(root,'tn-models')).catch(()=>[]);
 const expectedModels=modelDirs.map(dir=>'tn-models/'+dir+'/model.gltf');
 report.expectedModels=expectedModels;
@@ -33,7 +102,9 @@ report.navigationRuntime=navigationContract?.version||0;
 const pageManifest=await readFile(resolve(root,'tn-pages-contract.json'),'utf8').catch(error=>{if(error.code==='ENOENT')return null;throw error});
 // WebGL hero films can legitimately need several compositor retries per frame.
 // Keep a finite bound, but do not exhaust it before the second device starts.
-const capture=createCapture(report,{budgetMs:pageManifest?720000:720000});
+const realCapture=createCapture(report,{budgetMs:720000});
+const capture=diagnosticOnly?async()=>{}:realCapture;
+if(diagnosticOnly)console.log('AUDIT_DIAGNOSTIC_ONLY: '+(targetedHero?'hero':'functional')+'; screenshots deferred');
 let browser;
 let stage='browser launch';
 try {
@@ -69,6 +140,14 @@ try {
     await page.goto(origin+'/',{waitUntil:'load',timeout:30000});
     await page.waitForTimeout(1500);
     if(expectedModels.length) await page.waitForFunction(()=>{const nodes=[...document.querySelectorAll('[data-tn-model]')];return nodes.length>0&&nodes.every(n=>n.dataset.tnModelState!=='loading');},{},{timeout:30000}).catch(()=>{});
+    if(targetedHero){
+      stage=name+' targeted hero repair probe';
+      const row=await probeRepairHero(page,name);
+      if(errors.length||missing.length||blocked.length)throw Error('Targeted probe detected runtime or asset failure; full audit required');
+      report.checks.push(row);
+      await context.close();
+      continue;
+    }
     const result=await page.evaluate(()=>{
       const root=document.scrollingElement;
       const visible=e=>{if(!e)return false;const r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>0&&r.height>0&&s.visibility!=='hidden'&&s.display!=='none'&&Number(s.opacity)>0;};
@@ -174,24 +253,7 @@ try {
       }else{menuOperable=navigation.allLinks&&(toggleCount===0||(toggleCount===1&&!navigation.toggleVisible));}
     }
     navigation={...navigation,menuOperable,menuInteraction};
-    const heroFraming=await page.locator('#home [data-tn-model]').evaluateAll(nodes=>nodes.map(n=>{
-      const r=n.getBoundingClientRect();
-      const bounds=(n.dataset.tnModelScreenBounds||'').split(',').map(Number);
-      // Bounding-box intersections are advisory. A transparent area or deliberate
-      // text overlay may be harmless; use actual screenshots for artistic judgment.
-      const overlap=[];
-      if(bounds.length===4&&bounds.every(Number.isFinite)){
-        const [x1,y1,x2,y2]=bounds;
-        const box={left:r.left+x1*r.width,right:r.left+x2*r.width,top:r.top+y1*r.height,bottom:r.top+y2*r.height};
-        for(const e of document.querySelectorAll('#home h1,#home a[href="#contacts"],#home a[href="#services"]')){
-          const t=e.getBoundingClientRect();
-          const area=Math.max(0,Math.min(t.right,box.right)-Math.max(t.left,box.left))*Math.max(0,Math.min(t.bottom,box.bottom)-Math.max(t.top,box.top));
-          if(t.width*t.height>0&&area/(t.width*t.height)>.05) overlap.push({element:e.tagName.toLowerCase(),text:e.innerText.trim().slice(0,80),boxOverlap:Number((area/(t.width*t.height)).toFixed(3))});
-        }
-      }
-      return {projectedBoxOverlap:overlap,path:n.dataset.tnModel,role:n.dataset.tnModelRole||'primary',state:n.dataset.tnModelState,coverage:Number(n.dataset.tnModelCoverage||0),editorialScale:Number(n.dataset.tnEditorialScale||1),premium:n.dataset.tnPremiumProduct==='1'&&n.closest('#home')?.dataset.tnFilmPremium==='1',
-        clipped:n.dataset.tnModelClipped==='true',width:r.width,height:r.height,viewportWidth:innerWidth,viewportHeight:innerHeight};
-    }));
+    const heroFraming=await page.locator('#home [data-tn-model]').evaluateAll(inspectHeroFraming);
     // Target the hero's own scroll track rather than relying only on whole-page quartiles.
     const targeted=[];
     if(name==='desktop'&&heroFraming.length){
@@ -651,12 +713,7 @@ try {
         }
         if(productFilm||directedFilm){
           const beats=[first,quarter,middle,filmSamples[6],last];
-          const visible=beats.map((s,i)=>s.captions?.[i]);
-          if(first.captions?.length===5||(!directedFilm&&productFilm))checks.heroCaptions=beats.every((s,i)=>s.captions?.length===5&&s.captions.every((c,j)=>i===j
-            ? c.opacity>=.95&&c.left>=0&&c.right<=s.viewportWidth&&c.top>=s.viewportHeight*.5&&c.bottom<=s.viewportHeight
-            : c.opacity<=.01))&&new Set(visible.map(c=>c?.text).filter(Boolean)).size===5&&
-            (editorialFilm?visible.every(c=>c&&Math.abs(c.left-visible[0].left)<=3):new Set(visible.map(c=>c&&[Math.round(c.left+c.right),Math.round(c.top)].join(','))).size>=4)&&
-            reverse.captions?.every((c,i)=>Math.abs(c.opacity-quarter.captions[i].opacity)<=.05)===true;
+          if(first.captions?.length===5||(!directedFilm&&productFilm))checks.heroCaptions=heroCaptionsValid(beats,reverse,quarter,editorialFilm);
           const changes=(start,end)=>new Set(beats.map(s=>s.motion?.slice(start,end).join(','))).size>=3;
           const shotContrast=!first.shotCoverage||(coverageOf(middle)-coverageOf(first)>=.17&&coverageOf(middle)-coverageOf(last)>=.17);
           if(premiumFilm){
@@ -693,7 +750,7 @@ try {
     if(expectedModels.length && report.profile==='cinema') checks.heroImportedModel=sections.some(x=>x.id==='home'&&x.heroModel);
     if(expectedModels.length){
       const observed=[...steps.flatMap(x=>x.models),...sectionModelSamples,...targeted];
-      if(report.profile==='cinema') checks.heroFraming=heroFraming.length>0&&heroFraming.every(m=>m.state==='ready'&&(m.premium?m.coverage>=.55:m.coverage/(m.editorialScale||1)>=.62)&&m.coverage<=.98&&!m.clipped&&(m.role==='accent'?(m.width>=m.viewportWidth*(name==='desktop'?.12:.25)&&m.height>=100):(m.width>=m.viewportWidth*(name==='desktop'?.32:.70)&&m.height>=m.viewportHeight*(name==='desktop'?.38:.25))));
+      if(report.profile==='cinema') checks.heroFraming=heroFramingValid(heroFraming,name);
       checks.importedModelsReady=expectedModels.every(path=>observed.some(m=>m.path===path&&m.state==='ready'&&m.canvas&&m.frames>0));
       if(name==='desktop') {
         // Require a changed pose within the SAME DOM instance. Distinct static
@@ -754,7 +811,7 @@ try {
       device:name,page:'index.html',selector:check==='sceneComponents'?'[data-tn-section]':null,
       component:check==='sceneComponents'?'SceneCarousel/SceneStory':null,
       expected:true,actual:checks[check],viewport:{width,height},
-      reason:['carouselControls','carouselRuntime'].includes(check)?sceneDiagnostics.carousels.filter(x=>!x.ok):check==='storyProgress'?sceneDiagnostics.stories.filter(x=>!x.ok):check==='tabletFilm'?tabletFilm:check==='heroDirectorPlan'?filmSamples.map(s=>({fraction:s.fraction,mode:s.directorMode,focus:s.directorFocus,weight:s.directorWeight,screen:s.directorScreen,applied:s.directorApplied,ok:s.directorPointOk})):check==='heroPremiumShots'?filmSamples.map(s=>({fraction:s.fraction,coverage:s.coverage,macroValid:s.macroValid,maxHeight:s.premiumMaxHeight,issues:s.editorialIssues})):check==='heroEditorialLayout'?filmSamples.filter(s=>!s.editorialOk||s.editorialScale<.25).map(s=>({fraction:s.fraction,issues:s.editorialIssues,zone:s.editorialZone,scale:s.editorialScale,model:s.editorialModelBox,copy:s.editorialLiveCopy,captions:s.captions.filter(c=>c.opacity>.05)})):check==='completeSections'?sections.filter(x=>!(x.exists&&x.visible&&x.reachable&&x.heading&&x.textLength>=45)):check==='sceneComponents'?(sceneComponentDiagnostics||{rows:[],carousel:false,story:false}):check==='serviceCards'?{distinctServiceCards,required:3,sections:serviceCardSections}:check==='heroPointer'?heroPointer:(check==='heroCTA'||check==='heroLayout')&&heroActions?heroActions:'Browser quality condition failed',
+      reason:['carouselControls','carouselRuntime'].includes(check)?sceneDiagnostics.carousels.filter(x=>!x.ok):check==='storyProgress'?sceneDiagnostics.stories.filter(x=>!x.ok):check==='tabletFilm'?tabletFilm:check==='heroDirectorPlan'?filmSamples.map(s=>({fraction:s.fraction,mode:s.directorMode,focus:s.directorFocus,weight:s.directorWeight,screen:s.directorScreen,applied:s.directorApplied,ok:s.directorPointOk})):check==='heroPremiumShots'?filmSamples.map(s=>({fraction:s.fraction,coverage:s.coverage,macroValid:s.macroValid,maxHeight:s.premiumMaxHeight,issues:s.editorialIssues})):check==='heroEditorialLayout'?filmSamples.filter(s=>!s.editorialOk||s.editorialScale<.25).map(s=>({fraction:s.fraction,issues:s.editorialIssues,zone:s.editorialZone,scale:s.editorialScale,model:s.editorialModelBox,copy:s.editorialLiveCopy,captions:s.captions.filter(c=>c.opacity>.05)})):check==='completeSections'?sections.filter(x=>!(x.exists&&x.visible&&x.reachable&&x.heading&&x.textLength>=45)):check==='sceneComponents'?(sceneComponentDiagnostics||{rows:[],carousel:false,story:false}):check==='serviceCards'?{distinctServiceCards,required:3,sections:serviceCardSections}:check==='heroPointer'?heroPointer:check==='heroFraming'?heroFraming:check==='heroCaptions'?filmSamples.map(s=>({fraction:s.fraction,viewportWidth:s.viewportWidth,viewportHeight:s.viewportHeight,captions:s.captions.filter(c=>c.opacity>.05)})):(check==='heroCTA'||check==='heroLayout')&&heroActions?heroActions:'Browser quality condition failed',
       repairCategory:check==='sceneComponents'?'source-structure':'targeted-diagnosis'
     }));
     report.checks.push({name,checks,pages,diagnostics,film:{enabled:isFilm,pinned:pinnedFilm,compact:compactFilm,smooth:smoothFilm,stableCamera,product:productFilm||directedFilm},metrics:result,sections,serviceCardSections,distinctServiceCards,navigation,heroFraming,heroObject,aboutMetrics,steps,filmSamples,heroFilmFailures,filmIdle,filmRelease,shortFilm,tabletFilm,heroActions,heroPointer,sceneDiagnostics,sceneComponentDiagnostics,storyVisualLayouts,errors:errors.slice(0,20),missing:missing.slice(0,20),blocked:blocked.slice(0,20)});
@@ -763,6 +820,8 @@ try {
 } catch(error){report.error=String(error).slice(0,700);report.errorStage=stage;}
 finally { if(browser) await browser.close().catch(error=>{if(!report.error){report.error=String(error).slice(0,700);report.errorStage='browser close';}}); }
 finalizeAudit(report);
-await writeFile('/report/quality-report.json',JSON.stringify(report,null,2));
+// A diagnostic-only report can guide repair but can never publish a site.
+if(diagnosticOnly){report.passed=false;report.screenshotsComplete=false}
+await writeFile(diagnosticOnly?'/report/diagnostic-report.json':'/report/quality-report.json',JSON.stringify(report,null,2));
 console.log(JSON.stringify({passed:report.passed,functionalPassed:report.functionalPassed,screenshotsComplete:report.screenshotsComplete,screenshotFailures:report.screenshotFailures,missingScreenshots:report.missingScreenshots,unexpectedScreenshots:report.unexpectedScreenshots,duplicateScreenshots:report.duplicateScreenshots,navigationRuntime:report.navigationRuntime,checks:report.checks.map(({name,checks,pages,navigation})=>({name,checks,failed:Object.keys(checks||{}).filter(key=>checks[key]!==true),navigation,pages:pages?.map(p=>({file:p.file,passed:p.passed,failed:Object.keys(p.checks).filter(k=>!p.checks[k]),issues:p.issues}))})),error:report.error,errorStage:report.errorStage},null,2));
-if(!report.passed) process.exitCode=1;
+if(diagnosticOnly?!report.functionalPassed:!report.passed) process.exitCode=1;

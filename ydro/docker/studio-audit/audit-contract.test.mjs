@@ -145,3 +145,15 @@ test('director contract validates actual runtime, bounded scan, reversible focus
  assert.match(source,/DIRECTOR_DIAGNOSTICS:/);
  assert.match(source,/check==='heroDirectorPlan'\?filmSamples.map/);
 });
+
+test('fast diagnostics cannot certify or publish a site and target the four known Hero checks',async()=>{
+ const source=await readFile(new URL('./audit.mjs',import.meta.url),'utf8');
+ assert.match(source,/const capture=diagnosticOnly\?async\(\)=>\{\}:realCapture/);
+ assert.match(source,/if\(diagnosticOnly\)\{report.passed=false;report.screenshotsComplete=false\}/);
+ assert.match(source,/diagnosticOnly\?'\/report\/diagnostic-report.json':'\/report\/quality-report.json'/);
+ assert.match(source,/if\(targetedHero\)\{/);
+ assert.match(source,/heroFraming:heroFramingValid\(heroFraming,name\)/);
+ assert.match(source,/checks.heroFraming=heroFramingValid\(heroFraming,name\)/);
+ assert.match(source,/checks.heroCaptions=heroCaptionsValid\(beats,reverse,quarter,editorialFilm\)/);
+ assert.match(source,/const captionsOk=heroCaptionsValid\(beats,reverse,quarter,editorialFilm\)/);
+});

@@ -17,6 +17,8 @@ export function inspectFilmActions(hero){
   const within=(a,b)=>!!a&&!!b&&a.left>=b.left-2&&a.right<=b.right+2&&a.top>=b.top-2&&a.bottom<=b.bottom+2;
   const viewport={left:0,top:0,right:document.documentElement.clientWidth,bottom:innerHeight};
   const cr=rect(copy),hr=rect(heading),sr=rect(screen);
+  const css=n=>{if(!n)return null;const s=getComputedStyle(n);return Object.fromEntries(['height','minHeight','maxHeight','display','position','gridTemplateRows','gridRow','alignSelf','justifyContent','paddingTop','paddingBottom','overflow','zIndex','pointerEvents'].map(k=>[k,s[k]??null]))};
+  const caption=hero.querySelector('.tn-film-captions');
   const links=[...(copy?.querySelectorAll('a[href^="#"]')||[])].map(a=>{
     const href=a.getAttribute('href'), id=href.slice(1);
     const target=/^[a-z][a-z0-9-]{0,47}$/.test(id)&&id!=='home'?document.getElementById(id):null;
@@ -25,11 +27,11 @@ export function inspectFilmActions(hero){
     const inside=within(box,cr)&&within(box,sr)&&within(box,viewport);
     const top=inside?document.elementFromPoint((box.left+box.right)/2,(box.top+box.bottom)/2):null;
     const hit=!!top&&(top===a||a.contains(top))&&getComputedStyle(a).pointerEvents!=='none';
-    return {href,valid,visible,inside,hit,box};
+    return {href,valid,visible,inside,hit,box,blocker:top&&!hit?{tag:top.tagName||'',id:top.id||'',className:typeof top.className==='string'?top.className.slice(0,100):''}:null};
   });
   const primary=links.filter(x=>x.valid&&x.visible);
   const headingOk=shown(heading)&&heading.innerText.trim().length>=3&&within(hr,cr)&&within(hr,sr)&&within(hr,viewport);
-  return {cta:primary.some(x=>x.visible&&x.inside&&x.hit),layout:headingOk&&primary.length>0&&primary.every(x=>x.visible&&x.inside),headingOk,copy:cr,heading:hr,screen:sr,links,progress:hero.querySelector('[data-tn-model-role="primary"]')?.dataset.tnCameraProgress,actions:hero.dataset.tnFilmActions};
+  return {cta:primary.some(x=>x.visible&&x.inside&&x.hit),layout:headingOk&&primary.length>0&&primary.every(x=>x.visible&&x.inside),headingOk,copy:cr,heading:hr,screen:sr,links,viewport,copyStyle:css(copy),screenStyle:css(screen),captionStyle:css(caption),captionBox:rect(caption),progress:hero.querySelector('[data-tn-model-role="primary"]')?.dataset.tnCameraProgress,actions:hero.dataset.tnFilmActions};
 }
 export async function probeFilmActions(page,device){
   let details={cta:false,layout:false,stage:'reveal'};
