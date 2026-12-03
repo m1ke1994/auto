@@ -311,9 +311,9 @@ def main():
                 item=selection["selected"]
                 score=item.get("visual_score")
                 tier=item.get("quality_tier","premium")
-                from asset_preflight import asset_min_score
+                from asset_preflight import asset_min_score, MAX_CANDIDATES
                 floor=asset_min_score(plan)
-                if item["folder"] not in ("candidate-1","candidate-2","candidate-3","candidate-4") or type(score) is not int or not floor<=score<=100 or item["yaw"] not in (45,135,225):
+                if item["folder"] not in {f"candidate-{i}" for i in range(1,MAX_CANDIDATES+1)} or type(score) is not int or not floor<=score<=100 or item["yaw"] not in (45,135,225):
                     raise ValueError("Invalid approved candidate.")
                 if item.get("critical") is not False:
                     raise ValueError("Critical asset defect or missing approval flag.")

@@ -21,8 +21,8 @@ function Get-CandidateNames([string]$Json) {
     # object. Parse an object containing the array instead; emit scalar names.
     $manifest=ConvertFrom-Json -InputObject ('{"items":' + $Json + '}') -ErrorAction Stop
     $items=$manifest.items
-    if ($items -isnot [System.Array] -or $items.Count -gt 4) {
-        throw "Invalid candidate manifest: expected an array of zero to four records"
+    if ($items -isnot [System.Array] -or $items.Count -gt 8) {
+        throw "Invalid candidate manifest: expected an array of zero to eight records"
     }
     for ($index=0; $index -lt $items.Count; $index++) {
         $expected="candidate-$($index+1)"
@@ -38,25 +38,28 @@ function Get-CandidateNames([string]$Json) {
 }
 
 function Test-CandidateManifest {
-    $samples=@(
-        @{ Json='[]'; Expected='' },
-        @{ Json='[{"folder":"candidate-1"}]'; Expected='candidate-1' },
-        @{ Json='[{"folder":"candidate-1"},{"folder":"candidate-2"}]'; Expected='candidate-1,candidate-2' },
-        @{ Json='[{"folder":"candidate-1"},{"folder":"candidate-2"},{"folder":"candidate-3"}]'; Expected='candidate-1,candidate-2,candidate-3' },
-        @{ Json='[{"folder":"candidate-1"},{"folder":"candidate-2"},{"folder":"candidate-3"},{"folder":"candidate-4"}]'; Expected='candidate-1,candidate-2,candidate-3,candidate-4' }
-    )
-    foreach ($sample in $samples) {
-        $actual=@(Get-CandidateNames $sample.Json)
-        if (($actual -join ',') -cne $sample.Expected) {
-            throw "Candidate manifest regression test failed"
+    foreach ($count in 0..8) {
+        $names=@()
+        $items=@()
+        for ($i=1; $i -le $count; $i++) {
+            $name="candidate-$i"
+            $names+= $name
+            $items+= @{folder=$name}
+        }
+        $json=ConvertTo-Json -InputObject $items -Compress
+        $actual=@(Get-CandidateNames $json)
+        if (($actual -join ',') -cne ($names -join ',')) {
+            throw "Candidate manifest regression test failed at count $count"
         }
     }
-    foreach ($invalid in @('{}','null','[{"folder":"../outside"}]','[{"folder":"candidate-1"},{"folder":"candidate-1"}]','[{},{},{}]','[{},{},{},{},{}]')) {
+    $tooMany=@(1..9 | ForEach-Object { @{folder="candidate-$_"} })
+    $tooManyJson=ConvertTo-Json -InputObject $tooMany -Compress
+    foreach ($invalid in @('{}','null','[{"folder":"../outside"}]','[{"folder":"candidate-1"},{"folder":"candidate-1"}]','[{},{},{}]',$tooManyJson)) {
         $rejected=$false
         try { $null=Get-CandidateNames $invalid } catch { $rejected=$true }
         if (!$rejected) { throw "Candidate manifest accepted invalid input" }
     }
-    Write-Host "CANDIDATE_MANIFEST_TESTS_PASSED: 0/1/2/3/4 candidates and invalid inputs"
+    Write-Host "CANDIDATE_MANIFEST_TESTS_PASSED: 0..8 candidates and invalid inputs (9 rejected)"
 }
 Test-CandidateManifest
 if ($SelfTest) { return }
