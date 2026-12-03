@@ -269,7 +269,7 @@ test('director has seven distinct reversible five-shot profiles with bounded lig
     assert.deepEqual(poses,Array.from({length:101},(_,i)=>filmCameraPose((100-i)/100,direction)).reverse())
     for(const pose of poses){
       assert.ok(Object.values(pose).every(Number.isFinite))
-      assert.ok(pose.distance>=1.03&&pose.distance<=1.10)
+      assert.ok(pose.distance>=(direction==='compact-product'?.98:1.03)-1e-9&&pose.distance<=1.10)
       assert.ok(pose.keyGain>=.84&&pose.keyGain<=1.15)
       assert.ok(Math.abs(pose.shift)<=.065)
     }
@@ -282,10 +282,10 @@ test('director has seven distinct reversible five-shot profiles with bounded lig
 })
 
 test('director camera fits stationary and rotating subjects on mobile and desktop',()=>{
-  const cases=[['large-static',0,[1,.6,.7]],['large-dynamic',90,[1,.35,.5]],['compact-product',120,[.35,1,.6]],['organic',25,[.5,1,.5]],['abstract',150,[1,.5,.3]],['human-scale',45,[1,.8,.6]],['universal',0,[.1,1,.4]]]
+  const cases=[['large-static',0,[1,.6,.7]],['large-dynamic',90,[1,.35,.5]],['compact-product',150,[.35,1,.6]],['organic',25,[.5,1,.5]],['abstract',150,[1,.5,.3]],['human-scale',45,[1,.8,.6]],['universal',0,[.1,1,.4]]]
   for(const [direction,turn,dims] of cases){
     const corners=[-1,1].flatMap(x=>[-1,1].flatMap(y=>[-1,1].map(z=>[x*dims[0],y*dims[1],z*dims[2]])))
-    for(const aspect of [.45,.75,1.6,2]){
+    for(const aspect of [.45,.75,834/1112,1024/768,1.6,2]){
       const track=stableFilmCameraTrack(corners,45,14,0,turn,aspect,38,direction)
       assert.ok(track.distances.every(v=>Number.isFinite(v)&&v>0))
       assert.ok(track.minCoverage>=.58-1e-6,direction+' '+aspect)
@@ -317,4 +317,11 @@ test('editorial atmosphere is bounded, reversible and static with reduced motion
   assert.ok(poses[50].glow>poses[0].glow)
   assert.ok(poses[75].halo>poses[0].halo)
   assert.deepEqual(filmAtmosphere(.9,'compact-product',true),poses[0])
+})
+
+test('product detail dolly is stronger while opening and finale return to wide',()=>{
+ const first=filmCameraPose(0,'compact-product'),detail=filmCameraPose(.5,'compact-product'),last=filmCameraPose(1,'compact-product')
+ assert.ok(first.distance/detail.distance>1.1)
+ assert.equal(first.distance,last.distance)
+ assert.ok(detail.distance<filmCameraPose(.25,'compact-product').distance)
 })

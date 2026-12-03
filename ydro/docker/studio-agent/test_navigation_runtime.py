@@ -28,4 +28,17 @@ class NavigationRuntimeTests(unittest.TestCase):
    result=page.read_text(encoding="utf-8")
    self.assertEqual(result.count(IMPORT),1)
    self.assertEqual(result.count(CALL),1)
+
+ def test_repairs_extracted_commercial_source_and_preserves_legacy_heading(self):
+  with tempfile.TemporaryDirectory() as d:
+   root=Path(d);(root/"src").mkdir();(root/"public").mkdir()
+   (root/"src/main.js").write_text("createApp({}).mount('#app');",encoding="utf-8")
+   app=root/"src/App.vue"
+   app.write_text('<template><section data-tn-section="reviews"><p class="kicker" data-tn-motion data-tn-motion="rule">Отзывы</p></section></template>',encoding="utf-8")
+   normalize_source(root)
+   self.assertIn('<p class="kicker" data-tn-motion="rule">',app.read_text(encoding="utf-8"))
+   (root/"public/tn-commercial-contract.json").write_text('{"version":1}',encoding="utf-8")
+   normalize_source(root)
+   self.assertIn('<h2 class="kicker" data-tn-motion="rule">Отзывы</h2>',app.read_text(encoding="utf-8"))
+   self.assertIn('max-width:1024px',(root/"src/tn-navigation.js").read_text(encoding="utf-8"))
 if __name__=="__main__":unittest.main()

@@ -55,3 +55,11 @@ test('commercial browser audit probes every accepted section without changing le
   assert.match(source,/Missing trusted carousel/);
   assert.match(source,/if\(isRequired\)await capture/);
 });
+
+test('tablet failures include element and semantic section diagnostics',async()=>{
+ const source=await readFile(new URL('./audit.mjs',import.meta.url),'utf8');
+ assert.match(source,/return \{overflow,overflowCandidates:candidates/);
+ assert.match(source,/section:e\.closest\('\[data-tn-section\]'\)/);
+ assert.match(source,/reason:check==='tabletFilm'\?tabletFilm/);
+ assert.match(source,/'compact-product':150/);
+});

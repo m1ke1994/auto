@@ -6,7 +6,7 @@ import zipfile
 from pathlib import Path
 from html import escape, unescape
 from urllib.parse import urlsplit
-from quality import quality_issues, scene_component_locations, literal_attribute, duplicate_attribute_issues
+from quality import quality_issues, scene_component_locations, literal_attribute, duplicate_attribute_issues, repair_template, missing_section_heading_issues
 from section_catalog import commercial_sections, locked_sections
 from storyboard import validate_storyboard
 from site_pages import validate_pages, page_issues, add_entries, TRUSTED_FILES
@@ -122,6 +122,7 @@ class SiteStore:
                 issues.append("Site copy does not match locale ru-RU; translate visible content before export.")
         allowed=set(SCENE_ALLOWED_SECTIONS)|set((self.storyboard or {}).get("semantic_sections") or ())
         allowed-={"home","contacts"}
+        issues.extend(missing_section_heading_issues(self.files,planned))
         locations=scene_component_locations(self.files,{"SceneCarousel","SceneStory"},allowed)
         for name in ("SceneCarousel","SceneStory"):
             if not re.search(r"<"+name+r"\b",source) or not re.search(r"import\s+"+name+r"\s+from\s+['\"][^'\"]*/"+name+r"\.vue['\"]",source):
@@ -259,6 +260,11 @@ class SiteStore:
             raise ValueError("Path not allowed. Use src/App.vue, src/style.css or src/components/Name.vue.")
         if not content.strip() or len(content.encode("utf-8")) > MAX_FILE:
             raise ValueError("File must be nonempty and at most 64 KB.")
+        if path.endswith('.vue'):
+            repaired=repair_template(content,headings=self.commercial_contract)
+            if repaired!=content:
+                print('STUDIO_LOCAL_SOURCE_REPAIR: '+path,flush=True)
+                content=repaired
         candidate = dict(self.files)
         candidate[path] = content
         if len(candidate) > MAX_FILES or sum(len(s.encode("utf-8")) for s in candidate.values()) > MAX_TOTAL:

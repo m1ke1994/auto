@@ -330,3 +330,29 @@ class DuplicateAttributeRegressionTests(unittest.TestCase):
             store=SiteStore()
             store.write("src/App.vue",'<template><main class="a" class="b"></main></template>')
             self.assertTrue(any("Duplicate attribute class" in issue for issue in store.source_issues(profile)))
+
+
+    def test_motion_duplicate_safe_repair_and_conflict_preservation(self):
+        from quality import repair_template, duplicate_attribute_issues
+        for attrs in ('data-tn-motion data-tn-motion="rule"', 'data-tn-motion="rule" data-tn-motion', 'data-tn-motion="rule" data-tn-motion=\'rule\''):
+            source='<template><p '+attrs+'>Test</p></template>'
+            result=repair_template(source)
+            self.assertEqual(result.count("data-tn-motion"),1)
+            self.assertIn('rule',result)
+            self.assertEqual(repair_template(result),result)
+        conflict='<template><p data-tn-motion="a" data-tn-motion="b">Test</p></template>'
+        self.assertEqual(repair_template(conflict),conflict)
+        self.assertTrue(duplicate_attribute_issues({"src/App.vue":conflict}))
+
+    def test_promotes_existing_reviews_label_without_inventing_content(self):
+        from quality import repair_template, missing_section_heading_issues
+        source='<template><section id="reviews" data-tn-section="reviews"><p class="kicker" data-tn-motion data-tn-motion="rule">Отзывы</p><p>Оставьте ваше мнение.</p></section></template>'
+        fixed=repair_template(source)
+        self.assertIn('<h2 class="kicker" data-tn-motion="rule">Отзывы</h2>',fixed)
+        self.assertIn('<p>Оставьте ваше мнение.</p>',fixed)
+        self.assertEqual(repair_template(fixed),fixed)
+        self.assertTrue(missing_section_heading_issues({"src/App.vue":source},["reviews"]))
+        self.assertEqual(missing_section_heading_issues({"src/App.vue":fixed},["reviews"]),[])
+        with_heading=source.replace('<p>Оставьте','<h2>Feedback</h2><p>Оставьте')
+        self.assertIn('<p class="kicker"',repair_template(with_heading))
+        self.assertEqual(repair_template(source,headings=False).count('<h2'),0)

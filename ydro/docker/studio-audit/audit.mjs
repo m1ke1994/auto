@@ -298,7 +298,22 @@ try {
         await page.waitForFunction(()=>Math.abs(Number(document.querySelector('#home [data-tn-model-role="primary"]')?.dataset.tnCameraProgress)-.5)<.003,{},{timeout:8000});
         tabletFilm=await page.evaluate(()=>{
           const host=document.querySelector('#home [data-tn-model-role="primary"]'),r=host.getBoundingClientRect();
-          return {overflow:document.documentElement.scrollWidth-document.documentElement.clientWidth,
+          const root=document.documentElement;
+          const overflow=Math.max(0,root.scrollWidth-root.clientWidth);
+          const candidates=overflow>2?[...document.querySelectorAll('body *')].filter(e=>{
+            const b=e.getBoundingClientRect();
+            if(!b.width||!b.height||e.closest('[data-tn-carousel-track]')||!(b.right>root.clientWidth+2||b.left<-2))return false;
+            for(let p=e.parentElement;p&&p!==document.body;p=p.parentElement){
+              if(getComputedStyle(p).overflowX!=='visible')return false;
+            }
+            return true;
+          }).map(e=>{const b=e.getBoundingClientRect(),s=getComputedStyle(e);return {
+            tag:e.tagName.toLowerCase(),id:e.id||'',className:typeof e.className==='string'?e.className.slice(0,100):'',
+            section:e.closest('[data-tn-section]')?.getAttribute('data-tn-section')||(e.closest('header')?'header':e.closest('footer')?'footer':''),
+            left:Math.round(b.left),right:Math.round(b.right),width:Math.round(b.width),minWidth:s.minWidth,whiteSpace:s.whiteSpace,
+            excess:Math.round(Math.max(b.right-root.clientWidth,-b.left,0))
+          }}).sort((a,b)=>b.excess-a.excess).slice(0,12):[];
+          return {overflow,overflowCandidates:candidates,
             clipped:host.dataset.tnModelClipped==='true',top:r.top,width:r.width,height:r.height,
             viewportWidth:innerWidth,viewportHeight:innerHeight};
         });
@@ -543,8 +558,8 @@ try {
         if(directedFilm){
           if(name==='desktop')checks.tabletFilm=!!tabletFilm&&tabletFilm.overflow<=2&&!tabletFilm.clipped&&
             Math.abs(tabletFilm.top)<=3&&tabletFilm.width>=tabletFilm.viewportWidth*.97&&tabletFilm.height>=tabletFilm.viewportHeight*.97;
-          const turns={'large-static':0,'large-dynamic':90,'compact-product':120,organic:25,abstract:150,'human-scale':45,universal:0};
-          checks.heroDirection=Object.hasOwn(turns,first.direction)&&[0,turns[first.direction]].includes(expectedTurn)&&
+          const turns={'large-static':0,'large-dynamic':90,'compact-product':150,organic:25,abstract:150,'human-scale':45,universal:0};
+          checks.heroDirection=Object.hasOwn(turns,first.direction)&&([0,turns[first.direction]].includes(expectedTurn)||(first.direction==='compact-product'&&expectedTurn===120))&&
             filmSamples.every(s=>s.direction===first.direction);
           const smooth=value=>{const x=Math.max(0,Math.min(1,value));return x*x*(3-2*x);};
           checks.heroCaptionTimeline=first.captions?.length>=1&&first.captions.length<=5&&
@@ -655,7 +670,7 @@ try {
       device:name,page:'index.html',selector:check==='sceneComponents'?'[data-tn-section]':null,
       component:check==='sceneComponents'?'SceneCarousel/SceneStory':null,
       expected:true,actual:checks[check],viewport:{width,height},
-      reason:check==='completeSections'?sections.filter(x=>!(x.exists&&x.visible&&x.reachable&&x.heading&&x.textLength>=45)):check==='sceneComponents'?(sceneComponentDiagnostics||{rows:[],carousel:false,story:false}):check==='serviceCards'?{distinctServiceCards,required:3,sections:serviceCardSections}:check==='heroPointer'?heroPointer:(check==='heroCTA'||check==='heroLayout')&&heroActions?heroActions:'Browser quality condition failed',
+      reason:check==='tabletFilm'?tabletFilm:check==='completeSections'?sections.filter(x=>!(x.exists&&x.visible&&x.reachable&&x.heading&&x.textLength>=45)):check==='sceneComponents'?(sceneComponentDiagnostics||{rows:[],carousel:false,story:false}):check==='serviceCards'?{distinctServiceCards,required:3,sections:serviceCardSections}:check==='heroPointer'?heroPointer:(check==='heroCTA'||check==='heroLayout')&&heroActions?heroActions:'Browser quality condition failed',
       repairCategory:check==='sceneComponents'?'source-structure':'targeted-diagnosis'
     }));
     report.checks.push({name,checks,pages,diagnostics,film:{enabled:isFilm,pinned:pinnedFilm,compact:compactFilm,smooth:smoothFilm,stableCamera,product:productFilm||directedFilm},metrics:result,sections,serviceCardSections,distinctServiceCards,navigation,heroFraming,heroObject,aboutMetrics,steps,filmSamples,heroFilmFailures,filmIdle,filmRelease,shortFilm,tabletFilm,heroActions,heroPointer,sceneDiagnostics,sceneComponentDiagnostics,storyVisualLayouts,errors:errors.slice(0,20),missing:missing.slice(0,20),blocked:blocked.slice(0,20)});

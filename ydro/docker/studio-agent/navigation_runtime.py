@@ -1,6 +1,7 @@
 """Add trusted mobile navigation to extracted source without an AI request."""
 import json,re,shutil,sys
 from pathlib import Path
+from quality import repair_template
 IMPORT="import {installMobileNavigation} from './tn-navigation.js';"
 CALL="installMobileNavigation();"
 CONTRACT={"version":1,"controller":"trusted-mobile-navigation-v1"}
@@ -17,6 +18,14 @@ def normalize_source(source_root):
   if IMPORT not in source:source=IMPORT+"\n"+source
   if not re.search(r"(?m)^\s*installMobileNavigation\s*\(\s*\)\s*;?\s*$",source):source=source.rstrip()+"\n"+CALL+"\n"
   entry.write_text(source,encoding="utf-8",newline="\n")
+ # Normalize only extracted source; original export remains immutable.
+ commercial=(public/"tn-commercial-contract.json").is_file()
+ for path in (root/"src").rglob("*.vue"):
+  if path.is_symlink() or not path.is_file() or path.stat().st_size>64000:continue
+  old=path.read_text(encoding="utf-8-sig");new=repair_template(old,headings=commercial)
+  if old!=new:
+   path.write_text(new,encoding="utf-8",newline="\n")
+   print("STUDIO_LOCAL_SOURCE_REPAIR: "+str(path.relative_to(root)),flush=True)
  shutil.copyfile(runtime,target);public.mkdir(parents=True,exist_ok=True)
  (public/"tn-navigation-contract.json").write_text(json.dumps(CONTRACT,separators=(",",":"))+"\n",encoding="utf-8")
  return root

@@ -124,6 +124,99 @@ class _DuplicateAttributes(HTMLParser):
             seen.add(key)
             pos=m.end()
 
+class _SafeTemplateRepair(_DuplicateAttributes):
+    """Only deterministic, local repairs; never discard conflicting values."""
+    def __init__(self, source):
+        super().__init__("")
+        self.source=source
+        self.offsets=[0]+[m.end() for m in re.finditer("\n",source)]
+        self.edits=[]
+        self.sections=[]
+        self.active=[]
+    def offset(self):
+        line,col=self.getpos()
+        return self.offsets[line-1]+col
+    def check(self, tag):
+        raw=self.get_starttag_text()
+        start=re.match(r"<[^\s/>]+",raw)
+        if not start:
+            return
+        token=re.compile(r"""\s+([^\s=/>]+)(?:\s*=\s*("[^"]*"|'[^']*'|[^\s>]+))?""")
+        pos=start.end()
+        matches=[]
+        while pos<len(raw):
+            m=token.match(raw,pos)
+            if not m:
+                break
+            matches.append(m)
+            pos=m.end()
+        motion=[m for m in matches if m.group(1)=="data-tn-motion"]
+        if len(motion)>1:
+            values={m.group(2).strip("\"'") for m in motion if m.group(2) is not None}
+            if len(values)<=1:
+                keep=next((m for m in motion if m.group(2) is not None),motion[0])
+                for m in motion:
+                    if m is not keep:
+                        self.edits.append((self.offset()+m.start(),self.offset()+m.end(),""))
+        attrs=dict(self._attrs)
+        if tag=="section":
+            key=attrs.get("data-tn-section")
+            row={"id":key,"heading":False,"component":False,"kicker":None}
+            self.active.append(row)
+        elif self.active:
+            row=self.active[-1]
+            if tag in (("h1",) if row["id"]=="home" else ("h2","h3")):
+                row["heading"]=True
+            if re.match(r"<[A-Z]",raw):
+                row["component"]=True
+            if tag=="p" and "kicker" in (attrs.get("class") or "").split() and row["kicker"] is None:
+                # Promote only existing plain, visible label text, not Vue
+                # expressions or invented testimonials. Preserve its attributes.
+                tail=self.source[self.offset()+len(raw):]
+                m=re.match(r"([^<>{}]{3,100})</p\s*>",tail,re.I)
+                if m and m.group(1).strip() and not any(k in attrs for k in ("v-if","v-show","hidden","aria-hidden")):
+                    row["kicker"]=(self.offset(),self.offset()+len(raw)+m.end())
+    def handle_starttag(self, tag, attrs):
+        self._attrs=attrs
+        super().handle_starttag(tag,attrs)
+    def handle_startendtag(self, tag, attrs):
+        self._attrs=attrs
+        super().handle_startendtag(tag,attrs)
+    def handle_endtag(self, tag):
+        if tag=="section" and self.template_depth and self.active:
+            row=self.active.pop()
+            if row["id"]:
+                self.sections.append(row)
+        super().handle_endtag(tag)
+
+def repair_template(source, *, headings=True):
+    parser=_SafeTemplateRepair(source)
+    parser.feed(source);parser.close()
+    edits=list(parser.edits)
+    if headings:
+        for row in parser.sections:
+            if row["id"]=="home" or row["heading"] or row["component"] or not row["kicker"]:
+                continue
+            start,end=row["kicker"]
+            # Edit tag names separately so motion-attribute cleanup can coexist.
+            closing=source.rfind("</",start,end)
+            edits.extend([(start+1,start+2,"h2"),(closing+2,closing+3,"h2")])
+    for start,end,value in sorted(edits,reverse=True):
+        source=source[:start]+value+source[end:]
+    return source
+
+def missing_section_heading_issues(files, planned):
+    issues=[]
+    for path,source in files.items():
+        if not path.endswith(".vue") or path.startswith("src/pages/"):
+            continue
+        parser=_SafeTemplateRepair(source)
+        parser.feed(source);parser.close()
+        for row in parser.sections:
+            if row["id"] in planned and not row["heading"] and not row["component"]:
+                issues.append(f"{path}: section {row['id']} needs a visible semantic heading (h1 for home, h2/h3 otherwise).")
+    return issues
+
 def duplicate_attribute_issues(files):
     issues=[]
     for path,source in files.items():

@@ -300,7 +300,7 @@ def technical_notes(path):
                 "filmSamples":film_samples,
                 "filmRelease":compact_record(d.get("filmRelease"),("top","bottom","viewport")),
                 "shortFilm":compact_record(d.get("shortFilm"),("top","height","hostTop","hostHeight","viewport","progress","clipped")),
-                "tabletFilm":compact_record(d.get("tabletFilm"),("overflow","clipped","top","width","height","viewportWidth","viewportHeight"))}
+                "tabletFilm":compact_record(d.get("tabletFilm"),("overflow","clipped","top","width","height","viewportWidth","viewportHeight","overflowCandidates"))}
         notes.append(detail)
     require(any(d["failed"] for d in notes),"No failed technical check.")
     # Keep valid, bounded JSON rather than truncating in the middle of a
@@ -314,6 +314,7 @@ def technical_notes(path):
         serialized=json.dumps(payload,ensure_ascii=False,separators=(",",":"))
     if len(serialized)>18000:
         payload["devices"]=[{"name":d["name"],"failed":d["failed"],"navigation":d["navigation"],
+            "tabletFilm":d["tabletFilm"],
             "sections":[s for s in d["sections"] if isinstance(s,dict) and not (s.get("exists") and s.get("visible") and s.get("reachable") and s.get("heading") and s.get("textLength",0)>=45)][:16],
             "overflow":d["overflow"],"overflowCandidates":[{"overflow":step["overflow"],"elements":step["elements"][:2]} for step in d["overflowCandidates"][:2]],
             "pageFailures":[{"file":p["file"],"failed":p["failed"]} for p in d["pageFailures"]],

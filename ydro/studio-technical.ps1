@@ -266,7 +266,13 @@ for ($attempt=0; $attempt -le $MaxTechnicalRepairs; $attempt++) {
     Write-Host "TECHNICAL_REPAIR_ATTEMPT: $($attempt+1)/$MaxTechnicalRepairs; stage=$($diagnostic.stage)"
     Write-Host "TECHNICAL_REPAIR_OUTPUT: $next"
     & docker @compose run --rm --no-deps -v "$($archive):/repair-source.zip:ro" -v "$($failure):/repair-review.json:ro" -v "$($next):/output" openhands --technical-repair --profile $Profile --asset-style $AssetStyle --prompt-b64 $prompt64 | Out-Host
-    if ($LASTEXITCODE -ne 0) { throw "Technical repair failed ($LASTEXITCODE); all previous attempts and new checkpoint preserved: $next" }
+    $repairExit=$LASTEXITCODE
+    if ($repairExit -ne 0) {
+        if ($repairExit -ne 42 -or !(Test-Path -LiteralPath (Join-Path $next 'source-checkpoint.zip')) -or !(Test-Path -LiteralPath (Join-Path $next 'source-failure.json'))) {
+            throw "Technical repair failed ($repairExit); all previous attempts and new checkpoint preserved: $next"
+        }
+        Write-Warning "TECHNICAL_REPAIR_CHECKPOINT: source gate still failing; continue within existing repair budget"
+    }
     $run=$next
     Write-RunPointer $run
 }
