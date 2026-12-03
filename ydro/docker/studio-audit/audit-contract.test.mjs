@@ -60,7 +60,17 @@ test('tablet failures include element and semantic section diagnostics',async()=
  const source=await readFile(new URL('./audit.mjs',import.meta.url),'utf8');
  assert.match(source,/return \{overflow,overflowCandidates:candidates/);
  assert.match(source,/section:e\.closest\('\[data-tn-section\]'\)/);
- assert.match(source,/reason:check==='tabletFilm'\?tabletFilm/);
+ // Verify the actual diagnostic branch, independently of ternary ordering.
+ const expression=source.match(/^\s*reason:(.+),$/m)?.[1];
+ assert.ok(expression,'diagnostic reason expression missing');
+ const reason=new Function('check','tabletFilm','sceneDiagnostics','return ('+expression+')');
+ const tablet={overflow:22,overflowCandidates:[{section:'contacts',excess:22}]};
+ const carousels=[{ok:false,index:0},{ok:true,index:1}],stories=[{ok:false,index:0}];
+ const scenes={carousels,stories};
+ assert.deepEqual(reason('tabletFilm',tablet,scenes),tablet);
+ assert.deepEqual(reason('carouselControls',tablet,scenes),[carousels[0]]);
+ assert.deepEqual(reason('carouselRuntime',tablet,scenes),[carousels[0]]);
+ assert.deepEqual(reason('storyProgress',tablet,scenes),stories);
  assert.match(source,/'compact-product':150/);
 });
 
