@@ -63,3 +63,9 @@ test('tablet failures include element and semantic section diagnostics',async()=
  assert.match(source,/reason:check==='tabletFilm'\?tabletFilm/);
  assert.match(source,/'compact-product':150/);
 });
+
+test('directed tablet film covers three tablet sizes and reports a failing sample',async()=>{
+ const source=await readFile(new URL('./audit.mjs',import.meta.url),'utf8');
+ for(const size of ['width:768,height:1024','width:834,height:1112','width:1024,height:768'])assert.ok(source.includes(size));
+ assert.match(source,/tabletSamples\.find\(t=>t\.overflow>2/);
+});

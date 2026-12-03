@@ -48,6 +48,9 @@ def restore(store,path,*,allow_checkpoint=False,model_only=False):
             # placeholder source of the trusted asset preview.
             if "PAGES.json" in members:
                 store.set_pages(metadata("PAGES.json",[]))
+            commercial=info.get("commercial_contract",0)
+            require(type(commercial) is int and commercial in (0,1),"Unsupported commercial section contract.")
+            store.commercial_contract=commercial==1
             for name in sorted(members):
                 if ALLOWED.fullmatch(name) and name not in RESERVED:
                     store.write(name,read(name,64000).decode("utf-8"))
@@ -61,9 +64,6 @@ def restore(store,path,*,allow_checkpoint=False,model_only=False):
             scene_engine=info.get("scene_engine",0)
             require(type(scene_engine) is int and scene_engine in (0,1),"Unsupported scene engine version.")
             store.scene_required=scene_engine==1
-            commercial=info.get("commercial_contract",0)
-            require(type(commercial) is int and commercial in (0,1),"Unsupported commercial section contract.")
-            store.commercial_contract=commercial==1
             required_model=info.get("required_model",False)
             require(type(required_model) is bool,"Invalid required model flag.")
             store.required_model=required_model

@@ -34,5 +34,9 @@
   "tabletFilm",
   "heroCaptions",
   "aboutMetrics",
-  "heroModelPlacement"
+  "heroModelPlacement",
+  "heroDirection",
+  "heroCaptionTimeline",
+  "heroCameraAndLight",
+  "heroPointer"
 ]

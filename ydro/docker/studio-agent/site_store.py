@@ -122,7 +122,6 @@ class SiteStore:
                 issues.append("Site copy does not match locale ru-RU; translate visible content before export.")
         allowed=set(SCENE_ALLOWED_SECTIONS)|set((self.storyboard or {}).get("semantic_sections") or ())
         allowed-={"home","contacts"}
-        issues.extend(missing_section_heading_issues(self.files,planned))
         locations=scene_component_locations(self.files,{"SceneCarousel","SceneStory"},allowed)
         for name in ("SceneCarousel","SceneStory"):
             if not re.search(r"<"+name+r"\b",source) or not re.search(r"import\s+"+name+r"\s+from\s+['\"][^'\"]*/"+name+r"\.vue['\"]",source):
@@ -178,6 +177,7 @@ class SiteStore:
             matches=[tag for tag in tags if literal_attribute(tag,"id",key) and literal_attribute(tag,"data-tn-section",key)]
             if len(matches)!=1:
                 issues.append("Commercial section "+key+" must have exactly one literal id and matching data-tn-section (found "+str(len(matches))+").")
+        issues.extend(missing_section_heading_issues(self.files,planned))
         locations=scene_component_locations(self.files,{"SceneCarousel"},{"gallery"},semantic_only=True)
         if not any(row["valid"] for row in locations):
             issues.append("Render trusted SceneCarousel inside the mandatory gallery section.")

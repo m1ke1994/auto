@@ -356,3 +356,13 @@ class DuplicateAttributeRegressionTests(unittest.TestCase):
         with_heading=source.replace('<p>Оставьте','<h2>Feedback</h2><p>Оставьте')
         self.assertIn('<p class="kicker"',repair_template(with_heading))
         self.assertEqual(repair_template(source,headings=False).count('<h2'),0)
+
+    def test_commercial_heading_gate_does_not_break_legacy_scene_check(self):
+        store=SiteStore()
+        store.scene_required=True
+        self.assertIsInstance(store.scene_issues(),list)
+        store.commercial_contract=True
+        store.write("src/App.vue",'<template><section id="reviews" data-tn-section="reviews"><p>Feedback is welcome.</p></section></template>')
+        self.assertTrue(any("section reviews needs a visible semantic heading" in item for item in store.commercial_issues()))
+        store.write("src/App.vue",'<template><section id="reviews" data-tn-section="reviews"><p class="kicker">Отзывы</p></section></template>')
+        self.assertFalse(any("section reviews needs a visible semantic heading" in item for item in store.commercial_issues()))

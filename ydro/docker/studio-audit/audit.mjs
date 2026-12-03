@@ -293,10 +293,12 @@ try {
       shortFilm=await page.evaluate(()=>{const root=document.querySelector('#home[data-tn-film-version="2"]'),screen=root.querySelector('.tn-film-screen').getBoundingClientRect(),host=root.querySelector('[data-tn-model][data-tn-model-role="primary"]'),r=host.getBoundingClientRect();return {top:screen.top,height:screen.height,hostTop:r.top,hostHeight:r.height,viewport:innerHeight,progress:Number(host.dataset.tnCameraProgress),clipped:host.dataset.tnModelClipped==='true'}});
       await capture(page,'desktop-hero-film-short.png');
       if(directedFilm){
-        await page.setViewportSize({width:834,height:1112});
+        const tabletSamples=[];
+        for(const viewport of [{width:768,height:1024},{width:834,height:1112},{width:1024,height:768}]){
+        await page.setViewportSize(viewport);
         await page.evaluate(()=>{const root=document.querySelector('#home[data-tn-film-direction]'),r=root.getBoundingClientRect();window.scrollTo({top:scrollY+r.top+(r.height-innerHeight)*.5,behavior:'instant'});});
         await page.waitForFunction(()=>Math.abs(Number(document.querySelector('#home [data-tn-model-role="primary"]')?.dataset.tnCameraProgress)-.5)<.003,{},{timeout:8000});
-        tabletFilm=await page.evaluate(()=>{
+        const tabletSample=await page.evaluate(()=>{
           const host=document.querySelector('#home [data-tn-model-role="primary"]'),r=host.getBoundingClientRect();
           const root=document.documentElement;
           const overflow=Math.max(0,root.scrollWidth-root.clientWidth);
@@ -317,6 +319,10 @@ try {
             clipped:host.dataset.tnModelClipped==='true',top:r.top,width:r.width,height:r.height,
             viewportWidth:innerWidth,viewportHeight:innerHeight};
         });
+        tabletSamples.push(tabletSample);
+        }
+        const invalid=tabletSamples.find(t=>t.overflow>2||t.clipped||Math.abs(t.top)>3||t.width<t.viewportWidth*.97||t.height<t.viewportHeight*.97);
+        tabletFilm={...(invalid||tabletSamples[1]),samples:tabletSamples};
       }
       await page.setViewportSize({width,height});
       await page.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}));await page.waitForTimeout(500);
