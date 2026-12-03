@@ -182,8 +182,12 @@ def main():
     repair_modes=parser.add_mutually_exclusive_group()
     repair_modes.add_argument("--repair",action="store_true",help="Restore fixed read-only /repair-source.zip and /repair-review.json mounts")
     repair_modes.add_argument("--technical-repair",action="store_true",help="Repair source/build/audit failure from fixed read-only repair mounts")
+    parser.add_argument("--photo-query", default="", help="Explicit section photography repair; preserve the approved model")
     parser.add_argument("--profile", choices=tuple(PROFILES), default="premium")
     args=parser.parse_args()
+    photo_sections=bool(args.photo_query.strip())
+    if photo_sections and (not args.repair or args.profile!="cinema" or args.asset_style!="realistic" or not 3<=len(args.photo_query.strip())<=110):
+        parser.error("--photo-query requires realistic Cinema visual repair and a 3-110 character subject")
     if args.prompt_b64 is not None:
         import base64
         try:
@@ -371,8 +375,24 @@ def main():
                         "Use Russian visible copy when appropriate, native scrolling, accessible links and existing local assets. "
                         "If a protected runtime owns a defect, do not fight it by adding conflicting overrides. "
                         "Existing user brief:\n"+args.prompt)
-            PHOTO_REPAIR_ALLOWED=(not TECHNICAL_REPAIR and photo_repair_allowed(MODELS.credits,notes))
-            if PHOTO_REPAIR_ALLOWED:
+            PHOTO_REPAIR_ALLOWED=(not TECHNICAL_REPAIR and not photo_sections and photo_repair_allowed(MODELS.credits,notes))
+            if photo_sections:
+                from block_edit import find_block
+                from media import referenced_photos
+                # Preserve the existing main scene and original model. The user
+                # explicitly requested photography, not a new model or website.
+                home_file,home_start,home_end=find_block({k:v for k,v in STORE.files.items() if k.endswith(".vue")},"home")
+                original_home=STORE.files[home_file][home_start:home_end]
+                old_photos=set(MEDIA.credits)
+                photos=prepare_editorial_photos(MEDIA,args.photo_query)
+                new_photos=set(MEDIA.credits)-old_photos
+                if len(new_photos)<min(4,12-len(old_photos)) or not new_photos:
+                    raise ValueError("Insufficient new stock photographs for section repair; original source preserved.")
+                STORE.photo_minimum=max(STORE.photo_minimum,min(6,len(photos)))
+                prompt=("Repair ONLY the photographic content of the existing site. Preserve the entire home section exactly, its model, camera, titles, storyboard, navigation, contact data, business text and unrelated sections. Replace repeated crude SVG car silhouettes and placeholder drawings in the concept/about, story chapters, design/detail and gallery with topic-matched real photographs from the following predownloaded inventory. Use Vue module imports. In SceneStory set chapter.image and remove custom #visual and #mobile-visual placeholders so the built-in photo renderer works at both breakpoints; in SceneCarousel set item.image and make the slot render the actual photo. Use distinct suitable photographs, at least "+str(STORE.photo_minimum)+" referenced local files. Keep appropriate decorative icons. Stock cars are illustrative references, not the fictional branded model or actual specifications; label them honestly. Do not redraw the Hero, add new 3D models, request more assets, redesign unrelated sections or fabricate claims. Preserve CSS layout and correct only image sizing as needed. Inspect existing files with list/read, then make the smallest edits, quality_check and finish. Photo inventory:\n"+json.dumps(photos,ensure_ascii=False))
+                asset_policy="PHOTO SECTION REPAIR: predownloaded local photographs may be used. No new asset searches, downloads, replacements or model changes through tools."
+                print("PHOTO_SECTION_REPAIR_READY: "+str(len(new_photos))+" new photographs; Hero locked",flush=True)
+            elif PHOTO_REPAIR_ALLOWED:
                 asset_policy="PHOTO-ASSET REPAIR ENABLED: this source has no imported 3D model and the visual critic explicitly scored photo asset quality below 18/25. Use photo_search only for a specific critic-identified weak/off-brief image. If the project already has twelve photos, use photo_replace with the exact existing src/media/*.webp path and a returned photo_id; this replaces one asset without exceeding the twelve-photo total. After replacement, update every source import/reference to the returned new path and keep the matching attribution. Do not use photo_save when twelve assets already exist. Preserve all good images and all unrelated credits; never search or download speculatively."
             else:
                 asset_policy="ASSET REPAIR LOCKED: do not search, download or remove photos or 3D models. Preserve all existing credited local assets and the selected model."
@@ -415,11 +435,17 @@ def main():
                 # the conversation event history for the lifetime of the job;
                 # it does not make events a cross-request application store.
                 persistence_dir=workspace,
-                max_iteration_per_run=12 if TECHNICAL_REPAIR else 30,max_budget_per_run=MAX_JOB_BUDGET_USD,visualizer=None)
+                max_iteration_per_run=12 if TECHNICAL_REPAIR else 18 if photo_sections else 30,max_budget_per_run=MAX_JOB_BUDGET_USD,visualizer=None)
             print("OPENHANDS_PROFILE: "+args.profile+" (art direction, source, self-review)",flush=True)
             conversation.send_message(prompt)
             conversation.run()
             stage="source_gate"
+            if photo_sections:
+                final_file,final_start,final_end=find_block({k:v for k,v in STORE.files.items() if k.endswith(".vue")},"home")
+                if final_file!=home_file or STORE.files[final_file][final_start:final_end]!=original_home:
+                    raise ValueError("Photo repair modified the protected Hero; refusing candidate.")
+                if len(referenced_photos({k:MEDIA.credits[k] for k in new_photos},STORE.files))<min(4,len(new_photos)):
+                    raise ValueError("Photo repair did not use the prepared photographs; refusing candidate.")
             # Structural validation is deterministic; do not spend another API call
             # solely to obtain an agent-authored note after an otherwise complete run.
             if STORE.design_brief and not STORE.self_review:

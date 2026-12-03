@@ -5,11 +5,15 @@ param(
     [ValidateSet("standard","premium","cinema")][string]$Profile="cinema",
     [ValidateSet("realistic","stylized")][string]$AssetStyle="realistic",
     [ValidateRange(1,1)][int]$MaxRepairs=1,
+    [ValidateLength(3,110)][string]$PhotoQuery,
     [switch]$NoBuild,
     [switch]$ForceRetry
 )
 $ErrorActionPreference="Stop"
 Set-Location $PSScriptRoot
+if ($PhotoQuery -and ($Profile -ne "cinema" -or $AssetStyle -ne "realistic")) { throw "PhotoQuery requires realistic cinema repair." }
+$photoArgs=@()
+if ($PhotoQuery) { $photoArgs=@("--photo-query",$PhotoQuery) }
 $run=(Resolve-Path -LiteralPath $RunDirectory).Path
 $review=(Resolve-Path -LiteralPath $ReviewFile).Path
 $reviewHash=(Get-FileHash -LiteralPath $review -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -91,10 +95,10 @@ for ($i=1; $i -le $MaxRepairs; $i++) {
         if ($inputReview.devices.$device.scores.asset_quality -lt 18) { $lowAssetQuality = $true }
     }
     if ($lowAssetQuality) {
-        if (Test-ArchiveHasImportedModel $archive) {
+        if (!$PhotoQuery -and (Test-ArchiveHasImportedModel $archive)) {
             throw "Imported 3D model asset quality is below 18/25; do not spend repair tokens. Re-run model preflight first."
         }
-        Write-Host "PHOTO_ASSET_REPAIR_ALLOWED: no imported 3D model; targeted Pexels photo repair may address the visual critic's asset deficit." -ForegroundColor Yellow
+        Write-Host "PHOTO_ASSET_REPAIR_ALLOWED: targeted Pexels photo repair; existing 3D model remains locked." -ForegroundColor Yellow
     }
     $out=(New-Item -ItemType Directory -Path (Join-Path $PWD ("studio-agent-output/repair-" + [guid]::NewGuid().ToString()))).FullName
     Write-Host "REPAIR_ATTEMPT: $i/$MaxRepairs"
@@ -108,7 +112,7 @@ for ($i=1; $i -le $MaxRepairs; $i++) {
     $tempLedger=$ledgerPath+".tmp"
     [IO.File]::WriteAllText($tempLedger,($ledger | ConvertTo-Json -Depth 4),[Text.UTF8Encoding]::new($false))
     Move-Item -LiteralPath $tempLedger -Destination $ledgerPath -Force
-    & docker @compose run --rm --no-deps -v "$($archive):/repair-source.zip:ro" -v "$($review):/repair-review.json:ro" -v "$($out):/output" openhands --repair --profile $Profile --asset-style $AssetStyle --prompt $Prompt
+    & docker @compose run --rm --no-deps -v "$($archive):/repair-source.zip:ro" -v "$($review):/repair-review.json:ro" -v "$($out):/output" openhands --repair --profile $Profile --asset-style $AssetStyle --prompt $Prompt @photoArgs
     Assert-Exit "AI repair"
     $source=Join-Path $out "site"
     Expand-Archive -LiteralPath (Join-Path $out "tracknode-agent-site.zip") -DestinationPath $source
@@ -118,6 +122,7 @@ for ($i=1; $i -le $MaxRepairs; $i++) {
     $audit=(New-Item -ItemType Directory -Path (Join-Path $out "quality-report")).FullName
     docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --memory 2g --cpus 3 --pids-limit 256 --shm-size 256m --tmpfs "/tmp:rw,exec,size=512m,mode=1777" -v "$($dist):/site:ro" -v "$($audit):/report" tracknode-studio-audit $Profile
     Assert-Exit "Browser audit"
+    if ($PhotoQuery) { Write-Host "PHOTO_REPAIR_TECHNICAL_CANDIDATE: $out" }
     $result=& (Join-Path $PSScriptRoot "studio-visual-review.ps1") -RunDirectory $out -Prompt $Prompt -NoBuild -ReturnResult
     if ($result.Code -eq 0) {
         Write-Host "REPAIR_ACCEPTED: $out"
