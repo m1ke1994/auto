@@ -36,6 +36,7 @@ class SiteStore:
         self.contacts = {}
         self.pages = []
         self.required_model = False
+        self.hero_only_model = False
 
     def set_pages(self, raw):
         self.pages = validate_pages(raw)
@@ -140,6 +141,10 @@ class SiteStore:
             issues.append("Use the trusted CinemaModel component.")
         if len(paths)>2:
             issues.append("At most two imported models per project.")
+        if self.hero_only_model:
+            locations=scene_component_locations(self.files,{"CinemaModel"},{"home"},semantic_only=True)
+            if len(paths)!=1 or len(locations)!=1 or not locations[0]["valid"]:
+                issues.append("Hero-only model contract: render exactly one CinemaModel inside the home section; replace every other model use (including SceneStory visual slots) with chapter-specific local photographs or original illustrations. Keep the approved hero asset.")
         return issues
 
     def remove_model(self,key):
@@ -320,8 +325,10 @@ class SiteStore:
             "src/components/HeroObjectStage.vue": Path(__file__).with_name("HeroObjectStage.vue").read_text(encoding="utf-8"),
             "src/components/AboutMetrics.vue": Path(__file__).with_name("AboutMetrics.vue").read_text(encoding="utf-8"),
             "README.md": "# TrackNode OpenHands source\nUntrusted AI-generated source. Inspect it and build only in an isolated, credential-free environment. No build or visual verification has been performed.\n",
-            "tracknode-agent.json": json.dumps({"engine":"openhands-sdk","model":model,"build_verified":False,"visual_verified":False,"checkpoint":checkpoint,"scene_engine":1 if self.scene_required else 0,"required_model":self.required_model,"hero_preset":self.hero_preset,"review_origin":self.review_origin if self.self_review else None,"profile":profile,"files":sorted(self.files),"rejected_models":sorted(self.models.rejected) if self.models else []},indent=2),
+            "tracknode-agent.json": json.dumps({"engine":"openhands-sdk","model":model,"build_verified":False,"visual_verified":False,"checkpoint":checkpoint,"scene_engine":1 if self.scene_required else 0,"required_model":self.required_model,"hero_only_model":self.hero_only_model,"hero_preset":self.hero_preset,"review_origin":self.review_origin if self.self_review else None,"profile":profile,"files":sorted(self.files),"rejected_models":sorted(self.models.rejected) if self.models else []},indent=2),
         }
+        if self.hero_only_model:
+            trusted["public/tn-model-placement-contract.json"]=json.dumps({"version":1,"section":"home","count":1})
         if self.contacts:
             entries=[]
             labels={"phone":"Телефон","email":"Email","address":"Адрес","telegram":"Telegram","vk":"ВКонтакте","whatsapp":"WhatsApp","website":"Сайт"}

@@ -9,8 +9,9 @@ REQUIRED_SECTIONS = ("home", "about", "services", "benefits", "contacts")
 
 class _VueStructure(HTMLParser):
     """Bounded template structure reader used for component placement checks."""
-    def __init__(self):
+    def __init__(self, semantic_only=False):
         super().__init__(convert_charrefs=False)
+        self.semantic_only=semantic_only
         self.stack=[]
         self.uses=[]
         self.sections=[]
@@ -19,7 +20,7 @@ class _VueStructure(HTMLParser):
         attrs=dict(attrs)
         parent=self.stack[-1] if self.stack else None
         active=parent[1] if parent else None
-        marker=attrs.get("data-tn-section") or attrs.get("data-tn-scene")
+        marker=attrs.get("data-tn-section") or (None if self.semantic_only else attrs.get("data-tn-scene"))
         if marker and tag not in ("script","style"):
             active=marker
             self.sections.append(marker)
@@ -41,14 +42,14 @@ class _VueStructure(HTMLParser):
                 return
 
 
-def scene_component_locations(files, targets, allowed_sections):
+def scene_component_locations(files, targets, allowed_sections, *, semantic_only=False):
     """Resolve local Vue imports and report trusted scene component placement."""
     imports={}
     parsed={}
     for path,source in files.items():
         if not path.startswith("src/") or not path.endswith(".vue"):
             continue
-        parser=_VueStructure()
+        parser=_VueStructure(semantic_only=semantic_only)
         try:
             parser.feed(source); parser.close()
         except Exception:
@@ -63,10 +64,10 @@ def scene_component_locations(files, targets, allowed_sections):
         parser=parsed[path]
         for name,active in parser.uses:
             current=active or inherited
-            target=next((item for item in targets if item.lower()==name.lower()),None)
+            child=next((value for key,value in imports.get(path,{}).items() if key.lower()==name.lower()),None)
+            target=next((item for item in targets if item.lower()==name.lower() or (semantic_only and child=="src/components/"+item+".vue")),None)
             if target:
                 result.append({"component":target,"file":path,"section":current,"valid":current in allowed_sections})
-            child=next((value for key,value in imports.get(path,{}).items() if key.lower()==name.lower()),None)
             if child:
                 walk(child,current,trail+(path,))
     if "src/App.vue" in parsed:

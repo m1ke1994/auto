@@ -270,5 +270,33 @@ const options = { scrub: true }
                 self.assertIn("frame.src=mapUrl",runtime)
                 self.assertEqual([e["key"] for e in json.loads(z.read("public/tn-contact-contract.json"))],["address"])
 
+    def test_new_model_contract_rejects_repeated_model_in_story(self):
+        from models3d import ModelLibrary
+        store=SiteStore(models=ModelLibrary())
+        model_path="tn-models/perfume/model.gltf"
+        store.models.credits["perfume"]={"path":model_path}
+        store.hero_only_model=True
+        model='<CinemaModel model-path="'+model_path+'" />'
+        hero='<section id="home" data-tn-section="home"><div data-tn-scene="reveal">'+model+'</div></section>'
+        story='<section id="process" data-tn-section="process"><SceneStory :chapters="chapters"><template #visual>'+model+'</template></SceneStory></section>'
+        store.write("src/App.vue","<template><main>"+hero+story+"</main></template>")
+        self.assertTrue(any("Hero-only model contract" in x for x in store.model_issues()))
+        store.write("src/App.vue","<template><main>"+hero+story.replace(model,'<img :src="item.image" alt="" />')+"</main></template>")
+        self.assertEqual(store.model_issues(),[])
+        store.write("src/App.vue","<template><main>"+story+"</main></template>")
+        self.assertTrue(any("Hero-only model contract" in x for x in store.model_issues()))
+        store.hero_only_model=False
+        self.assertEqual(store.model_issues(),[])
+
+    def test_model_placement_follows_nested_import_alias(self):
+        from quality import scene_component_locations
+        files={
+            "src/App.vue":'<script setup>import Process from "./components/Process.vue"</script><template><main><section data-tn-section="home"><CinemaModel /></section><section data-tn-section="process"><Process /></section></main></template>',
+            "src/components/Process.vue":'<script setup>import Bottle from "./CinemaModel.vue"</script><template><div><Bottle /></div></template>',
+        }
+        rows=scene_component_locations(files,{"CinemaModel"},{"home"},semantic_only=True)
+        self.assertEqual([x["section"] for x in rows],["home","process"])
+        self.assertEqual([x["valid"] for x in rows],[True,False])
+
 if __name__=="__main__":
     unittest.main()

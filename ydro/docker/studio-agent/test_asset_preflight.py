@@ -1,5 +1,5 @@
 import unittest
-from asset_preflight import choose_review, validate_plan, thumbnail_url, rank_previews, canonical_candidates, expanded_queries, normalize_queries
+from asset_preflight import asset_min_score, choose_review, validate_plan, thumbnail_url, rank_previews, canonical_candidates, expanded_queries, normalize_queries
 from art_direction import classify_hero_subject, cinematic_direction
 class PreflightTests(unittest.TestCase):
     def test_cinematic_subject_classification_and_direction(self):
@@ -203,3 +203,58 @@ class PreflightTests(unittest.TestCase):
         self.assertEqual(choose_review({"reviews":reviews},names)["candidate"],"candidate-2")
         reviews[1]["score"]=64
         self.assertIsNone(choose_review({"reviews":reviews},names))
+
+    def test_realistic_quality_floor_and_semantic_perfume_search(self):
+        plan={"style":"realistic"}
+        self.assertEqual(asset_min_score(plan),75)
+        self.assertEqual(asset_min_score({"style":"stylized"}),65)
+        reviews={"reviews":[{"candidate":"candidate-1","score":74,"critical":False,"reason":"Flat materials","yaw":45}]}
+        self.assertIsNone(choose_review(reviews,["candidate-1"],asset_min_score(plan)))
+        reviews["reviews"][0]["score"]=75
+        self.assertIsNotNone(choose_review(reviews,["candidate-1"],asset_min_score(plan)))
+        queries=expanded_queries("glass perfume bottle",["perfume"])
+        self.assertEqual(len(queries),6)
+        self.assertTrue(all(any(x in q.lower() for x in ("perfume","fragrance","cologne")) for q in queries))
+
+    def test_realistic_selection_rejects_noncritical_74_and_accepts_75(self):
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        import asset_preflight as preflight
+        with tempfile.TemporaryDirectory() as tmp, patch.object(preflight,"ROOT",Path(tmp)):
+            plan={"subject":"glass perfume bottle","style":"realistic","mode":"product","required":True,"use_model":True}
+            preflight.dump("plan.json",plan)
+            preflight.dump("candidates.json",[{"folder":"candidate-1","id":"a","path":"tn-models/perfume/model.gltf"}])
+            folder=Path(tmp)/"candidate-1"
+            folder.mkdir()
+            (folder/"render-ok.json").write_text("{}")
+            for yaw in preflight.ANGLES:
+                (folder/f"view-{yaw}.png").touch()
+            review={"reviews":[{"candidate":"candidate-1","score":74,"critical":False,"reason":"Weak materials","yaw":45}]}
+            with patch.object(preflight,"image_url",return_value="data:image/jpeg;base64,example"), patch.object(preflight,"flash",return_value=review):
+                self.assertEqual(preflight.select(),2)
+                self.assertEqual(preflight.load("selection.json")["min_visual_score"],75)
+                self.assertIsNone(preflight.load("selection.json")["selected"])
+                review["reviews"][0]["score"]=75
+                self.assertEqual(preflight.select(),0)
+                self.assertEqual(preflight.load("selection.json")["selected"]["visual_score"],75)
+                review["reviews"][0]["critical"]=True
+                self.assertEqual(preflight.select(),2)
+
+    def test_bounded_import_backfills_rejected_downloads(self):
+        import argparse
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        import asset_preflight as preflight
+        with tempfile.TemporaryDirectory() as tmp, patch.object(preflight,"ROOT",Path(tmp)):
+            args=argparse.Namespace(brief="A luxury perfume landing",exclude_model_id=[],asset_query=["perfume bottle","fragrance bottle"],asset_subject="glass perfume bottle",hero="auto",profile="cinema",style="realistic",require_model=True)
+            shortlist=[{"id":str(i),"name":"Bottle","metadata_score":85} for i in range(6)]
+            with patch.object(preflight,"SketchfabLibrary") as sketch_cls, patch.object(preflight,"screen_catalog",return_value=shortlist), patch.object(preflight,"candidate_zip"):
+                sketch=sketch_cls.return_value
+                sketch.enabled=True
+                sketch.search.return_value=[]
+                sketch.save.side_effect=[ValueError("Too many model dependencies"),ValueError("Model too large")]+[{"path":"tn-models/bottle/model.gltf"} for _ in range(4)]
+                preflight.prepare(args)
+                self.assertEqual(sketch.save.call_count,6)
+                self.assertEqual(len(preflight.load("candidates.json")),4)

@@ -14,6 +14,7 @@ const report = { profile: process.argv[2] || 'cinema', checks: [], artistic_qual
 const modelDirs=await readdir(resolve(root,'tn-models')).catch(()=>[]);
 const expectedModels=modelDirs.map(dir=>'tn-models/'+dir+'/model.gltf');
 report.expectedModels=expectedModels;
+const modelPlacementContract=await readFile(resolve(root,'tn-model-placement-contract.json'),'utf8').then(JSON.parse).catch(()=>null);
 const sceneContract=await readFile(resolve(root,'tn-scene-contract.json'),'utf8').then(JSON.parse).catch(()=>null);
 report.sceneEngine=sceneContract?.version||0;
 const carouselContract=await readFile(resolve(root,'tn-carousel-contract.json'),'utf8').then(JSON.parse).catch(()=>null);
@@ -90,7 +91,7 @@ try {
         }).sort((a,b)=>b.excess-a.excess).slice(0,12):[];
         return {actual,scale,top:rect?.top??null,width:rect?.width??0,viewport:innerWidth,layers,horizontalOverflow,overflowCandidates};
       });
-      const models=await page.locator('[data-tn-model]').evaluateAll(nodes=>nodes.map((n,index)=>({index,path:n.dataset.tnModel,state:n.dataset.tnModelState,frames:Number(n.dataset.tnFrames||0),pose:n.dataset.tnCameraPose||'',motionPose:n.dataset.tnModelMotionPose||n.dataset.tnCameraPose||'',nativeMotion:!!n.dataset.tnModelMotionPose,preset:n.dataset.tnMotionPreset||'custom',progress:Number(n.dataset.tnCameraProgress||0),canvas:!!n.querySelector('canvas')})));
+      const models=await page.locator('[data-tn-model]').evaluateAll(nodes=>nodes.map((n,index)=>({index,path:n.dataset.tnModel,section:n.closest('section[data-tn-section]')?.dataset.tnSection||null,state:n.dataset.tnModelState,frames:Number(n.dataset.tnFrames||0),pose:n.dataset.tnCameraPose||'',motionPose:n.dataset.tnModelMotionPose||n.dataset.tnCameraPose||'',nativeMotion:!!n.dataset.tnModelMotionPose,preset:n.dataset.tnMotionPreset||'custom',progress:Number(n.dataset.tnCameraProgress||0),canvas:!!n.querySelector('canvas')})));
       steps.push({...state,models});
       await capture(page,name+'-'+Math.round(fraction*100)+'.png');
     }
@@ -564,6 +565,12 @@ try {
     checks.serviceCards=distinctServiceCards>=3;
     if(aboutMetrics.present) checks.aboutMetrics=aboutMetrics.count>0&&aboutMetrics.complete&&aboutMetrics.values.every(Boolean);
     if(report.profile==='cinema'||storyVisualLayouts.length) checks.storyVisuals=storyVisualLayouts.length>0&&storyVisualLayouts.every(x=>x.ok);
+    if(modelPlacementContract?.version===1){
+      // Check every scroll sample, not just visible canvases. Hidden duplicate
+      // instances also consume WebGL resources and violate the new contract.
+      const currentModels=await page.locator('[data-tn-model]').evaluateAll(nodes=>nodes.map(n=>({path:n.dataset.tnModel,section:n.closest('section[data-tn-section]')?.dataset.tnSection||null})));
+      checks.heroModelPlacement=expectedModels.length===1&&[...steps.map(x=>x.models),currentModels].every(models=>models.length===1&&models[0].section==='home'&&models[0].path===expectedModels[0]);
+    }
     if(expectedModels.length && report.profile==='cinema') checks.heroImportedModel=sections.some(x=>x.id==='home'&&x.heroModel);
     if(expectedModels.length){
       const observed=[...steps.flatMap(x=>x.models),...sectionModelSamples,...targeted];
