@@ -2,6 +2,7 @@
 import io
 import json
 import re
+import time
 from urllib.parse import urlsplit
 import requests
 from PIL import Image, ImageOps
@@ -134,3 +135,77 @@ class MediaLibrary:
             self.credits[path]=old_credit
             self.downloads=len(self.credits)
             raise
+
+
+def photo_queries(subject):
+    """Bounded topic searches; stock imagery illustrates a subject, not a specific client product."""
+    subject=" ".join(str(subject).split())[:110]
+    if not subject:
+        return []
+    if re.search(r"\b(?:sports car|supercar|automobile|car|coupe|roadster|vehicle)\b",subject,re.I):
+        return ["sports car exterior automotive photography", "sports car interior steering wheel", "sports car headlight wheel detail"]
+    cleaned=re.sub(r"\b(?:isolated|realistic|photorealistic|premium|3d|model)\b","",subject,flags=re.I)
+    cleaned=" ".join(cleaned.split()).strip(" ,.-") or subject
+    return [cleaned, (cleaned+" detail")[:160], (cleaned+" editorial photography")[:160]]
+
+
+def prepare_editorial_photos(library, subject, *, target=9, budget_seconds=60):
+    """Prefetch before the LLM writes code; no LLM calls.
+    Keep provider bounds, credits, and deduplication. Failed search/download
+    is a visible warning rather than a generation crash.
+    """
+    if not library.enabled:
+        print("PHOTO_PREFLIGHT_UNAVAILABLE: Pexels key missing",flush=True)
+        return list(library.credits.values())
+    queries=photo_queries(subject)
+    if not queries:
+        return list(library.credits.values())
+    target=max(0,min(MAX_PHOTOS,int(target)))
+    deadline=time.monotonic()+budget_seconds
+    attempted=set()
+    failures=0
+    for query in queries:
+        if len(library.credits)>=target or time.monotonic()>=deadline or failures>=3:
+            break
+        print("PHOTO_PREFLIGHT_SEARCH: "+query,flush=True)
+        try:
+            candidates=library.search(query)
+        except ValueError as exc:
+            print("PHOTO_PREFLIGHT_WARNING: "+str(exc),flush=True)
+            failures+=1
+            continue
+        words=set(re.findall(r"[a-z]{3,}",query.lower()))-{"photography","editorial","detail","exterior"}
+        def rank(photo):
+            alt=str(photo.get("alt","")).lower()
+            terms=set(re.findall(r"[a-z]{3,}",alt))
+            width=photo.get("width")
+            return (len(words&terms),bool(alt),type(width) is int and width>=900)
+        candidates=sorted(candidates,key=rank,reverse=True)
+        saved=0
+        for photo in candidates:
+            if len(library.credits)>=target or saved>=3 or failures>=3 or time.monotonic()>=deadline:
+                break
+            pid=photo["id"]
+            if pid in attempted or f"src/media/pexels-{pid}.webp" in library.credits:
+                continue
+            if queries[0].startswith("sports car") and not re.search(r"\b(?:car|cars|automotive|vehicle|vehicles|supercar|coupe|porsche|ferrari|lamborghini|mustang|bmw|mercedes|audi|corvette|mclaren|steering|headlight)\b",str(photo.get("alt","")),re.I):
+                continue
+            attempted.add(pid)
+            try:
+                asset=library.save(pid)
+                saved+=1
+                print("PHOTO_PREFLIGHT_SAVED: "+asset["path"],flush=True)
+            except ValueError as exc:
+                failures+=1
+                print("PHOTO_PREFLIGHT_WARNING: "+str(exc),flush=True)
+    print(f"PHOTO_PREFLIGHT_READY: {len(library.credits)} credited photographs; requested={target}",flush=True)
+    return list(library.credits.values())
+
+
+def referenced_photos(credits, files):
+    """Count distinct credited photo filenames referenced by Vue/JS/CSS.
+    This is a source contract, not proof of actual rendering or aesthetic quality.
+    """
+    source="\n".join(v for k,v in files.items() if k.endswith((".vue",".js",".ts",".css")))
+    names=set(re.findall(r"(?<![A-Za-z0-9_-])pexels-[0-9]{1,15}\.webp(?![A-Za-z0-9_.-])",source))
+    return {path for path in credits if path.rsplit("/",1)[-1] in names}

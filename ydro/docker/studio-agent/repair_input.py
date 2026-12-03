@@ -70,6 +70,9 @@ def restore(store,path,*,allow_checkpoint=False,model_only=False):
             hero_only_model=info.get("hero_only_model",False)
             require(type(hero_only_model) is bool,"Invalid hero-only model flag.")
             store.hero_only_model=hero_only_model
+            minimum=info.get("photo_minimum",0)
+            require(type(minimum) is int and 0<=minimum<=MAX_PHOTOS,"Invalid photo coverage contract.")
+            store.photo_minimum=minimum
             store.set_contacts(metadata("CONTACTS.json",{}))
             preset=info.get("hero_preset")
             require(preset is None or isinstance(preset,str) and preset in ("serum","jar","tube","perfume","cup","vase","watch","ring","microphone"),"Invalid hero preset.")

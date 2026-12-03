@@ -39,6 +39,7 @@ class SiteStore:
         self.pages = []
         self.required_model = False
         self.hero_only_model = False
+        self.photo_minimum = 0
 
     def set_pages(self, raw):
         self.pages = validate_pages(raw)
@@ -230,6 +231,11 @@ class SiteStore:
             elif re.search(r"<CinemaModel\b",files.get("src/App.vue","")) and not re.search(r"""model-role\s*=\s*['"]accent['"]""",files.get("src/App.vue","")):
                 compiler_issues.append("Hero compiler: the primary model must belong to one unique, non-nested static home section.")
         issues=quality_issues(files,profile,compiled_caption_count=caption_count)+self.model_issues()+self.scene_issues()+self.page_issues()+self.commercial_issues()+compiler_issues
+        if self.photo_minimum:
+            from media import referenced_photos
+            used=referenced_photos(self.media.credits if self.media else {},files)
+            if len(used)<self.photo_minimum:
+                issues.append(f"Photographic coverage: use at least {self.photo_minimum} distinct prepared local photographs in the actual page; found {len(used)}. List saved assets, import them and bind to SceneStory chapters, SceneCarousel items and editorial sections. Do not substitute repeated SVG outlines.")
         try:
             self.validate()
         except ValueError as exc:
@@ -355,7 +361,7 @@ class SiteStore:
             "src/components/HeroObjectStage.vue": Path(__file__).with_name("HeroObjectStage.vue").read_text(encoding="utf-8"),
             "src/components/AboutMetrics.vue": Path(__file__).with_name("AboutMetrics.vue").read_text(encoding="utf-8"),
             "README.md": "# TrackNode OpenHands source\nUntrusted AI-generated source. Inspect it and build only in an isolated, credential-free environment. No build or visual verification has been performed.\n",
-            "tracknode-agent.json": json.dumps({"engine":"openhands-sdk","model":model,"build_verified":False,"visual_verified":False,"checkpoint":checkpoint,"scene_engine":1 if self.scene_required else 0,"commercial_contract":1 if self.commercial_contract else 0,"required_model":self.required_model,"hero_only_model":self.hero_only_model,"hero_preset":self.hero_preset,"review_origin":self.review_origin if self.self_review else None,"profile":profile,"files":sorted(self.files),"rejected_models":sorted(self.models.rejected) if self.models else []},indent=2),
+            "tracknode-agent.json": json.dumps({"engine":"openhands-sdk","model":model,"build_verified":False,"visual_verified":False,"checkpoint":checkpoint,"scene_engine":1 if self.scene_required else 0,"commercial_contract":1 if self.commercial_contract else 0,"required_model":self.required_model,"hero_only_model":self.hero_only_model,"photo_minimum":self.photo_minimum,"hero_preset":self.hero_preset,"review_origin":self.review_origin if self.self_review else None,"profile":profile,"files":sorted(self.files),"rejected_models":sorted(self.models.rejected) if self.models else []},indent=2),
         }
         if self.hero_only_model:
             trusted["public/tn-model-placement-contract.json"]=json.dumps({"version":1,"section":"home","count":1})

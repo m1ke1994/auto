@@ -82,3 +82,44 @@ class MediaTests(unittest.TestCase):
             lib.search("forest")
         with self.assertRaises(ValueError):
             lib.save(123)
+
+
+    def test_prefetch_deduplicates_and_prefers_automotive_photos(self):
+        from media import prepare_editorial_photos, referenced_photos
+        lib=MediaLibrary("test")
+        calls=[]
+        def search(query):
+            calls.append(query)
+            offset=100*len(calls)
+            return [{"id":1,"alt":"A flower","width":1200}]+[
+                {"id":offset+i,"alt":"Sports car exterior","width":1200}
+                for i in range(1,5)]
+        def save(pid):
+            path=f"src/media/pexels-{pid}.webp"
+            lib.credits[path]={"id":pid,"path":path}
+            return lib.credits[path]
+        with patch.object(lib,"search",side_effect=search),patch.object(lib,"save",side_effect=save):
+            photos=prepare_editorial_photos(lib,"isolated realistic sports car concept coupe")
+        self.assertEqual(len(photos),9)
+        self.assertEqual(len(calls),3)
+        self.assertNotIn("src/media/pexels-1.webp",lib.credits)
+        files={"src/App.vue":"import photo from './media/pexels-101.webp'; import other from './media/pexels-201.webp'"}
+        self.assertEqual(referenced_photos(lib.credits,files),{"src/media/pexels-101.webp","src/media/pexels-201.webp"})
+
+    def test_photo_prefetch_failure_is_bounded_and_nonfatal(self):
+        from media import prepare_editorial_photos
+        lib=MediaLibrary("test")
+        with patch.object(lib,"search",side_effect=ValueError("provider unavailable")) as search:
+            self.assertEqual(prepare_editorial_photos(lib,"sports car"),[])
+            self.assertEqual(search.call_count,3)
+        self.assertEqual(prepare_editorial_photos(MediaLibrary(""),"sports car"),[])
+
+    def test_photo_source_contract_reports_missing_imports(self):
+        lib=MediaLibrary("test")
+        lib.credits={"src/media/pexels-123.webp":{"id":123},"src/media/pexels-456.webp":{"id":456}}
+        store=SiteStore(lib)
+        store.photo_minimum=2
+        store.files={"src/App.vue":"<template><main>Site</main></template>","src/style.css":"body{color:red}"}
+        self.assertTrue(any("Photographic coverage:" in x for x in store.source_issues("standard")))
+        store.files["src/App.vue"]+="\n<script setup>import a from './media/pexels-123.webp';import b from './media/pexels-456.webp'</script>"
+        self.assertFalse(any("Photographic coverage:" in x for x in store.source_issues("standard")))
