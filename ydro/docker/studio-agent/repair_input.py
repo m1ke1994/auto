@@ -295,11 +295,39 @@ def technical_notes(path):
         if tablet is not None:
             raw_tablet=d["tabletFilm"]
             tablet["overflowCandidates"]=[compact_record(c,("tag","id","className","section","left","right","width","minWidth","whiteSpace","excess")) for c in (raw_tablet.get("overflowCandidates") or [])[:5] if isinstance(c,dict)]
+        # Retain small, actionable scene failures even when a large film report
+        # must be compacted before it reaches the technical repair agent.
+        scene_failures={}
+        raw_scenes=d.get("sceneDiagnostics")
+        if isinstance(raw_scenes,dict):
+            for kind in ("carousels","stories"):
+                rows=raw_scenes.get(kind)
+                compact=[]
+                if isinstance(rows,list):
+                    for row in rows:
+                        if not isinstance(row,dict) or row.get("ok") is not False:
+                            continue
+                        entry=compact_record(row,("index","stage","reason","runtime","count"))
+                        if isinstance(entry.get("reason"),str):
+                            entry["reason"]=entry["reason"][:240]
+                        for key in ("before","after","afterButton","first","last"):
+                            state=row.get(key)
+                            if isinstance(state,dict):
+                                item=compact_record(state,("active","scrollLeft","maxScroll","scrollY","section"))
+                                for field in ("slideCenters","centers"):
+                                    if isinstance(state.get(field),list):
+                                        item[field]=[x for x in state[field][:12] if type(x) in (int,float)]
+                                entry[key]=item
+                        compact.append(entry)
+                        if len(compact)>=3:
+                            break
+                if compact:
+                    scene_failures[kind]=compact
         detail={"name":name,"failed":failed,"pageFailures":bounded_page_failures(audit,d,checks),"navigation":navigation,"overflow":overflow,
                 "errors":d.get("errors",[]),"missing":d.get("missing",[]),
                 "heroFraming":d.get("heroFraming",[]),
                 "overflowCandidates":[{"fraction":step.get("actual"),"overflow":step.get("horizontalOverflow"),"elements": [compact_record(c,("tag","id","className","left","right","width","position","minWidth","whiteSpace","transform","excess")) for c in step.get("overflowCandidates",[])[:5] if isinstance(c,dict)]} for step in d.get("steps",[])[:5] if isinstance(step,dict) and step.get("overflowCandidates")],
-                "sections":d.get("sections",[]),"diagnostics":d.get("diagnostics",[]),"sceneDiagnostics":d.get("sceneDiagnostics",{}),
+                "sections":d.get("sections",[]),"diagnostics":d.get("diagnostics",[]),"sceneDiagnostics":d.get("sceneDiagnostics",{}),"sceneFailures":scene_failures,
                 "film":compact_record(d.get("film"),("enabled","pinned","compact","smooth","stableCamera","product")),
                 "filmSamples":film_samples,
                 "filmRelease":compact_record(d.get("filmRelease"),("top","bottom","viewport")),
@@ -313,12 +341,12 @@ def technical_notes(path):
     serialized=json.dumps(payload,ensure_ascii=False,separators=(",",":"))
     if len(serialized)>18000:
         payload["devices"]=[{k:d[k] for k in (
-            "name","failed","pageFailures","navigation","overflow","overflowCandidates","filmSamples","filmRelease","shortFilm","tabletFilm","sections"
+            "name","failed","pageFailures","navigation","overflow","overflowCandidates","filmSamples","filmRelease","shortFilm","tabletFilm","sections","sceneFailures"
         )} for d in notes]
         serialized=json.dumps(payload,ensure_ascii=False,separators=(",",":"))
     if len(serialized)>18000:
         payload["devices"]=[{"name":d["name"],"failed":d["failed"],"navigation":d["navigation"],
-            "tabletFilm":d["tabletFilm"],
+            "tabletFilm":d["tabletFilm"],"sceneFailures":d["sceneFailures"],
             "sections":[s for s in d["sections"] if isinstance(s,dict) and not (s.get("exists") and s.get("visible") and s.get("reachable") and s.get("heading") and s.get("textLength",0)>=45)][:16],
             "overflow":d["overflow"],"overflowCandidates":[{"overflow":step["overflow"],"elements":step["elements"][:2]} for step in d["overflowCandidates"][:2]],
             "pageFailures":[{"file":p["file"],"failed":p["failed"]} for p in d["pageFailures"]],

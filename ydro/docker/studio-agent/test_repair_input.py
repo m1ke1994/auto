@@ -272,3 +272,19 @@ class RepairTests(unittest.TestCase):
             self.assertEqual(notes["tabletFilm"]["viewportWidth"],834)
             self.assertEqual(notes["tabletFilm"]["overflowCandidates"][0]["section"],"contacts")
             self.assertEqual(notes["sections"][0]["id"],"reviews")
+
+
+    def test_scene_failure_diagnostics_survive_compaction(self):
+        report={"kind":"tracknode-technical-failure","stage":"audit","audit":{"passed":False,"checks":[
+            {"name":"desktop","checks":{"carouselControls":False,"carouselRuntime":False,"storyProgress":False},
+             "diagnostics":[{"reason":"x"*24000}],
+             "sceneDiagnostics":{"carousels":[{"index":0,"ok":False,"stage":"button-result","reason":"Timeout","after":{"active":0,"scrollLeft":0,"section":"gallery","slideCenters":[0,651]}}],
+                                 "stories":[{"index":0,"ok":False,"stage":"last","after":{"active":0,"section":"projects","centers":[-400,0]}}]}},
+            {"name":"mobile","checks":{"carouselControls":True,"carouselRuntime":True,"storyProgress":True}}]}}
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)/"failure.json"
+            p.write_text(json.dumps(report),encoding="utf-8")
+            notes=json.loads(technical_notes(p))["devices"][0]
+            self.assertEqual(notes["sceneFailures"]["carousels"][0]["after"]["section"],"gallery")
+            self.assertEqual(notes["sceneFailures"]["stories"][0]["stage"],"last")
+            self.assertEqual(notes["sceneFailures"]["carousels"][0]["after"]["slideCenters"],[0,651])
