@@ -133,7 +133,7 @@ class _SafeTemplateRepair(_DuplicateAttributes):
         self.edits=[]
         self.sections=[]
         self.active=[]
-    def offset(self):
+    def source_offset(self):
         line,col=self.getpos()
         return self.offsets[line-1]+col
     def check(self, tag):
@@ -157,7 +157,7 @@ class _SafeTemplateRepair(_DuplicateAttributes):
                 keep=next((m for m in motion if m.group(2) is not None),motion[0])
                 for m in motion:
                     if m is not keep:
-                        self.edits.append((self.offset()+m.start(),self.offset()+m.end(),""))
+                        self.edits.append((self.source_offset()+m.start(),self.source_offset()+m.end(),""))
         attrs=dict(self._attrs)
         if tag=="section":
             key=attrs.get("data-tn-section")
@@ -172,10 +172,10 @@ class _SafeTemplateRepair(_DuplicateAttributes):
             if tag=="p" and "kicker" in (attrs.get("class") or "").split() and row["kicker"] is None:
                 # Promote only existing plain, visible label text, not Vue
                 # expressions or invented testimonials. Preserve its attributes.
-                tail=self.source[self.offset()+len(raw):]
+                tail=self.source[self.source_offset()+len(raw):]
                 m=re.match(r"([^<>{}]{3,100})</p\s*>",tail,re.I)
                 if m and m.group(1).strip() and not any(k in attrs for k in ("v-if","v-show","hidden","aria-hidden")):
-                    row["kicker"]=(self.offset(),self.offset()+len(raw)+m.end())
+                    row["kicker"]=(self.source_offset(),self.source_offset()+len(raw)+m.end())
     def handle_starttag(self, tag, attrs):
         self._attrs=attrs
         super().handle_starttag(tag,attrs)
