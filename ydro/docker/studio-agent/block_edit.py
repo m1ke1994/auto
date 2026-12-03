@@ -230,6 +230,7 @@ def protected_contract(markup):
                 links[(tag,key,value)]+=1
         protected=(tag=="cinemamodel" or "data-tn-film-caption" in attrs
                    or "data-tn-film-background-layer" in attrs
+                   or "data-tn-film-atmosphere" in attrs
                    or any(key.startswith("data-tn-contact") for key in attrs)
                    or str(attrs.get("href") or "").startswith(("tel:","mailto:")))
         if protected:
@@ -544,6 +545,42 @@ FILM_CSS="""
     position:relative !important; inset:auto !important; grid-area:auto !important; opacity:1 !important; transform:none !important; will-change:auto;
   }
 }
+/* Editorial depth inside the existing screen. */
+#home[data-tn-film-experience="1"] > .tn-film-screen > .tn-film-atmosphere {
+  position:absolute !important; inset:0 !important; z-index:-1 !important; overflow:hidden !important;
+  pointer-events:none !important; isolation:isolate; color:var(--tn-exp-accent,#d6b48a);
+  background:radial-gradient(ellipse at 50% 45%,color-mix(in srgb,currentColor 10%,var(--tn-bg,#08080a)),var(--tn-bg,#08080a) 78%);
+}
+#home[data-tn-film-experience="1"] .tn-film-atmosphere > * {
+  position:absolute; pointer-events:none; margin:0; box-sizing:border-box;
+}
+#home[data-tn-film-experience="1"] .tn-exp-glow {
+  inset:0; opacity:var(--tn-exp-glow,.24);
+  background:radial-gradient(ellipse at var(--tn-exp-x,50%) var(--tn-exp-y,42%),color-mix(in srgb,currentColor 48%,transparent),transparent 62%);
+}
+#home[data-tn-film-experience="1"] .tn-exp-word {
+  inset:0; display:grid; place-items:center; overflow:hidden; padding:0 3vw;
+  font-size:clamp(2rem,13vw,14rem); font-weight:800; letter-spacing:-.055em; line-height:.9;
+  text-align:center; text-wrap:balance; overflow-wrap:anywhere; opacity:var(--tn-exp-word,.35);
+  transform:translateX(var(--tn-exp-drift,0%));
+}
+#home[data-tn-film-experience="1"] .tn-exp-halo {
+  left:50%; top:48%; width:min(64vw,64svh); aspect-ratio:1; border-radius:50%;
+  border:1px solid currentColor; box-shadow:0 0 42px color-mix(in srgb,currentColor 25%,transparent);
+  transform:translate(-50%,-50%); opacity:var(--tn-exp-halo,0);
+}
+#home[data-tn-film-experience="1"] .tn-exp-edge {
+  inset:0; opacity:var(--tn-exp-fade,.08);
+  background:linear-gradient(180deg,transparent 58%,var(--tn-bg,#08080a) 100%);
+}
+@media(max-width:760px){
+  #home[data-tn-film-experience="1"] .tn-exp-word {font-size:clamp(2rem,17vw,5rem);opacity:calc(var(--tn-exp-word,.35)*.65);}
+  #home[data-tn-film-experience="1"] .tn-exp-halo {width:78vw;}
+}
+@media(prefers-reduced-motion:reduce){
+  #home[data-tn-film-experience="1"] .tn-film-atmosphere {display:none !important;}
+}
+#home[data-tn-film-experience="1"][data-tn-film-fallback] .tn-film-atmosphere {display:none !important;}
 /* TN_FILM_V2_END */
 """
 
@@ -631,6 +668,24 @@ def primary_hero_film(sources):
     parsed=FilmMarkup(sources[name][start:end])
     return any(n["tag"]=="cinemamodel" and n["attrs"].get("model-role")!="accent" for n in parsed.nodes)
 
+
+def install_film_atmosphere(markup):
+    """Decorative depth, derived from existing visible copy; safe on recompile."""
+    parsed=FilmMarkup(markup)
+    for node in sorted(parsed.by_class("tn-film-atmosphere"),key=lambda n:n["start"],reverse=True):
+        if node["end"] is None:
+            raise BlockEditError("Invalid atmosphere layer")
+        markup=markup[:node["start"]]+markup[node["end"]:]
+    parsed=FilmMarkup(markup)
+    screen=parsed.by_class("tn-film-screen")[0]
+    copy=parsed.by_class("hero-content")[0]
+    title=re.search(r"<h1\b[^>]*>(.*?)</h1>",markup[copy["start"]:copy["end"]],re.S|re.I)
+    word=" ".join(unescape(re.sub(r"<[^>]+>"," ",title.group(1))).split()) if title else ""
+    if "{{" in word or "}}" in word or len(word)>24: word=""
+    word=escape(word).replace("{","&#123;").replace("}","&#125;")
+    overlay='<div class="tn-film-atmosphere" data-tn-film-atmosphere aria-hidden="true"><div class="tn-exp-glow"></div><div class="tn-exp-word">'+word+'</div><div class="tn-exp-halo"></div><div class="tn-exp-edge"></div></div>'
+    offset=screen["open_end"]
+    return markup[:offset]+overlay+markup[offset:]
 
 def normalize_film_markup(markup):
     parsed=FilmMarkup(markup)
@@ -778,13 +833,14 @@ def apply_hero_film(files, overrides=None):
     turn=0 if options.get("motion")=="still" else HERO_DIRECTIONS[direction][0]
     speed=options.get("speed","balanced")
     lighting=options.get("lighting","auto")
-    opening_text=re.sub(r'\s+data-tn-film-(?:composition|direction|speed|lighting|pointer)="[^"]+"',"",opening_text)
+    opening_text=re.sub(r'\s+data-tn-film-(?:composition|direction|speed|lighting|pointer|experience)="[^"]+"',"",opening_text)
     composition=' data-tn-film-composition="product"' if direction=="compact-product" else ''
-    opening_text=opening_text[:-1]+f' data-tn-film-turn="{turn}" data-tn-film-pace="compact" data-tn-film-engine="smooth" data-tn-film-camera="stable" data-tn-film-direction="{direction}" data-tn-film-speed="{speed}" data-tn-film-lighting="{lighting}" data-tn-film-pointer="1"{composition}>'
+    opening_text=opening_text[:-1]+f' data-tn-film-turn="{turn}" data-tn-film-pace="compact" data-tn-film-engine="smooth" data-tn-film-camera="stable" data-tn-film-direction="{direction}" data-tn-film-speed="{speed}" data-tn-film-lighting="{lighting}" data-tn-film-pointer="1" data-tn-film-experience="1"{composition}>'
     markup=normalize_film_markup(opening_text+markup[opening.end():])
     markup=ensure_film_action(markup,sources)
     captions=options.get("captions") or film_caption_copy(markup,storyboard,sources)
     markup=install_film_captions(markup,captions)
+    markup=install_film_atmosphere(markup)
     result=dict(files)
     result[name]=(sources[name][:start]+markup+sources[name][end:]).encode()
     css=result["src/style.css"].decode()
@@ -795,6 +851,7 @@ def apply_hero_film(files, overrides=None):
     meta.update(build_verified=False,visual_verified=False,block_edit="home",hero_film=True,hero_film_version=2,hero_film_background=True,hero_film_turn=turn,hero_film_pace="compact",hero_film_engine="smooth",hero_film_camera="stable")
     meta["hero_film_direction"]=direction
     meta["hero_pointer_runtime"]=1
+    meta["hero_experience_runtime"]=1
     meta["hero_options"]=options
     result["tracknode-agent.json"]=json.dumps(meta,ensure_ascii=False).encode()
     return result

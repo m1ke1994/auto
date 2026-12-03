@@ -5,7 +5,7 @@ import {
   heroFilmProgress, pinnedFilmFrame, centeredViewOffset, smoothScrollProgress,
   scrollFrameElapsed, modelPixelRatio, needsTransformPin, stableFilmCameraTrack,
   filmCameraDistance, filmCameraPose, filmCaptionOpacity, resolvedFilmDirection,
-  clampFilmCompositionShift, filmPointerTarget, easeFilmPointer, filmPointerOrbit,
+  clampFilmCompositionShift, filmPointerTarget, easeFilmPointer, filmPointerOrbit, filmAtmosphere,
 } from './cinematic-motion.js'
 
 test('all presets are bounded, deterministic and genuinely distinct',()=>{
@@ -304,4 +304,17 @@ test('director camera fits stationary and rotating subjects on mobile and deskto
       }
     }
   }
+})
+
+test('editorial atmosphere is bounded, reversible and static with reduced motion',()=>{
+  const poses=Array.from({length:101},(_,i)=>filmAtmosphere(i/100,'compact-product'))
+  assert.deepEqual(poses,Array.from({length:101},(_,i)=>filmAtmosphere((100-i)/100,'compact-product')).reverse())
+  for(const a of poses){
+    assert.ok(Object.values(a).every(Number.isFinite))
+    for(const k of ['glow','word','halo','fade'])assert.ok(a[k]>=0&&a[k]<=1)
+    assert.ok(Math.abs(a.drift)<=7)
+  }
+  assert.ok(poses[50].glow>poses[0].glow)
+  assert.ok(poses[75].halo>poses[0].halo)
+  assert.deepEqual(filmAtmosphere(.9,'compact-product',true),poses[0])
 })

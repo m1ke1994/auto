@@ -273,3 +273,14 @@ export function filmPointerOrbit(points,yaw,pitch,distance,aspect,fov,x,y,direct
   }
   return [0,0]
 }
+
+
+// Reversible editorial atmosphere; no independent animation loop.
+export function filmAtmosphere(progress,direction='universal',reduced=false){
+  const p=reduced?0:clamp(finite(progress,0),0,1)
+  const frames=[[.24,50,42,.35,0,0,.08],[.65,72,43,.23,-7,.16,.03],[.87,40,52,.08,0,.05,.02],[.76,28,40,.28,7,.55,.04],[.42,50,45,.42,0,.10,.34]]
+  const i=Math.min(3,Math.floor(p*4)),t=p*4-i,e=t*t*(3-2*t)
+  const [glow,x,y,word,drift,halo,fade]=frames[i].map((v,j)=>v+(frames[i+1][j]-v)*e)
+  const strength=direction==='large-static'?.65:direction==='organic'?.75:1
+  return {glow:glow*strength,x,y,word,drift,halo:halo*strength,fade,phase:Math.min(4,Math.floor(p*4+.5))}
+}

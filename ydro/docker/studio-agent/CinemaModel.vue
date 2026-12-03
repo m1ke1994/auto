@@ -3,7 +3,7 @@ import { ref, onMounted, onBeforeUnmount } from 'vue'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
-import { MOTION_PRESETS, LIGHTING_PRESETS, presetShots, heroMotionShots, cameraTrackProgress, heroFilmProgress, pinnedFilmFrame, centeredViewOffset, clampFilmCompositionShift, smoothScrollProgress, scrollFrameElapsed, modelPixelRatio, needsTransformPin, stableFilmCameraTrack, filmCameraDistance, filmCameraPose, filmCaptionOpacity, resolvedFilmDirection, filmPointerTarget, easeFilmPointer, filmPointerOrbit } from '../cinematic-motion.js'
+import { MOTION_PRESETS, LIGHTING_PRESETS, presetShots, heroMotionShots, cameraTrackProgress, heroFilmProgress, pinnedFilmFrame, centeredViewOffset, clampFilmCompositionShift, smoothScrollProgress, scrollFrameElapsed, modelPixelRatio, needsTransformPin, stableFilmCameraTrack, filmCameraDistance, filmCameraPose, filmCaptionOpacity, resolvedFilmDirection, filmPointerTarget, easeFilmPointer, filmPointerOrbit, filmAtmosphere } from '../cinematic-motion.js'
 
 const props = defineProps({
   modelPath: { type: String, required: true },
@@ -207,6 +207,13 @@ function renderFrame(timestamp) {
   current=staticFilm||lastRendered===null?targetProgress:smoothScrollProgress(current,targetProgress,elapsed)
   if(fullFilm){
     const displayFrame=pinnedFilmFrame(-current,2,1,filmTurn,filmRoot.dataset.tnFilmPace==='compact')
+    if(filmRoot.dataset.tnFilmExperience==='1'){
+      const a=filmAtmosphere(current,filmDirection,staticFilm)
+      for(const [key,value] of Object.entries(a)){
+        if(key!=='phase')filmStyle('--tn-exp-'+key,value.toFixed(4)+(key==='x'||key==='y'||key==='drift'?'%':''))
+      }
+      filmData('tnExperiencePhase',String(a.phase))
+    }
     for(const key of ['title','description','actions']){
       const value=(staticFilm?1:displayFrame[key]).toFixed(4)
       filmStyle('--tn-film-'+key,value)
@@ -373,6 +380,7 @@ onMounted(async()=>{
     header=document.querySelector('[data-tn-header]')
     if(filmRoot){
       filmScreen=filmRoot.querySelector('.tn-film-screen')
+      if(filmRoot.dataset.tnFilmExperience==='1'&&/^#[0-9a-f]{6}$/i.test(props.accent))filmStyle('--tn-exp-accent',props.accent)
       filmActions=filmRoot.querySelector('.hero-actions')
       filmCaptions=Array.from(filmRoot.querySelectorAll('[data-tn-film-caption]'))
       smoothFilm=Boolean(filmScreen&&filmRoot.dataset.tnFilmEngine==='smooth')
