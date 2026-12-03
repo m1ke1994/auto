@@ -259,3 +259,16 @@ class RepairTests(unittest.TestCase):
             data={"kind":"tracknode-technical-failure","stage":"build","diagnostic":"Vue parse error"}
             save()
             self.assertIn("Vue parse error",technical_notes(p))
+
+
+    def test_tablet_failure_preserves_culprit_and_section(self):
+        report={"kind":"tracknode-technical-failure","stage":"audit","audit":{"passed":False,"checks":[
+            {"name":"desktop","checks":{"tabletFilm":False,"completeSections":False},"tabletFilm":{"overflow":22,"viewportWidth":834,"viewportHeight":1112,"overflowCandidates":[{"tag":"div","className":"contact-panel","section":"contacts","right":856,"excess":22}]},"sections":[{"id":"reviews","exists":True,"visible":True,"heading":False,"reachable":True,"textLength":261}]},
+            {"name":"mobile","checks":{"completeSections":False},"sections":[{"id":"reviews","exists":True,"visible":True,"heading":False,"reachable":True,"textLength":261}]}]}}
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)/"failure.json"
+            p.write_text(json.dumps(report),encoding="utf-8")
+            notes=json.loads(technical_notes(p))["devices"][0]
+            self.assertEqual(notes["tabletFilm"]["viewportWidth"],834)
+            self.assertEqual(notes["tabletFilm"]["overflowCandidates"][0]["section"],"contacts")
+            self.assertEqual(notes["sections"][0]["id"],"reviews")

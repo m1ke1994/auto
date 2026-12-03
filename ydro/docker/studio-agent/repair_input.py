@@ -291,6 +291,10 @@ def technical_notes(path):
                 "menuInteraction":{"tested":interaction.get("tested") is True,"initialExpanded":interaction.get("initialExpanded") if isinstance(interaction.get("initialExpanded"),str) else None,
                     "toggleCount":interaction.get("toggleCount") if type(interaction.get("toggleCount")) is int else None,"closed":nav_snapshot("closed"),"opened":nav_snapshot("opened"),
                     "error":interaction.get("error")[:240] if isinstance(interaction.get("error"),str) else None}}
+        tablet=compact_record(d.get("tabletFilm"),("overflow","clipped","top","width","height","viewportWidth","viewportHeight"))
+        if tablet is not None:
+            raw_tablet=d["tabletFilm"]
+            tablet["overflowCandidates"]=[compact_record(c,("tag","id","className","section","left","right","width","minWidth","whiteSpace","excess")) for c in (raw_tablet.get("overflowCandidates") or [])[:5] if isinstance(c,dict)]
         detail={"name":name,"failed":failed,"pageFailures":bounded_page_failures(audit,d,checks),"navigation":navigation,"overflow":overflow,
                 "errors":d.get("errors",[]),"missing":d.get("missing",[]),
                 "heroFraming":d.get("heroFraming",[]),
@@ -300,7 +304,7 @@ def technical_notes(path):
                 "filmSamples":film_samples,
                 "filmRelease":compact_record(d.get("filmRelease"),("top","bottom","viewport")),
                 "shortFilm":compact_record(d.get("shortFilm"),("top","height","hostTop","hostHeight","viewport","progress","clipped")),
-                "tabletFilm":compact_record(d.get("tabletFilm"),("overflow","clipped","top","width","height","viewportWidth","viewportHeight","overflowCandidates"))}
+                "tabletFilm":tablet}
         notes.append(detail)
     require(any(d["failed"] for d in notes),"No failed technical check.")
     # Keep valid, bounded JSON rather than truncating in the middle of a
