@@ -277,3 +277,18 @@ class BlockEditTests(unittest.TestCase):
         self.assertEqual(film["src/cinematic-motion.js"],result["src/cinematic-motion.js"])
         self.assertEqual(film["src/components/CinemaModel.vue"],result["src/components/CinemaModel.vue"])
         self.assertEqual(__import__("json").loads(film["tracknode-agent.json"])["hero_options"],__import__("json").loads(result["tracknode-agent.json"])["hero_options"])
+
+    def test_film_action_preserves_existing_semantic_cta_and_fills_missing_contact(self):
+        from block_edit import ensure_film_action
+        home='<section id="home" data-tn-section="home"><div class="hero-content"><h1>VORTEX</h1></div></section>'
+        sources={"src/App.vue":home+'<section id="contacts" data-tn-section="contacts">Контакты</section><section id="collection" data-tn-section="collection">Коллекция</section>',"src/components/SiteHeader.vue":'<header><nav><a href="#contacts">Контакты</a></nav></header>'}
+        repaired=ensure_film_action(home,sources)
+        self.assertIn('<div class="hero-actions"><a class="btn" data-tn-film-action href="#contacts">Контакты</a></div>',repaired)
+        self.assertEqual(ensure_film_action(repaired,sources),repaired)
+        existing=home.replace('</h1>','</h1><div class="hero-actions"><a href="#collection">Смотреть коллекцию</a></div>')
+        self.assertEqual(ensure_film_action(existing,sources),existing)
+        self.assertEqual(ensure_film_action(home,{"src/App.vue":home}),home)
+        wrapper=home.replace('</h1>','</h1><div class="hero-actions"><span>Existing</span></div>')
+        fixed=ensure_film_action(wrapper,sources)
+        self.assertEqual(fixed.count('class="hero-actions"'),1)
+        self.assertIn('<span>Existing</span><a class="btn" data-tn-film-action',fixed)

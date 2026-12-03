@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 import zipfile
 
-from block_edit import read_archive
+from block_edit import read_archive, apply_hero_film
 from media import MediaLibrary
 from models3d import ModelLibrary
 from repair_input import restore
@@ -44,6 +44,19 @@ def refresh_runtime(source, output, profile):
         if name not in files:
             raise ValueError("Missing original trusted runtime: " + name)
         files[name] = Path(__file__).with_name(local).read_bytes()
+    write_archive(files,output)
+
+
+def refresh_hero(source, output, profile):
+    """Recompile only the existing film and trusted runtime, offline."""
+    files=read_archive(source)
+    meta=json.loads(files["tracknode-agent.json"])
+    if profile!="cinema" or meta.get("profile")!=profile or not meta.get("hero_film"):
+        raise ValueError("Hero recovery expects an existing cinema film export.")
+    write_archive(apply_hero_film(files),output)
+
+
+def write_archive(files,output):
     with output.open("xb") as stream, zipfile.ZipFile(stream, "w", zipfile.ZIP_DEFLATED) as z:
         for name, data in sorted(files.items()):
             entry = zipfile.ZipInfo(name)
@@ -54,7 +67,7 @@ def refresh_runtime(source, output, profile):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("mode", choices=("checkpoint", "camera"))
+    parser.add_argument("mode", choices=("checkpoint", "camera", "hero"))
     parser.add_argument("profile", choices=("standard", "premium", "cinema"))
     args = parser.parse_args()
     source = Path("/recovery-source.zip")
@@ -63,7 +76,7 @@ def main():
     try:
         if output.exists() or temporary.exists():
             raise ValueError("Recovery target already exists.")
-        (recover_checkpoint if args.mode == "checkpoint" else refresh_runtime)(source, temporary, args.profile)
+        {"checkpoint":recover_checkpoint,"camera":refresh_runtime,"hero":refresh_hero}[args.mode](source,temporary,args.profile)
         # Single owner per run directory. Publish only a complete archive.
         temporary.rename(output)
     except (OSError, ValueError, KeyError, TypeError, zipfile.BadZipFile) as exc:

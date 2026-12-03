@@ -2,6 +2,7 @@
 import { probeMenu } from './menu-probe.mjs';
 import { offeringSectionIds, inspectSection, distinctOfferingCount } from './service-cards.mjs';
 import { probeHeroPointer } from './hero-pointer-probe.mjs';
+import { probeFilmActions } from './hero-actions-probe.mjs';
 import { chromium } from 'playwright';
 import { createCapture, finalizeAudit } from './capture.mjs';
 import { validatePageContract,auditPages } from './multipage.mjs';
@@ -460,7 +461,12 @@ try {
         heroObject={first,second,layoutOk:first.preset===sceneContract.heroPreset&&first.layoutOk,motionOk:name!=='desktop'||(first.state==='ready'&&second?.state==='ready'&&first.pose!==null&&second.pose!==null&&Math.abs(Number(first.pose)-Number(second.pose))>=.05)};
       }else heroObject={layoutOk:false,motionOk:false,count:await object.count()};
     }
-    const heroLayout=await page.locator('#home').evaluate(hero=>{
+    let heroActions=null;
+    if(pinnedFilm){
+      stage=name+' revealed hero actions';
+      heroActions=await probeFilmActions(page,name);
+    }
+    const heroLayout=pinnedFilm?heroActions.layout:await page.locator('#home').evaluate(hero=>{
       const image=hero.querySelector('.hero-photo');
       const heading=hero.querySelector('h1');
       const cta=hero.querySelector('a[href="#contacts"],a[href="#services"]');
@@ -493,7 +499,7 @@ try {
         return n.dataset.tnContact===entry.key&&n.textContent.includes(entry.value)&&(!entry.href||n.getAttribute('href')===entry.href)&&r.width>0&&r.height>0&&s.display!=='none'&&s.visibility!=='hidden';
       }));
     }),contactContract);
-    checks.heroCTA=sections.some(x=>x.id==='home'&&x.cta);
+    checks.heroCTA=pinnedFilm?heroActions.cta:sections.some(x=>x.id==='home'&&x.cta);
     checks.heroLayout=heroLayout;
     const heroFilmFailures=[];
     if(pinnedFilm){
@@ -635,10 +641,10 @@ try {
       device:name,page:'index.html',selector:check==='sceneComponents'?'[data-tn-section]':null,
       component:check==='sceneComponents'?'SceneCarousel/SceneStory':null,
       expected:true,actual:checks[check],viewport:{width,height},
-      reason:check==='sceneComponents'?(sceneComponentDiagnostics||{rows:[],carousel:false,story:false}):check==='serviceCards'?{distinctServiceCards,required:3,sections:serviceCardSections}:check==='heroPointer'?heroPointer:'Browser quality condition failed',
+      reason:check==='sceneComponents'?(sceneComponentDiagnostics||{rows:[],carousel:false,story:false}):check==='serviceCards'?{distinctServiceCards,required:3,sections:serviceCardSections}:check==='heroPointer'?heroPointer:(check==='heroCTA'||check==='heroLayout')&&heroActions?heroActions:'Browser quality condition failed',
       repairCategory:check==='sceneComponents'?'source-structure':'targeted-diagnosis'
     }));
-    report.checks.push({name,checks,pages,diagnostics,film:{enabled:isFilm,pinned:pinnedFilm,compact:compactFilm,smooth:smoothFilm,stableCamera,product:productFilm||directedFilm},metrics:result,sections,serviceCardSections,distinctServiceCards,navigation,heroFraming,heroObject,aboutMetrics,steps,filmSamples,heroFilmFailures,filmIdle,filmRelease,shortFilm,tabletFilm,heroPointer,sceneDiagnostics,sceneComponentDiagnostics,storyVisualLayouts,errors:errors.slice(0,20),missing:missing.slice(0,20),blocked:blocked.slice(0,20)});
+    report.checks.push({name,checks,pages,diagnostics,film:{enabled:isFilm,pinned:pinnedFilm,compact:compactFilm,smooth:smoothFilm,stableCamera,product:productFilm||directedFilm},metrics:result,sections,serviceCardSections,distinctServiceCards,navigation,heroFraming,heroObject,aboutMetrics,steps,filmSamples,heroFilmFailures,filmIdle,filmRelease,shortFilm,tabletFilm,heroActions,heroPointer,sceneDiagnostics,sceneComponentDiagnostics,storyVisualLayouts,errors:errors.slice(0,20),missing:missing.slice(0,20),blocked:blocked.slice(0,20)});
     await context.close();
   }
 } catch(error){report.error=String(error).slice(0,700);report.errorStage=stage;}

@@ -74,3 +74,27 @@ class OfflineRecoveryTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 refresh_runtime(source,root/"out.zip","standard")
             self.assertFalse((root/"out.zip").exists())
+
+    def test_hero_recovery_recompiles_film_preserving_other_source_and_assets(self):
+        from offline_recovery import refresh_hero
+        from block_edit import apply_hero_film
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            source=root/"source.zip"
+            output=root/"out.zip"
+            home='<section id="home" data-tn-section="home"><div class="hero-stage"><CinemaModel model-path="tn-models/car/model.gltf" label="Sports car" /></div><div class="hero-content"><h1>Engineering</h1></div></section>'
+            contacts='<section id="contacts" data-tn-section="contacts"><h2>Contact</h2></section>'
+            files={"src/App.vue":("<template>"+home+contacts+"</template>").encode(),"src/style.css":b"body{color:red}","tracknode-agent.json":b'{"engine":"openhands-sdk","profile":"cinema"}',"public/photo.webp":b"unchanged"}
+            compiled=apply_hero_film(files)
+            with zipfile.ZipFile(source,"w") as z:
+                for name,data in compiled.items():
+                    z.writestr(name,data)
+            original=source.read_bytes()
+            refresh_hero(source,output,"cinema")
+            result=read_archive(output)
+            self.assertIn(contacts.encode(),result["src/App.vue"])
+            self.assertIn(b'href="#contacts"',result["src/App.vue"])
+            self.assertEqual(result["public/photo.webp"],b"unchanged")
+            self.assertEqual(source.read_bytes(),original)
+            with self.assertRaises(FileExistsError):
+                refresh_hero(source,output,"cinema")

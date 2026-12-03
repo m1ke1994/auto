@@ -410,7 +410,18 @@ FILM_CSS="""
 #home[data-tn-hero-film][data-tn-film-version="2"] .hero-sub {margin:7px auto 0 !important;max-width:760px !important;font-size:clamp(.75rem,min(1.3vw,2.4vh),1.05rem) !important;opacity:var(--tn-film-description) !important;transform:none !important;}
 #home[data-tn-hero-film][data-tn-film-version="2"] .hero-actions {display:flex !important;flex-direction:row !important;flex-wrap:wrap;justify-content:center;gap:8px !important;margin:10px auto 0 !important;opacity:var(--tn-film-actions) !important;transform:none !important;}
 #home[data-tn-hero-film][data-tn-film-version="2"] .hero-actions .btn {width:auto !important;padding:8px 14px !important;font-size:clamp(10px,1.3vw,12px) !important;}
-#home[data-tn-hero-film][data-tn-film-version="2"] .hero-content a {pointer-events:auto;}
+#home[data-tn-hero-film][data-tn-film-version="2"] .hero-content a {pointer-events:auto !important;}
+#home[data-tn-hero-film][data-tn-film-version="2"] .hero-actions {max-width:100% !important;min-width:0 !important;}
+#home[data-tn-hero-film][data-tn-film-version="2"] .hero-actions a {
+  position:relative !important; inset:auto !important; min-width:0 !important; max-width:100% !important;
+  white-space:normal !important; overflow-wrap:anywhere; transform:none !important;
+  visibility:visible !important; opacity:1 !important; pointer-events:auto !important;
+}
+#home[data-tn-hero-film][data-tn-film-version="2"] a[data-tn-film-action] {
+  display:inline-flex !important; align-items:center; justify-content:center;
+  min-height:40px; padding:8px 18px !important; border:1px solid rgba(255,255,255,.65);
+  border-radius:4px; background:#141519; color:#fff; font-size:.85rem; text-decoration:none;
+}
 #home[data-tn-hero-film][data-tn-film-version="2"] .hero-scrollcue {bottom:12px !important;z-index:6 !important;}
 @media(max-width:760px) {
   #home[data-tn-hero-film][data-tn-film-version="2"] .hero-content h1 {font-size:clamp(1.35rem,min(7vw,5.5vh),2.6rem) !important;}
@@ -677,6 +688,58 @@ def normalize_film_markup(markup):
     start,end=screen["open_end"],screen["close_start"]
     return markup[:start]+stage_markup+copy_markup+without(start,end)+markup[end:]
 
+def ensure_film_action(markup, sources):
+    """Preserve existing semantic actions; supply a real contact link only
+    when generated copy lacks one. Never invent business or contact details."""
+    parsed=FilmMarkup(markup)
+    copies=parsed.by_class("hero-content")
+    if len(copies)!=1:
+        return markup
+    copy=copies[0]
+    targets={n["attrs"].get("id") for source in sources.values() for n in FilmMarkup(source).nodes
+             if n["tag"]=="section" and n["attrs"].get("id")==n["attrs"].get("data-tn-section")
+             and n["attrs"].get("id") and n["attrs"].get("id")!="home"}
+    def inside(n,root):
+        while n is not None:
+            if n is root:
+                return True
+            n=n["parent"]
+        return False
+    if any(n["tag"]=="a" and inside(n,copy) and (n["attrs"].get("href") or "").startswith("#")
+           and n["attrs"]["href"][1:] in targets for n in parsed.nodes):
+        return markup
+    target=next((x for x in ("contacts","services") if x in targets),None)
+    if not target:
+        return markup
+    # Prefer the site's own translated navigation label, not a guessed locale.
+    header=sources.get("src/components/SiteHeader.vue","")
+    label=None
+    for n in FilmMarkup(header).nodes:
+        if n["tag"]=="a" and n["attrs"].get("href")=="#"+target and n["close_start"] is not None:
+            text=" ".join(unescape(re.sub(r"<[^>]+>"," ",header[n["open_end"]:n["close_start"]])).split())
+            if 2<=len(text)<=80 and "{" not in text:
+                label=text
+                break
+    if not label:
+        ru=bool(re.search(r"[А-Яа-яЁё]",markup))
+        label=("Связаться" if target=="contacts" else "Подробнее") if ru else ("Contact" if target=="contacts" else "Explore")
+    anchor='<a class="btn" data-tn-film-action href="#'+target+'">'+escape(label).replace("{","&#123;")+'</a>'
+    actions=[n for n in parsed.by_class("hero-actions") if inside(n,copy)]
+    if len(actions)>1:
+        return markup
+    if actions:
+        # Only insert in a static wrapper, not in a hidden conditional branch.
+        n=actions[0]
+        while n is not copy:
+            if n["tag"]=="template" or any(k.startswith(("v-","#")) for k in n["attrs"]):
+                return markup
+            n=n["parent"]
+        at=actions[0]["close_start"]
+        return markup[:at]+anchor+markup[at:]
+    at=copy["close_start"]
+    return markup[:at]+'<div class="hero-actions">'+anchor+'</div>'+markup[at:]
+
+
 def apply_hero_film(files, overrides=None):
     """Retrofit a hero into a centered background, including nested layout wrappers."""
     sources={k:v.decode("utf-8") for k,v in files.items() if k.startswith("src/") and k.endswith(".vue")}
@@ -719,6 +782,7 @@ def apply_hero_film(files, overrides=None):
     composition=' data-tn-film-composition="product"' if direction=="compact-product" else ''
     opening_text=opening_text[:-1]+f' data-tn-film-turn="{turn}" data-tn-film-pace="compact" data-tn-film-engine="smooth" data-tn-film-camera="stable" data-tn-film-direction="{direction}" data-tn-film-speed="{speed}" data-tn-film-lighting="{lighting}" data-tn-film-pointer="1"{composition}>'
     markup=normalize_film_markup(opening_text+markup[opening.end():])
+    markup=ensure_film_action(markup,sources)
     captions=options.get("captions") or film_caption_copy(markup,storyboard,sources)
     markup=install_film_captions(markup,captions)
     result=dict(files)

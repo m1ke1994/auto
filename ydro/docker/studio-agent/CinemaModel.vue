@@ -85,7 +85,9 @@ function resetPointer(){
   schedule()
 }
 function movePointer(event){
-  if(event.pointerType!=='mouse'||!pointerEnabled()||!filmRoot.contains(event.target)){
+  // The background is deliberately pointer-events:none. Test screen bounds
+  // instead of requiring a hit on the canvas or its DOM descendants.
+  if(event.pointerType!=='mouse'||!pointerEnabled()||header?.contains(event.target)){
     if(pointerTarget.some(Boolean))resetPointer()
     return
   }
@@ -96,7 +98,7 @@ function movePointer(event){
   }
   pointerTarget=filmPointerTarget(event.clientX,event.clientY,rect)
   clearTimeout(pointerTimer)
-  pointerTimer=setTimeout(resetPointer,1800)
+  pointerTimer=setTimeout(resetPointer,2500)
   schedule()
 }
 function leavePointer(event){if(!event.relatedTarget)resetPointer()}
@@ -125,7 +127,7 @@ function cleanup() {
   clearTimeout(pointerTimer);pointerTimer=0
   pointerQuery?.removeEventListener('change',pointerPreferenceChanged)
   motionQuery?.removeEventListener('change',pointerPreferenceChanged)
-  window.removeEventListener('pointermove',movePointer)
+  window.removeEventListener('pointermove',movePointer,true)
   window.removeEventListener('pointerout',leavePointer)
   window.removeEventListener('blur',resetPointer)
   document.removeEventListener('visibilitychange',pointerPreferenceChanged)
@@ -484,7 +486,7 @@ onMounted(async()=>{
       pointerQuery=matchMedia('(hover: hover) and (pointer: fine)')
       pointerQuery.addEventListener('change',pointerPreferenceChanged)
       motionQuery.addEventListener('change',pointerPreferenceChanged)
-      window.addEventListener('pointermove',movePointer,{passive:true})
+      window.addEventListener('pointermove',movePointer,{passive:true,capture:true})
       window.addEventListener('pointerout',leavePointer,{passive:true})
       window.addEventListener('blur',resetPointer)
       document.addEventListener('visibilitychange',pointerPreferenceChanged)
