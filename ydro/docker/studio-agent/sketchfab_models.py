@@ -7,7 +7,7 @@ import time
 import zipfile
 from urllib.parse import urlsplit
 from PIL import Image
-from models3d import MAX_BYTES, MAX_POLYS, EXTENSIONS, safe_relative
+from models3d import MAX_BYTES, MAX_POLYS, validate_gltf_extensions, safe_relative
 from asset_quality import rank_asset
 from sketchfab_probe import api, allowed_cdn, request_bytes, NetworkFailure, UID, MAX_ARCHIVE
 
@@ -58,8 +58,7 @@ def unpack_model(raw, prefix, budget):
             scene=json.loads(scene_bytes)
             if scene["asset"]["version"]!="2.0" or not scene.get("meshes"):
                 raise ValueError("Expected glTF 2.0 geometry.")
-            if set(scene.get("extensionsRequired",[]))-EXTENSIONS or set(scene.get("extensionsUsed",[]))-EXTENSIONS:
-                raise ValueError("Unsupported model extension; choose an uncompressed glTF.")
+            validate_gltf_extensions(scene,include_used=True)
             refs={}
             for kind in ("buffers","images"):
                 for item in scene.get(kind,[]):

@@ -258,3 +258,45 @@ class PreflightTests(unittest.TestCase):
                 preflight.prepare(args)
                 self.assertEqual(sketch.save.call_count,6)
                 self.assertEqual(len(preflight.load("candidates.json")),4)
+
+    def test_reserve_order_keeps_preferred_then_noncritical_then_critical(self):
+        from asset_preflight import catalog_import_order
+        ids=["a","b","c","d","e","f","g"]
+        reviews={"reviews":[{"id":i,"score":s,"critical":c} for i,s,c in zip(ids,[90,64,92,55,80,40,30],[False,False,True,False,True,True,True])]}
+        self.assertEqual(catalog_import_order(reviews,ids,required=False),[("a",False)])
+        self.assertEqual(catalog_import_order(reviews,ids,required=True),[("a",False),("b",True),("d",True),("c",True),("e",True),("f",True)])
+
+    def test_mandatory_preflight_recovers_from_single_approved_import_failure(self):
+        import argparse
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        import asset_preflight as preflight
+        with tempfile.TemporaryDirectory() as tmp, patch.object(preflight,"ROOT",Path(tmp)):
+            ids=[str(i) for i in range(6)]
+            reviews={"reviews":[{"id":i,"score":90 if i=="0" else 60,"critical":i!="0"} for i in ids]}
+            order=preflight.catalog_import_order(reviews,ids,required=True)
+            shortlist=[{"id":uid,"name":"Bottle","metadata_score":85,"thumbnail_reserve":reserve} for uid,reserve in order]
+            args=argparse.Namespace(brief="A luxury perfume landing",exclude_model_id=[],asset_query=["perfume bottle","fragrance bottle"],asset_subject="glass perfume bottle",hero="auto",profile="cinema",style="realistic",require_model=True)
+            with patch.object(preflight,"SketchfabLibrary") as sketch_cls, patch.object(preflight,"screen_catalog",return_value=shortlist), patch.object(preflight,"candidate_zip"):
+                sketch=sketch_cls.return_value
+                sketch.enabled=True
+                sketch.search.return_value=[]
+                sketch.save.side_effect=[ValueError("Unsupported glTF extension: KHR_draco_mesh_compression")]+[{"path":"tn-models/bottle/model.gltf"} for _ in range(5)]
+                preflight.prepare(args)
+                self.assertEqual(sketch.save.call_count,4)
+                candidates=preflight.load("candidates.json")
+                self.assertEqual(len(candidates),3)
+                self.assertTrue(all(c["thumbnail_reserve"] for c in candidates))
+            for c in candidates:
+                folder=Path(tmp)/c["folder"]
+                (folder/"render-ok.json").write_text("{}")
+                for yaw in preflight.ANGLES:
+                    (folder/f"view-{yaw}.png").touch()
+            reviewed={"reviews":[{"candidate":c["folder"],"score":95 if i==0 else 74,"critical":i==0,"reason":"Render review","yaw":45} for i,c in enumerate(candidates)]}
+            with patch.object(preflight,"image_url",return_value="data:image/jpeg;base64,example"), patch.object(preflight,"flash",return_value=reviewed):
+                self.assertEqual(preflight.select(),2)
+                self.assertIsNone(preflight.load("selection.json")["selected"])
+                reviewed["reviews"][1]["score"]=78
+                self.assertEqual(preflight.select(),0)
+                self.assertEqual(preflight.load("selection.json")["selected"]["folder"],"candidate-2")

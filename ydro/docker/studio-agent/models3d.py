@@ -14,7 +14,25 @@ PART=re.compile(r"[A-Za-z0-9_.-]{1,120}")
 MAX_BYTES=16*1024*1024
 MAX_POLYS=100000
 CDN={"dl.polyhaven.org","dl.polyhaven.com"}
-EXTENSIONS={"KHR_materials_specular","KHR_materials_ior","KHR_materials_clearcoat","KHR_materials_emissive_strength","KHR_materials_unlit","KHR_texture_transform","KHR_materials_transmission","KHR_materials_sheen","KHR_materials_volume","KHR_mesh_quantization"}
+EXTENSIONS={"KHR_materials_specular","KHR_materials_ior","KHR_materials_clearcoat","KHR_materials_emissive_strength","KHR_materials_unlit","KHR_texture_transform","KHR_materials_transmission","KHR_materials_sheen","KHR_materials_volume","KHR_mesh_quantization",
+            "KHR_materials_iridescence","KHR_materials_anisotropy","KHR_materials_dispersion","EXT_texture_webp"}
+
+def validate_gltf_extensions(scene, *, include_used=False):
+    """Allow only supported local GLTFLoader features; no external decoder.
+    Required extensions are always checked. Sketchfab imports also check used
+    extensions, so a missing material/decoder cannot silently degrade assets.
+    """
+    fields=("extensionsRequired","extensionsUsed") if include_used else ("extensionsRequired",)
+    unsupported=set()
+    for field in fields:
+        names=scene.get(field,[])
+        if not isinstance(names,list) or len(names)>64 or any(not isinstance(n,str) or not re.fullmatch(r"[A-Za-z0-9_]{1,80}",n) for n in names):
+            raise ValueError("Invalid glTF extension list.")
+        unsupported.update(set(names)-EXTENSIONS)
+    if unsupported:
+        # Bounded identifiers only; never log raw asset JSON or signed URLs.
+        raise ValueError("Unsupported glTF extension: "+", ".join(sorted(unsupported))[:140])
+
 
 def safe_relative(path):
     return (isinstance(path,str) and len(path)<=400 and
@@ -118,8 +136,7 @@ class ModelLibrary:
             model=json.loads(raw)
             if model["asset"]["version"]!="2.0" or not model.get("meshes"):
                 raise ValueError("Expected a glTF 2.0 model with geometry.")
-            if set(model.get("extensionsRequired",[]))-EXTENSIONS:
-                raise ValueError("Model requires unsupported decoder/extensions.")
+            validate_gltf_extensions(model)
             refs=set()
             for block in ("buffers","images"):
                 for item in model.get(block,[]):

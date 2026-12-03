@@ -7,7 +7,7 @@ import stat
 import zipfile
 from pathlib import Path
 from site_store import ALLOWED, RESERVED
-from models3d import MAX_BYTES, MAX_POLYS, safe_relative, EXTENSIONS
+from models3d import MAX_BYTES, MAX_POLYS, safe_relative, validate_gltf_extensions
 from media import MAX_PHOTOS, MAX_OUTPUT, allowed_url
 from sketchfab_models import LICENSES
 
@@ -120,7 +120,8 @@ def restore(store,path,*,allow_checkpoint=False,model_only=False):
             prefix="public/tn-models/"+key+"/"
             raw=read(prefix+"model.gltf",2*1024*1024)
             scene=json.loads(raw)
-            require(scene.get("asset",{}).get("version")=="2.0" and bool(scene.get("meshes")) and not set(scene.get("extensionsRequired",[]))-EXTENSIONS,"Invalid model scene.")
+            require(scene.get("asset",{}).get("version")=="2.0" and bool(scene.get("meshes")),"Invalid model scene.")
+            validate_gltf_extensions(scene,include_used=c.get("source")=="Sketchfab")
             pending={prefix+"model.gltf":raw}
             for kind in ("buffers","images"):
                 for item in scene.get(kind,[]):

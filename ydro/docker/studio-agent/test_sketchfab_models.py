@@ -10,8 +10,11 @@ from sketchfab_models import SketchfabLibrary, unpack_model, license_info
 from site_store import SiteStore
 from asset_quality import rank_asset
 
-def archive_bytes(uri="mesh.bin", extra=None):
+def archive_bytes(uri="mesh.bin", extra=None, extensions=None):
     scene={"asset":{"version":"2.0"},"meshes":[{}],"buffers":[{"uri":uri,"byteLength":4}]}
+    if extensions is not None:
+        scene["extensionsUsed"]=extensions
+        scene["extensionsRequired"]=extensions
     buf=io.BytesIO()
     with zipfile.ZipFile(buf,"w") as archive:
         archive.writestr("scene.gltf",json.dumps(scene))
@@ -99,3 +102,14 @@ class SketchfabImportTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             library.search("watch")
         self.assertEqual(library.max_download_attempts,2)
+
+    def test_supported_material_extensions_import_and_decoder_names_reported(self):
+        for extension in ("KHR_materials_iridescence","KHR_materials_anisotropy","KHR_materials_dispersion","EXT_texture_webp"):
+            with self.subTest(extension=extension):
+                data=unpack_model(archive_bytes(extensions=[extension]),"public/test/",10000)
+                self.assertIn("public/test/model.gltf",data)
+        for extension in ("KHR_draco_mesh_compression","KHR_texture_basisu","EXT_meshopt_compression","KHR_materials_pbrSpecularGlossiness"):
+            with self.subTest(extension=extension), self.assertRaisesRegex(ValueError,extension):
+                unpack_model(archive_bytes(extensions=[extension]),"public/test/",10000)
+        with self.assertRaisesRegex(ValueError,"Invalid glTF extension list"):
+            unpack_model(archive_bytes(extensions=["https://example.test/secret?token=hidden"]),"public/test/",10000)
