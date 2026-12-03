@@ -41,6 +41,8 @@ try {
         $suffix='refresh-'+[guid]::NewGuid().ToString('N')
         $agent='tracknode20-agent-openhands:latest'
         $audit='tracknode-studio-audit:latest'
+        $builder='tracknode-studio-build:latest'
+        $stagedImages[$builder]='tracknode-studio-build:'+$suffix
         $stagedImages[$agent]='tracknode20-agent-openhands:'+$suffix
         $stagedImages[$audit]='tracknode-studio-audit:'+$suffix
         Write-Host '[Runtime] Build staged generator (existing Studio remains online)'
@@ -49,6 +51,9 @@ try {
         Write-Host '[Runtime] Build staged browser audit'
         & docker build -t $stagedImages[$audit] -f docker/studio-audit/Dockerfile docker/studio-audit
         if ($LASTEXITCODE -ne 0) { throw 'Studio audit image build failed; active runtime was not changed.' }
+        Write-Host '[Runtime] Build staged site builder and test candidate extraction'
+        & docker build -t $stagedImages[$builder] -f docker/studio-build/Dockerfile docker/studio-build
+        if ($LASTEXITCODE -ne 0) { throw 'Studio builder image build failed; active runtime was not changed.' }
         Write-Host '[Runtime] Test cinematic motion before promotion'
         $motionRoot=(Resolve-Path 'docker/studio-agent').Path
         & docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges -v "$($motionRoot):/motion:ro" --entrypoint node $stagedImages[$audit] --test /motion/cinematic-motion.test.mjs
@@ -62,7 +67,7 @@ try {
         Assert-IdleQueue
         if ($RefreshRuntime) {
             $promotionStarted=$true
-            foreach($image in @('tracknode20-agent-openhands:latest','tracknode-studio-audit:latest')){
+            foreach($image in @('tracknode20-agent-openhands:latest','tracknode-studio-audit:latest','tracknode-studio-build:latest')){
                 & docker tag $stagedImages[$image] $image
                 if($LASTEXITCODE -ne 0){throw "Studio runtime promotion failed: $image"}
             }

@@ -121,36 +121,45 @@ if ($ResumeDirectory) {
 }
 $candidates=@(Get-CandidateNames (Get-Content -LiteralPath (Join-Path $out "candidates.json") -Raw -Encoding UTF8))
 Write-Host "ASSET_CANDIDATE_COUNT: $($candidates.Count)"
-foreach ($folderName in $candidates) {
-    if (!(Test-Path -LiteralPath (Join-Path (Join-Path $out $folderName) "candidate.zip") -PathType Leaf)) {
-        throw "Candidate archive missing: $folderName"
-    }
-}
+# Candidate errors must not terminate the whole preflight. All source
+# extraction and build work happens inside the disposable Linux tmpfs.
+$runtime=(Resolve-Path -LiteralPath (Join-Path $PSScriptRoot "docker/studio-agent") -ErrorAction Stop).Path
 $rendered=0
 foreach ($folderName in $candidates) {
     Write-Host "ASSET_RENDER_START: $folderName"
     $folder=Join-Path $out $folderName
-    $archive=Join-Path $folder "candidate.zip"
-    if (!(Test-Path -LiteralPath $archive -PathType Leaf)) {
-        throw "Candidate archive missing: $folderName"
-    }
-    $source=Join-Path $folder "site"
-    Expand-Archive -LiteralPath $archive -DestinationPath $source
-    Copy-Item -LiteralPath (Join-Path $PSScriptRoot "docker/studio-agent/CinemaModel.vue") -Destination (Join-Path $source "src/components/CinemaModel.vue") -Force
-    $dist=(New-Item -ItemType Directory -Path (Join-Path $folder "dist")).FullName
-    docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --memory 1g --cpus 2 --pids-limit 128 --tmpfs "/work:rw,exec,size=256m,uid=1000,gid=1000" --tmpfs "/tmp:rw,size=64m" -v "$($source):/source:ro" -v "$($dist):/output" tracknode-studio-build | Out-Host
-    if ($LASTEXITCODE -ne 0) {
-        Write-Warning "Candidate build rejected"
+    $stage="archive"
+    try {
+        $archive=Join-Path $folder "candidate.zip"
+        if (!(Test-Path -LiteralPath $archive -PathType Leaf -ErrorAction Stop)) { throw "Candidate archive missing" }
+        $stage="build"
+        $dist=(New-Item -ItemType Directory -Path (Join-Path $folder "dist") -ErrorAction Stop).FullName
+        # The archive is mounted as one file. No Expand-Archive, no deeply
+        # nested Windows source paths; source validation occurs before writes.
+        docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --memory 1g --cpus 2 --pids-limit 128 --tmpfs "/work:rw,exec,size=256m,uid=1000,gid=1000" --tmpfs "/tmp:rw,size=64m" -v "$($archive):/candidate.zip:ro" -v "$($runtime):/runtime:ro" -v "$($dist):/output" --entrypoint sh tracknode-studio-build -c 'node /opt/studio/prepare-candidate.mjs && ln -s /opt/studio/node_modules /work/node_modules && /opt/studio/node_modules/.bin/vite build --configLoader runner --outDir /work/dist && cp -R /work/dist/. /output/' | Out-Host
+        if ($LASTEXITCODE -ne 0) { throw "Candidate build failed ($LASTEXITCODE)" }
+        if (!(Test-Path -LiteralPath (Join-Path $dist "index.html") -PathType Leaf -ErrorAction Stop)) { throw "Candidate build missing index.html" }
+        $stage="render"
+        docker run --rm --user 10001:10001 --network none --read-only --cap-drop ALL --security-opt no-new-privileges --memory 2g --cpus 3 --pids-limit 256 --shm-size 256m --tmpfs "/tmp:rw,exec,size=512m,mode=1777" -v "$($dist):/site:ro" -v "$($folder):/report" --entrypoint node tracknode-studio-audit /opt/audit/asset-preview.mjs | Out-Host
+        if ($LASTEXITCODE -ne 0) { throw "Candidate render failed ($LASTEXITCODE)" }
+        $stage="report"
+        $markerPath=Join-Path $folder "render-ok.json"
+        $marker=Get-Content -LiteralPath $markerPath -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
+        if ($marker.passed -ne $true -or (@($marker.angles) -join ',') -cne '45,135,225') { throw "Candidate render marker invalid" }
+        foreach ($yaw in @(45,135,225)) {
+            if (!(Test-Path -LiteralPath (Join-Path $folder "view-$yaw.png") -PathType Leaf -ErrorAction Stop)) { throw "Candidate view missing: $yaw" }
+        }
+        $rendered++
+    } catch {
+        # Only the failed candidate's marker is invalidated, not its archive
+        # or diagnostics. If invalidation fails, fail closed for this run.
+        $markerPath=Join-Path $folder "render-ok.json"
+        if (Test-Path -LiteralPath $markerPath -PathType Leaf -ErrorAction Stop) {
+            Remove-Item -LiteralPath $markerPath -Force -ErrorAction Stop
+        }
+        Write-Warning "ASSET_CANDIDATE_REJECTED: $folderName; stage=$stage; $($_.Exception.Message)"
         continue
     }
-    # Candidate folders are created by the isolated agent (uid 10001). Match
-    # that uid so Playwright can write screenshots/diagnostics to the bind mount.
-    docker run --rm --user 10001:10001 --network none --read-only --cap-drop ALL --security-opt no-new-privileges --memory 2g --cpus 3 --pids-limit 256 --shm-size 256m --tmpfs "/tmp:rw,exec,size=512m,mode=1777" -v "$($dist):/site:ro" -v "$($folder):/report" --entrypoint node tracknode-studio-audit /opt/audit/asset-preview.mjs | Out-Host
-    if ($LASTEXITCODE -ne 0) {
-        Write-Warning "Candidate render rejected"
-        continue
-    }
-    if (Test-Path -LiteralPath (Join-Path $folder "render-ok.json")) { $rendered++ }
 }
 Write-Host "ASSET_RENDER_COUNT: $rendered/$($candidates.Count)"
 if ($RenderOnly) {
