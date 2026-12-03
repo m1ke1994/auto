@@ -51,7 +51,7 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'Studio audit image build failed; active runtime was not changed.' }
         Write-Host '[Runtime] Test cinematic motion before promotion'
         $motionRoot=(Resolve-Path 'docker/studio-agent').Path
-        & docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges -v "$($motionRoot):/motion:ro" --entrypoint node $stagedImages[$audit] --experimental-default-type=module --test /motion/cinematic-motion.test.mjs
+        & docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges -v "$($motionRoot):/motion:ro" --entrypoint node $stagedImages[$audit] --test /motion/cinematic-motion.test.mjs
         if ($LASTEXITCODE -ne 0) { throw 'Cinematic motion tests failed; active runtime was not changed.' }
         foreach($image in $stagedImages.Keys){$previousImages[$image]=Get-RuntimeImageId $image}
     }
