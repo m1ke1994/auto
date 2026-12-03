@@ -189,7 +189,7 @@ try {
           if(t.width*t.height>0&&area/(t.width*t.height)>.05) overlap.push({element:e.tagName.toLowerCase(),text:e.innerText.trim().slice(0,80),boxOverlap:Number((area/(t.width*t.height)).toFixed(3))});
         }
       }
-      return {projectedBoxOverlap:overlap,path:n.dataset.tnModel,role:n.dataset.tnModelRole||'primary',state:n.dataset.tnModelState,coverage:Number(n.dataset.tnModelCoverage||0),editorialScale:Number(n.dataset.tnEditorialScale||1),
+      return {projectedBoxOverlap:overlap,path:n.dataset.tnModel,role:n.dataset.tnModelRole||'primary',state:n.dataset.tnModelState,coverage:Number(n.dataset.tnModelCoverage||0),editorialScale:Number(n.dataset.tnEditorialScale||1),premium:n.dataset.tnPremiumProduct==='1'&&n.closest('#home')?.dataset.tnFilmPremium==='1',
         clipped:n.dataset.tnModelClipped==='true',width:r.width,height:r.height,viewportWidth:innerWidth,viewportHeight:innerHeight};
     }));
     // Target the hero's own scroll track rather than relying only on whole-page quartiles.
@@ -209,6 +209,7 @@ try {
     const isFilm=await page.locator('#home[data-tn-hero-film]').count()===1;
     const directedFilm=isFilm&&await page.locator('#home[data-tn-film-direction]').count()===1;
     const editorialFilm=isFilm&&await page.locator('#home[data-tn-film-editorial="1"]').count()===1;
+    const premiumContract=isFilm&&await page.locator('#home[data-tn-film-premium="1"]').count()===1;
     const productFilm=isFilm&&await page.locator('#home[data-tn-film-composition="product"]').count()===1;
     const pinnedFilm=await page.locator('#home[data-tn-film-version="2"]').count()===1;
     const backgroundFilm=await page.locator('#home[data-tn-film-background]').count()===1;
@@ -272,9 +273,9 @@ try {
           const liveCopyElements=[h,descriptionEl,actionsEl,copy.querySelector('.hero-eyebrow')].filter(el=>el&&opacity(el)>.05);
           const liveCopy=liveCopyElements.map(el=>({...rectRecord(el.getBoundingClientRect()),element:el.className||el.tagName}));
           const liveCaptions=captions.filter(c=>c.opacity>.05);
-          const premium=host.dataset.tnPremiumProduct==='1'&&root.dataset.tnFilmComposition==='product'&&host.dataset.tnFilmDirection==='compact-product'&&innerWidth>=1200&&innerHeight>=700&&innerWidth/innerHeight>=1.5;
+          const premium=host.dataset.tnPremiumProduct==='1'&&root.dataset.tnPremiumLayout==='1'&&root.dataset.tnFilmPremium==='1'&&root.dataset.tnFilmComposition==='product'&&host.dataset.tnFilmDirection==='compact-product'&&innerWidth>=1200&&innerHeight>=700&&innerWidth/innerHeight>=1.5;
           const premiumCrop=premium&&host.dataset.tnPremiumCrop==='true'&&Number(host.dataset.tnCameraProgress)>.001&&Number(host.dataset.tnCameraProgress)<.999;
-          const depthClipped=host.dataset.tnModelDepthClipped==='true';
+          const depthClipped=host.dataset.tnModelDepthClipped!=='false';
           const insideZone=zone.length===4&&zone.every(Number.isFinite)&&bounds.length===4&&bounds.every(Number.isFinite)&&bounds[0]>=zone[0]-.005&&bounds[2]<=zone[2]+.005&&(premiumCrop?bounds[1]>=-.31&&bounds[3]<=1.31&&bounds[3]-bounds[1]<=1.56:bounds[1]>=zone[1]-.005&&bounds[3]<=zone[3]+.005);
           const macroValid=premiumCrop&&insideZone&&!depthClipped;
           const editorialIssues=[];
@@ -596,7 +597,7 @@ try {
       const forward=filmSamples.slice(0,9);
       const coverageOf=s=>s.coverage/(editorialFilm?s.editorialScale||1:1);
       const validFraming=s=>Number.isFinite(s.coverage)&&coverageOf(s)>=.55&&((s.framed&&!s.clipped&&s.coverage<=.98)||(s.macroValid&&s.editorialOk&&s.coverage<=1.56));
-      const premiumFilm=first.premium===true;
+      const premiumFilm=premiumContract&&first.direction==='compact-product'&&width>=1200&&height>=700&&width/height>=1.5;
       if(editorialFilm){
         checks.heroEditorialLayout=filmSamples.length===10&&filmSamples.every(s=>s.editorialOk&&s.editorialScale>=.25);
         if(!checks.heroEditorialLayout)console.log('EDITORIAL_DIAGNOSTICS: '+JSON.stringify({device:name,samples:filmSamples.filter(s=>!s.editorialOk||s.editorialScale<.25).map(s=>({fraction:s.fraction,issues:s.editorialIssues,zone:s.editorialZone,scale:s.editorialScale,model:s.editorialModelBox,copy:s.editorialLiveCopy,captions:s.captions.filter(c=>c.opacity>.05)}))}));
@@ -614,7 +615,7 @@ try {
         }
       }
       checks.heroFilm=filmSamples.length===10&&filmSamples.every(s=>validFraming(s)&&Math.abs(s.screenTop)<=3&&Math.abs(s.screenHeight-s.viewportHeight)<=3&&s.screenWidth>=s.viewportWidth*.97&&Math.abs(s.modelTop)<=3&&s.height>=s.viewportHeight*.97&&s.width>=s.viewportWidth*.97&&s.canvasHeight>=s.viewportHeight*.97&&s.canvasWidth>=s.viewportWidth*.97&&Number.isFinite(s.objectYaw))&&
-        (premiumFilm?first.title>=.99&&first.actualTitle>=.95&&first.description>=.99&&first.actualDescription>=.95&&quarter.title>=.99&&quarter.description>=.99&&earlyActions.actions>=.99: first.title<=.01&&first.description<=.01&&first.actions<=.01&&first.actualTitle<=.01&&first.actualDescription<=.01&&first.actualActions<=.01&&quarter.title>.5&&quarter.actualTitle>.5&&quarter.description<=.01&&captionsReady)&&compactTrackOk&&smoothOk&&(!stableCamera||filmSamples.every(s=>s.scrollBehavior==='auto'&&['fixed','track'].includes(s.cameraMode)&&s.cameraDistance>0))&&last.textVisible&&
+        (premiumFilm?first.title>=.99&&first.actualTitle>=.95&&first.description>=.99&&(first.actualDescription===null||first.actualDescription>=.95)&&quarter.title>=.99&&quarter.description>=.99&&earlyActions.actions>=.99: first.title<=.01&&first.description<=.01&&first.actions<=.01&&first.actualTitle<=.01&&first.actualDescription<=.01&&first.actualActions<=.01&&quarter.title>.5&&quarter.actualTitle>.5&&quarter.description<=.01&&captionsReady)&&compactTrackOk&&smoothOk&&(!stableCamera||filmSamples.every(s=>s.scrollBehavior==='auto'&&['fixed','track'].includes(s.cameraMode)&&s.cameraDistance>0))&&last.textVisible&&
         Math.abs(last.objectYaw-first.objectYaw-last.turn)<=1&&forward.every((s,i)=>i===0||Math.abs(s.objectYaw-forward[i-1].objectYaw-first.turn/8)<=1.5)&&Math.abs(reverse.objectYaw-quarter.objectYaw)<=1&&
         filmRelease?.top < -filmRelease?.viewport*.25&&(name!=='desktop'||(shortFilm&&Math.abs(shortFilm.top)<=3&&Math.abs(shortFilm.height-shortFilm.viewport)<=3&&Math.abs(shortFilm.hostTop)<=3&&shortFilm.hostHeight>=shortFilm.viewport*.97&&shortFilm.progress>.4&&shortFilm.progress<.7&&!shortFilm.clipped));
       if(backgroundFilm){
@@ -652,7 +653,7 @@ try {
           if(premiumFilm){
             // Measure actual projection, not the normalized pre-zoom value.
             const capable=middle.premiumMaxHeight>=1.12;
-            checks.heroPremiumShots=filmSamples.every(s=>s.premium&&validFraming(s)&&s.editorialOk)&&beats.every((s,i)=>s.captions[i]?.fontSize>=28)&&(!capable||(middle.macroValid&&middle.coverage>=1.10&&middle.coverage>=Math.max(first.coverage,last.coverage)*1.30));
+            checks.heroPremiumShots=filmSamples.every(s=>s.premium&&validFraming(s)&&s.editorialOk)&&beats.every((s,i)=>s.captions[i]?.fontSize>=28)&&(!capable||(middle.macroValid&&middle.coverage>=Math.min(1.45,middle.premiumMaxHeight*.98)&&middle.coverage>=Math.max(first.coverage,last.coverage)*1.30));
             if(!checks.heroPremiumShots)console.log('PREMIUM_SHOT_DIAGNOSTICS: '+JSON.stringify(beats.map(s=>({fraction:s.fraction,coverage:s.coverage,macroValid:s.macroValid,maxHeight:s.premiumMaxHeight,font:s.captions.map(c=>c.fontSize)}))));
           }
           checks.heroCameraAndLight=shotContrast&&beats.every(s=>s.motion?.length===11&&s.motion.every(Number.isFinite))&&
@@ -683,7 +684,7 @@ try {
     if(expectedModels.length && report.profile==='cinema') checks.heroImportedModel=sections.some(x=>x.id==='home'&&x.heroModel);
     if(expectedModels.length){
       const observed=[...steps.flatMap(x=>x.models),...sectionModelSamples,...targeted];
-      if(report.profile==='cinema') checks.heroFraming=heroFraming.length>0&&heroFraming.every(m=>m.state==='ready'&&m.coverage/(m.editorialScale||1)>=.62&&m.coverage<=.98&&!m.clipped&&(m.role==='accent'?(m.width>=m.viewportWidth*(name==='desktop'?.12:.25)&&m.height>=100):(m.width>=m.viewportWidth*(name==='desktop'?.32:.70)&&m.height>=m.viewportHeight*(name==='desktop'?.38:.25))));
+      if(report.profile==='cinema') checks.heroFraming=heroFraming.length>0&&heroFraming.every(m=>m.state==='ready'&&(m.premium?m.coverage>=.55:m.coverage/(m.editorialScale||1)>=.62)&&m.coverage<=.98&&!m.clipped&&(m.role==='accent'?(m.width>=m.viewportWidth*(name==='desktop'?.12:.25)&&m.height>=100):(m.width>=m.viewportWidth*(name==='desktop'?.32:.70)&&m.height>=m.viewportHeight*(name==='desktop'?.38:.25))));
       checks.importedModelsReady=expectedModels.every(path=>observed.some(m=>m.path===path&&m.state==='ready'&&m.canvas&&m.frames>0));
       if(name==='desktop') {
         // Require a changed pose within the SAME DOM instance. Distinct static

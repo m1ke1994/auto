@@ -205,8 +205,9 @@ function renderFrame(timestamp) {
   if(!inView){current=targetProgress;lastFrameTime=null;clearTimeout(pointerTimer);pointerTimer=0;pointerTarget=[0,0];pointerCurrent=[0,0];return}
   const elapsed=scrollFrameElapsed(lastFrameTime,timestamp)
   current=staticFilm||lastRendered===null?targetProgress:smoothScrollProgress(current,targetProgress,elapsed)
-  const premiumFilm=fullFilm&&!staticFilm&&filmDirection==='compact-product'&&filmRoot.dataset.tnFilmEditorial==='1'&&matchMedia('(min-width:1200px) and (min-height:700px) and (min-aspect-ratio:3/2)').matches
+  const premiumFilm=fullFilm&&!staticFilm&&filmDirection==='compact-product'&&filmRoot.dataset.tnFilmPremium==='1'&&filmRoot.dataset.tnFilmEditorial==='1'&&matchMedia('(min-width:1200px) and (min-height:700px) and (min-aspect-ratio:3/2)').matches
   if(fullFilm){
+    filmData('tnPremiumLayout',premiumFilm?'1':'0')
     const displayFrame=pinnedFilmFrame(-current,2,1,filmTurn,filmRoot.dataset.tnFilmPace==='compact')
     if(filmRoot.dataset.tnFilmExperience==='1'){
       const a=filmAtmosphere(current,filmDirection,staticFilm)
@@ -283,7 +284,7 @@ function renderFrame(timestamp) {
   const posedCorners=corners.map(c=>c.clone().applyQuaternion(modelPivot.quaternion).addScaledVector(yAxis,lift))
   if(fullFilm)host.value.dataset.tnModelTilt=[tiltPitch,tiltRoll].map(v=>v.toFixed(3)).join(',')
   if(stableCamera&&filmPose&&filmKeyBase>0)keyLight.intensity=filmKeyBase*finite(filmPose.keyGain,1)*(premiumFilm?.86+.28*Math.sin(Math.PI*current):1)
-  if(premiumRim){premiumRim.intensity=premiumRimBase*(premiumFilm?1.35+.55*Math.sin(Math.PI*current):1);premiumRim.position.set(-4*Math.cos(lightAngle),2+Math.sin(Math.PI*current)*2,-5)}
+  if(premiumRim){premiumRim.intensity=premiumRimBase*(premiumFilm?1.35+.55*Math.sin(Math.PI*current):1);if(premiumFilm)premiumRim.position.set(-4*Math.cos(lightAngle),2+Math.sin(Math.PI*current)*2,-5);else premiumRim.position.set(-4,2,-5)}
   if(premiumFill)premiumFill.intensity=premiumFillBase*(premiumFilm?.65:1)
   keyLight.position.set(4*Math.cos(lightAngle)+5*Math.sin(lightAngle),6-pointerCurrent[1]*.6,5*Math.cos(lightAngle)-4*Math.sin(lightAngle))
   let pitch=THREE.MathUtils.degToRad(stableCamera?shots[0].pitch+filmPose.pitch:blend(from.pitch,to.pitch))

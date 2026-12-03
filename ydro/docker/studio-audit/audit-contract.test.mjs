@@ -119,3 +119,18 @@ test('premium macro frames require actual crop geometry, depth and text safety',
  assert.match(source,/fontSize>=28/);
  assert.match(source,/innerWidth>=1200&&innerHeight>=700/);
 });
+
+test('premium contract must activate the new renderer and retain ordinary crop restrictions',async()=>{
+ const source=await readFile(new URL('./audit.mjs',import.meta.url),'utf8');
+ assert.match(source,/const premiumFilm=premiumContract&&first.direction==='compact-product'/);
+ assert.match(source,/filmSamples.every\(s=>s.premium&&validFraming\(s\)&&s.editorialOk\)/);
+ assert.match(source,/host.dataset.tnModelDepthClipped!=='false'/);
+ assert.match(source,/middle.coverage>=Math.min\(1.45,middle.premiumMaxHeight\*\.98\)/);
+ const expression=source.match(/const validFraming=(.+);/)[1];
+ const valid=new Function('coverageOf','return '+expression)(s=>s.coverage/s.editorialScale);
+ assert.equal(valid({coverage:.78,editorialScale:1.3,framed:true,clipped:false}),true);
+ assert.equal(valid({coverage:1.45,editorialScale:1.8,framed:false,clipped:true,macroValid:true,editorialOk:true}),true);
+ assert.equal(valid({coverage:1.45,editorialScale:1.8,framed:false,clipped:true,macroValid:false,editorialOk:true}),false);
+ assert.equal(valid({coverage:1.45,editorialScale:1.8,framed:false,clipped:true,macroValid:true,editorialOk:false}),false);
+ assert.equal(valid({coverage:1.8,editorialScale:2,framed:false,clipped:true,macroValid:true,editorialOk:true}),false);
+});
