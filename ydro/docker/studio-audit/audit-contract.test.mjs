@@ -164,3 +164,12 @@ test('story visual repair reports section, exact visual and chapter geometry',as
  assert.match(source,/scrollHeight:node.scrollHeight,clientHeight:node.clientHeight/);
  assert.match(source,/check==='storyVisuals'\?storyVisualLayouts.filter\(s=>!s.ok\)/);
 });
+
+test('realistic photography contract checks actual gallery and story img geometry',async()=>{
+ const source=await readFile(new URL('./audit.mjs',import.meta.url),'utf8');
+ assert.match(source,/tn-photo-contract\.json/);
+ assert.match(source,/checks\.photographicCoverage=photoCoverage\.ok/);
+ assert.match(source,/img\.complete&&!img\.naturalWidth/);
+ assert.match(source,/url\.origin!==location\.origin/);
+ assert.match(source,/check==='photographicCoverage'\?photoCoverage/);
+});

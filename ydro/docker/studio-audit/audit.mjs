@@ -76,6 +76,31 @@ async function probeRepairHero(page,name){
   return {name,checks:{heroCTA:heroActions.cta,heroLayout:heroActions.layout,heroCaptions:captionsOk,heroFraming:heroFramingValid(heroFraming,name)},heroActions,heroFraming,filmSamples,film:{enabled:true,pinned:true,product:true}};
 }
 const root = await realpath('/site');
+// Check rendered local raster photographs, not just filenames in an archive.
+// Mobile exposes all story chapters; desktop uses a single active story image.
+function inspectPhotoCoverage({ids,minimum,device}){
+  const approved=new Set(ids.map(String));
+  const rows=[];
+  for(const section of document.querySelectorAll('[data-tn-section]:not(#home)')){
+    const photos=new Set(),gallery=new Set(),story=new Set();
+    for(const img of section.querySelectorAll('img')){
+      const r=img.getBoundingClientRect(),s=getComputedStyle(img);
+      if(r.width<24||r.height<24||s.display==='none'||s.visibility==='hidden')continue;
+      let url;
+      try{url=new URL(img.currentSrc||img.src,location.href)}catch{continue}
+      const id=url.pathname.match(/\/pexels-(\d+)(?:-[A-Za-z0-9_-]+)?\.webp$/)?.[1];
+      if(url.origin!==location.origin||!approved.has(id)||(img.complete&&!img.naturalWidth))continue;
+      photos.add(id);
+      if(section.id==='gallery')gallery.add(id);
+      if(img.closest('[data-tn-story]'))story.add(id);
+    }
+    rows.push({section:section.id||section.dataset.tnSection,photos:[...photos],gallery:[...gallery],story:[...story]});
+  }
+  const unique=k=>new Set(rows.flatMap(r=>r[k])).size;
+  const actual={total:unique('photos'),gallery:unique('gallery'),story:unique('story')};
+  const required={total:Math.min(device==='mobile'?minimum:4,minimum),gallery:2,story:device==='mobile'?2:1};
+  return {actual,required,sections:rows,ok:Object.keys(required).every(k=>actual[k]>=required[k])};
+}
 const origin = 'http://studio.invalid';
 const types = {'.html':'text/html; charset=utf-8','.js':'text/javascript','.css':'text/css','.webp':'image/webp','.png':'image/png','.jpg':'image/jpeg','.svg':'image/svg+xml','.woff2':'font/woff2','.json':'application/json','.gltf':'model/gltf+json','.glb':'model/gltf-binary','.bin':'application/octet-stream','.jpeg':'image/jpeg'};
 const diagnosticOnly=process.argv.includes('--diagnostic-only')||process.argv.includes('--repair-hero');
@@ -85,6 +110,8 @@ const modelDirs=await readdir(resolve(root,'tn-models')).catch(()=>[]);
 const expectedModels=modelDirs.map(dir=>'tn-models/'+dir+'/model.gltf');
 report.expectedModels=expectedModels;
 const modelPlacementContract=await readFile(resolve(root,'tn-model-placement-contract.json'),'utf8').then(JSON.parse).catch(()=>null);
+const photoContract=await readFile(resolve(root,'tn-photo-contract.json'),'utf8').then(JSON.parse).catch(error=>{if(error.code==='ENOENT')return null;throw error});
+if(photoContract!==null&&!(photoContract.version===1&&Number.isInteger(photoContract.minimum)&&photoContract.minimum>=4&&photoContract.minimum<=12&&Array.isArray(photoContract.ids)&&photoContract.ids.length>=photoContract.minimum&&photoContract.ids.length<=12&&new Set(photoContract.ids).size===photoContract.ids.length&&photoContract.ids.every(id=>Number.isSafeInteger(id)&&id>0)))throw new Error('Invalid photography contract');
 const sceneContract=await readFile(resolve(root,'tn-scene-contract.json'),'utf8').then(JSON.parse).catch(()=>null);
 report.sceneEngine=sceneContract?.version||0;
 const commercialContract=await readFile(resolve(root,'tn-commercial-contract.json'),'utf8').then(JSON.parse).catch(()=>null);
@@ -809,6 +836,12 @@ try {
       checks.noMissingAssets=checks.noMissingAssets&&missing.length===0;
       checks.noExternalRequests=checks.noExternalRequests&&blocked.length===0;
     }
+    let photoCoverage=null;
+    if(photoContract){
+      photoCoverage=await page.evaluate(inspectPhotoCoverage,{...photoContract,device:name});
+      checks.photographicCoverage=photoCoverage.ok;
+      if(!photoCoverage.ok)console.log('PHOTO_COVERAGE_DIAGNOSTICS: '+JSON.stringify(photoCoverage));
+    }
     let pages=[];
     if(report.pagePlan){
       stage=name+' multipage audit';
@@ -821,10 +854,10 @@ try {
       device:name,page:'index.html',selector:check==='sceneComponents'?'[data-tn-section]':null,
       component:check==='sceneComponents'?'SceneCarousel/SceneStory':null,
       expected:true,actual:checks[check],viewport:{width,height},
-      reason:['carouselControls','carouselRuntime'].includes(check)?sceneDiagnostics.carousels.filter(x=>!x.ok):check==='storyProgress'?sceneDiagnostics.stories.filter(x=>!x.ok):check==='tabletFilm'?tabletFilm:check==='heroDirectorPlan'?filmSamples.map(s=>({fraction:s.fraction,mode:s.directorMode,focus:s.directorFocus,weight:s.directorWeight,screen:s.directorScreen,applied:s.directorApplied,ok:s.directorPointOk})):check==='heroPremiumShots'?filmSamples.map(s=>({fraction:s.fraction,coverage:s.coverage,macroValid:s.macroValid,maxHeight:s.premiumMaxHeight,issues:s.editorialIssues})):check==='heroEditorialLayout'?filmSamples.filter(s=>!s.editorialOk||s.editorialScale<.25).map(s=>({fraction:s.fraction,issues:s.editorialIssues,zone:s.editorialZone,scale:s.editorialScale,model:s.editorialModelBox,copy:s.editorialLiveCopy,captions:s.captions.filter(c=>c.opacity>.05)})):check==='completeSections'?sections.filter(x=>!(x.exists&&x.visible&&x.reachable&&x.heading&&x.textLength>=45)):check==='sceneComponents'?(sceneComponentDiagnostics||{rows:[],carousel:false,story:false}):check==='serviceCards'?{distinctServiceCards,required:3,sections:serviceCardSections}:check==='heroPointer'?heroPointer:check==='storyVisuals'?storyVisualLayouts.filter(s=>!s.ok):check==='heroFraming'?heroFraming:check==='heroCaptions'?filmSamples.map(s=>({fraction:s.fraction,viewportWidth:s.viewportWidth,viewportHeight:s.viewportHeight,captions:s.captions.filter(c=>c.opacity>.05)})):(check==='heroCTA'||check==='heroLayout')&&heroActions?heroActions:'Browser quality condition failed',
+      reason:['carouselControls','carouselRuntime'].includes(check)?sceneDiagnostics.carousels.filter(x=>!x.ok):check==='storyProgress'?sceneDiagnostics.stories.filter(x=>!x.ok):check==='tabletFilm'?tabletFilm:check==='heroDirectorPlan'?filmSamples.map(s=>({fraction:s.fraction,mode:s.directorMode,focus:s.directorFocus,weight:s.directorWeight,screen:s.directorScreen,applied:s.directorApplied,ok:s.directorPointOk})):check==='heroPremiumShots'?filmSamples.map(s=>({fraction:s.fraction,coverage:s.coverage,macroValid:s.macroValid,maxHeight:s.premiumMaxHeight,issues:s.editorialIssues})):check==='heroEditorialLayout'?filmSamples.filter(s=>!s.editorialOk||s.editorialScale<.25).map(s=>({fraction:s.fraction,issues:s.editorialIssues,zone:s.editorialZone,scale:s.editorialScale,model:s.editorialModelBox,copy:s.editorialLiveCopy,captions:s.captions.filter(c=>c.opacity>.05)})):check==='completeSections'?sections.filter(x=>!(x.exists&&x.visible&&x.reachable&&x.heading&&x.textLength>=45)):check==='sceneComponents'?(sceneComponentDiagnostics||{rows:[],carousel:false,story:false}):check==='serviceCards'?{distinctServiceCards,required:3,sections:serviceCardSections}:check==='heroPointer'?heroPointer:check==='photographicCoverage'?photoCoverage:check==='storyVisuals'?storyVisualLayouts.filter(s=>!s.ok):check==='heroFraming'?heroFraming:check==='heroCaptions'?filmSamples.map(s=>({fraction:s.fraction,viewportWidth:s.viewportWidth,viewportHeight:s.viewportHeight,captions:s.captions.filter(c=>c.opacity>.05)})):(check==='heroCTA'||check==='heroLayout')&&heroActions?heroActions:'Browser quality condition failed',
       repairCategory:check==='sceneComponents'?'source-structure':'targeted-diagnosis'
     }));
-    report.checks.push({name,checks,pages,diagnostics,film:{enabled:isFilm,pinned:pinnedFilm,compact:compactFilm,smooth:smoothFilm,stableCamera,product:productFilm||directedFilm},metrics:result,sections,serviceCardSections,distinctServiceCards,navigation,heroFraming,heroObject,aboutMetrics,steps,filmSamples,heroFilmFailures,filmIdle,filmRelease,shortFilm,tabletFilm,heroActions,heroPointer,sceneDiagnostics,sceneComponentDiagnostics,storyVisualLayouts,errors:errors.slice(0,20),missing:missing.slice(0,20),blocked:blocked.slice(0,20)});
+    report.checks.push({name,checks,pages,diagnostics,film:{enabled:isFilm,pinned:pinnedFilm,compact:compactFilm,smooth:smoothFilm,stableCamera,product:productFilm||directedFilm},metrics:result,sections,serviceCardSections,distinctServiceCards,navigation,heroFraming,heroObject,aboutMetrics,steps,filmSamples,heroFilmFailures,filmIdle,filmRelease,shortFilm,tabletFilm,heroActions,heroPointer,sceneDiagnostics,sceneComponentDiagnostics,storyVisualLayouts,photoCoverage,errors:errors.slice(0,20),missing:missing.slice(0,20),blocked:blocked.slice(0,20)});
     await context.close();
   }
 } catch(error){report.error=String(error).slice(0,700);report.errorStage=stage;}

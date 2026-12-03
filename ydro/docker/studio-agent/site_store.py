@@ -363,6 +363,8 @@ class SiteStore:
             "README.md": "# TrackNode OpenHands source\nUntrusted AI-generated source. Inspect it and build only in an isolated, credential-free environment. No build or visual verification has been performed.\n",
             "tracknode-agent.json": json.dumps({"engine":"openhands-sdk","model":model,"build_verified":False,"visual_verified":False,"checkpoint":checkpoint,"scene_engine":1 if self.scene_required else 0,"commercial_contract":1 if self.commercial_contract else 0,"required_model":self.required_model,"hero_only_model":self.hero_only_model,"photo_minimum":self.photo_minimum,"hero_preset":self.hero_preset,"review_origin":self.review_origin if self.self_review else None,"profile":profile,"files":sorted(self.files),"rejected_models":sorted(self.models.rejected) if self.models else []},indent=2),
         }
+        if self.photo_minimum>=4 and self.media:
+            trusted["public/tn-photo-contract.json"]=json.dumps({"version":1,"minimum":self.photo_minimum,"ids":sorted(c["id"] for c in self.media.credits.values())})
         if self.hero_only_model:
             trusted["public/tn-model-placement-contract.json"]=json.dumps({"version":1,"section":"home","count":1})
         if self.contacts:

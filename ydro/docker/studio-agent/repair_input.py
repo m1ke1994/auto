@@ -296,6 +296,17 @@ def hero_repair_targets(device, failed):
             if details: entry["chapterDetails"]=details
             stories.append(entry)
         result["storyVisuals"]={"selector":"[data-tn-story]","stories":stories}
+    if "photographicCoverage" in failed:
+        coverage=device.get("photoCoverage")
+        if isinstance(coverage,dict):
+            sections=[]
+            for row in rows(coverage.get("sections"),16):
+                if not isinstance(row,dict): continue
+                sections.append({"section":str(row.get("section",""))[:48],
+                    **{k:[str(v)[:16] for v in rows(row.get(k),12)] for k in ("photos","gallery","story")}})
+            result["photographicCoverage"]={"selector":"[data-tn-section]:not(#home) img",
+                "actual":record(coverage.get("actual"),("total","gallery","story")),
+                "required":record(coverage.get("required"),("total","gallery","story")),"sections":sections}
     return result
 
 
