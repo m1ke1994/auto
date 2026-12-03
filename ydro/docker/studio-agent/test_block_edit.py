@@ -312,6 +312,8 @@ class BlockEditTests(unittest.TestCase):
         out=apply_hero_film(self.files,{"captions":["Opening","Reveal","Detail","Character","Finale"]})
         app=out["src/App.vue"]
         self.assertEqual(app.count(b'data-tn-film-editorial="1"'),1)
+        self.assertEqual(app.count(b'data-tn-film-director="3"'),1)
+        self.assertEqual(__import__("json").loads(out["tracknode-agent.json"])["hero_director_runtime"],3)
         self.assertIn(b'data-tn-film-index="05" data-tn-film-total="05"',app)
         self.assertIn(b'grid-template-rows:minmax(0,1fr) auto auto max(16px,3%)',out["src/style.css"])
         self.assertIn(b'grid-row:2 !important',out["src/style.css"])

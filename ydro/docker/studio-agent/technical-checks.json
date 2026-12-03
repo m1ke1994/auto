@@ -40,5 +40,6 @@
   "heroCameraAndLight",
   "heroPointer",
   "heroEditorialLayout",
-  "heroPremiumShots"
+  "heroPremiumShots",
+  "heroDirectorPlan"
 ]

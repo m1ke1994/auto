@@ -134,3 +134,14 @@ test('premium contract must activate the new renderer and retain ordinary crop r
  assert.equal(valid({coverage:1.45,editorialScale:1.8,framed:false,clipped:true,macroValid:true,editorialOk:false}),false);
  assert.equal(valid({coverage:1.8,editorialScale:2,framed:false,clipped:true,macroValid:true,editorialOk:true}),false);
 });
+
+test('director contract validates actual runtime, bounded scan, reversible focus and safe projection',async()=>{
+ const source=await readFile(new URL('./audit.mjs',import.meta.url),'utf8');
+ assert.match(source,/checks.heroDirectorPlan=filmSamples.length===10/);
+ assert.match(source,/s.directorParts<=256/);
+ assert.match(source,/middle.directorWeight>=.99/);
+ assert.match(source,/reverse.directorFocus===quarter.directorFocus/);
+ assert.match(source,/directorScreen\[0\]>=zone\[0\]-.005/);
+ assert.match(source,/DIRECTOR_DIAGNOSTICS:/);
+ assert.match(source,/check==='heroDirectorPlan'\?filmSamples.map/);
+});

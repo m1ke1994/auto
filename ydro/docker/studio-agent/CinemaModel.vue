@@ -3,7 +3,7 @@ import { ref, onMounted, onBeforeUnmount } from 'vue'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
-import { MOTION_PRESETS, LIGHTING_PRESETS, presetShots, heroMotionShots, cameraTrackProgress, heroFilmProgress, pinnedFilmFrame, centeredViewOffset, clampFilmCompositionShift, smoothScrollProgress, scrollFrameElapsed, modelPixelRatio, needsTransformPin, stableFilmCameraTrack, filmCameraDistance, filmCameraPose, filmCaptionOpacity, resolvedFilmDirection, filmPointerTarget, easeFilmPointer, filmPointerOrbit, filmAtmosphere, editorialFrame, editorialProjectionShift, premiumProductFrame } from '../cinematic-motion.js'
+import { MOTION_PRESETS, LIGHTING_PRESETS, presetShots, heroMotionShots, cameraTrackProgress, heroFilmProgress, pinnedFilmFrame, centeredViewOffset, clampFilmCompositionShift, smoothScrollProgress, scrollFrameElapsed, modelPixelRatio, needsTransformPin, stableFilmCameraTrack, filmCameraDistance, filmCameraPose, filmCaptionOpacity, resolvedFilmDirection, filmPointerTarget, easeFilmPointer, filmPointerOrbit, filmAtmosphere, editorialFrame, editorialProjectionShift, premiumProductFrame, directorPoints, directorFocus, directorReframe } from '../cinematic-motion.js'
 
 const props = defineProps({
   modelPath: { type: String, required: true },
@@ -55,6 +55,7 @@ let corners=[], bounds, groundPlane, keyLight, modelPivot, filmRoot, pinnedFrame
 let filmScreen, filmActions, filmCaptions=[], smoothFilm=false, transformPin=false, modelSize
 let renderWidth=0,renderHeight=0,renderRatio=0,lastRendered=null,lastFrameTime=null,resizeCount=0
 let chapter, header, cameraTrack, contactTexture
+let directorPlan=null
 let stableCamera=false, filmKeyBase=0, premiumRim=null, premiumRimBase=0, premiumFill=null, premiumFillBase=0
 let pointerQuery, pointerTimer=0, pointerTarget=[0,0], pointerCurrent=[0,0], lastPointer=[0,0]
 let pointerCapable=false
@@ -282,6 +283,17 @@ function renderFrame(timestamp) {
   modelPivot.position.y=lift
   // The trusted track fits this exact Y-X-Z transform.
   const posedCorners=corners.map(c=>c.clone().applyQuaternion(modelPivot.quaternion).addScaledVector(yAxis,lift))
+  const focus=fullFilm&&directorPlan?directorFocus(directorPlan,staticFilm?0:current):null
+  const focusPoint=focus?new THREE.Vector3(...focus.point).applyQuaternion(modelPivot.quaternion).addScaledVector(yAxis,lift):null
+  if(focus){
+    host.value.dataset.tnDirectorFocus=focus.kind
+    host.value.dataset.tnDirectorWeight=focus.weight.toFixed(5)
+    host.value.dataset.tnDirectorApplied='false'
+    // All supported subjects get a bounded light sweep toward the chosen detail;
+    // buildings/vehicles retain their existing safe camera tracks.
+    keyLight.target.position.copy(focusPoint).multiplyScalar(focus.weight*.65)
+    keyLight.target.updateMatrixWorld()
+  }
   if(fullFilm)host.value.dataset.tnModelTilt=[tiltPitch,tiltRoll].map(v=>v.toFixed(3)).join(',')
   if(stableCamera&&filmPose&&filmKeyBase>0)keyLight.intensity=filmKeyBase*finite(filmPose.keyGain,1)*(premiumFilm?.86+.28*Math.sin(Math.PI*current):1)
   if(premiumRim){premiumRim.intensity=premiumRimBase*(premiumFilm?1.35+.55*Math.sin(Math.PI*current):1);if(premiumFilm)premiumRim.position.set(-4*Math.cos(lightAngle),2+Math.sin(Math.PI*current)*2,-5);else premiumRim.position.set(-4,2,-5)}
@@ -369,7 +381,15 @@ function renderFrame(timestamp) {
       const left=split?clamp((Math.max(copy?.right??screen.left+w*.32,caption?.right??screen.left+w*.32)-screen.left+gap)/w,.32,.72):.04
       const bottom=split?.94:clamp((Math.min(copy?.top??screen.top+h*.65,caption?.top??screen.top+h*.88)-screen.top-gap)/h,top+.035,.88)
       const zone=[left,top,.96,bottom]
-      const frame=premiumFilm?premiumProductFrame(extentX,extentY,zone,current):editorialFrame(extentX,extentY,zone,.5+shift,split?.5-verticalShift:(top+bottom)/2,!split)
+      let frame=premiumFilm?premiumProductFrame(extentX,extentY,zone,current):editorialFrame(extentX,extentY,zone,.5+shift,split?.5-verticalShift:(top+bottom)/2,!split)
+      if(premiumFilm&&focusPoint&&focus.weight>0&&directorPlan.mode!=='center'){
+        const point=focusPoint.clone().project(camera)
+        const centerX=(Math.min(...xs)+Math.max(...xs))/2,centerY=(Math.min(...ys)+Math.max(...ys))/2
+        if(Number.isFinite(point.z)&&Math.abs(point.z)<=1){
+          frame=directorReframe(frame,extentX,extentY,[(point.x-centerX)*frame.scale/2,(centerY-point.y)*frame.scale/2],zone,focus.weight)
+          host.value.dataset.tnDirectorApplied=String(frame.applied)
+        }
+      }
       if(premiumFilm){host.value.dataset.tnPremiumProduct='1';host.value.dataset.tnPremiumCrop=String(frame.crop);host.value.dataset.tnPremiumMaxHeight=frame.maxHeight.toFixed(5)}
       camera.zoom=frame.scale
       camera.updateProjectionMatrix()
@@ -387,6 +407,10 @@ function renderFrame(timestamp) {
   }
   if(stableCamera&&groundPlane)groundPlane.rotation.z=modelYaw
   if(props.ground&&!stableCamera)renderer.shadowMap.needsUpdate=true
+  if(focusPoint){
+    const p=focusPoint.clone().project(camera)
+    host.value.dataset.tnDirectorScreen=[(p.x+1)/2,(1-p.y)/2,p.z].map(v=>v.toFixed(5)).join(',')
+  }
   renderer.render(scene,camera)
   const projected=posedCorners.map(v=>v.clone().project(camera))
   const xs=projected.map(v=>v.x),ys=projected.map(v=>v.y)
@@ -455,7 +479,7 @@ onMounted(async()=>{
     const key=new THREE.DirectionalLight(0xfff4e6,lighting.key*keyWeight)
     keyLight=key
     filmKeyBase=key.intensity
-    key.position.set(4,6,5); scene.add(key)
+    key.position.set(4,6,5); scene.add(key);scene.add(key.target)
     if(props.ground&&!stableCamera){
       key.castShadow=true
       const shadowSize=innerWidth<=760?512:1024
@@ -497,6 +521,29 @@ onMounted(async()=>{
       if(filmDirection==='compact-product'&&modelSize.y>Math.max(modelSize.x,modelSize.z)*1.15)filmData('tnProductPortrait','1')
       host.value.dataset.tnDirectorRuntime='1'
       host.value.dataset.tnFilmEffectiveTurn=String(filmTurn)
+    }
+    if(primaryHero&&filmRoot?.dataset.tnFilmDirector==='3'){
+      // Use normalized mesh-local boxes, not texture pixels or remote inference.
+      // Ignore animated/skinned and instanced geometry; whole-object fallback is safe.
+      const parts=[]
+      try{
+        model.traverse(o=>{
+          if(parts.length>=256||!o.isMesh||o.isSkinnedMesh||o.isInstancedMesh||!o.geometry||!o.visible)return
+          if(!o.geometry.boundingBox)o.geometry.computeBoundingBox()
+          if(!o.geometry.boundingBox||o.geometry.boundingBox.isEmpty())return
+          const box=o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld)
+          const materials=Array.isArray(o.material)?o.material.slice(0,4):[o.material]
+          const parent=o.parent===model?'':o.parent?.name||''
+          parts.push({name:[o.name,parent,...materials.map(m=>m?.name||'')].join(' ').slice(0,300),min:box.min.toArray(),max:box.max.toArray()})
+        })
+        directorPlan=directorPoints(parts,bounds.min.toArray(),bounds.max.toArray(),filmDirection,props.label)
+      }catch{directorPlan=directorPoints([],bounds.min.toArray(),bounds.max.toArray(),filmDirection,props.label)}
+      host.value.dataset.tnDirectorVersion='3'
+      host.value.dataset.tnDirectorMode=directorPlan.mode
+      host.value.dataset.tnDirectorFamily=directorPlan.family
+      host.value.dataset.tnDirectorPrimary=directorPlan.primary.kind
+      host.value.dataset.tnDirectorSecondary=directorPlan.secondary.kind
+      host.value.dataset.tnDirectorParts=String(parts.length)
     }
     corners=[]
     for(const x of [bounds.min.x,bounds.max.x])

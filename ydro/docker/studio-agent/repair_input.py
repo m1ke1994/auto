@@ -258,7 +258,7 @@ def technical_notes(path):
         if not isinstance(overflow,(int,float)):
             overflow=actual.get("overflow") if isinstance(actual.get("overflow"),(int,float)) else None
         scalar_keys=("fraction","progress","targetProgress","objectYaw","turn","direction","coverage","clipped","framed","compositionShift",
-                     "screenTop","screenHeight","viewportHeight","screenWidth","viewportWidth","cameraMode","cameraDistance","editorialScale","editorialOk","premium","premiumCrop","macroValid","depthClipped","premiumMaxHeight",
+                     "screenTop","screenHeight","viewportHeight","screenWidth","viewportWidth","cameraMode","cameraDistance","editorialScale","editorialOk","premium","premiumCrop","macroValid","depthClipped","premiumMaxHeight","directorVersion","directorMode","directorFamily","directorPrimary","directorSecondary","directorParts","directorFocus","directorWeight","directorApplied","directorPointOk",
                      "pinMode","screenPosition","bufferResizes","bufferWidth","bufferHeight","canvasHeight","canvasWidth")
         film_samples=[]
         raw_samples=d.get("filmSamples")
@@ -266,6 +266,8 @@ def technical_notes(path):
             for sample in raw_samples[:10]:
                 if isinstance(sample,dict):
                     entry={key:sample[key] for key in scalar_keys if key in sample and isinstance(sample[key],(str,int,float,bool,type(None)))}
+                    if isinstance(sample.get("directorScreen"),list):
+                        entry["directorScreen"]=[v for v in sample["directorScreen"][:3] if type(v) in (int,float)]
                     if sample.get("editorialOk") is False:
                         entry["editorialIssues"]=[v[:80] for v in sample.get("editorialIssues",[])[:5] if isinstance(v,str)]
                         entry["editorialZone"]=[v for v in sample.get("editorialZone",[])[:4] if type(v) in (int,float)]

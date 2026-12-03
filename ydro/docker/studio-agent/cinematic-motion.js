@@ -186,6 +186,81 @@ export function editorialFrame(extentX,extentY,zone,preferredX=.5,preferredY=.5,
   return {scale,x,y}
 }
 
+// Director v3. A named part is a metadata hint, never a visual recognition claim.
+const detailRules=Object.freeze({
+  watch:[['dial',/\b(dial|watch face|watchface|clock face|циферблат)\b/i],['crown',/\b(crown|winder|bezel|заводная)\b/i],['bracelet',/\b(bracelet|strap|band|ремешок)\b/i]],
+  bottle:[['label',/\b(label|etikett|этикетка)\b/i],['cap',/\b(cap|lid|stopper|nozzle|pump|крышка)\b/i],['vessel',/\b(bottle|glass|flacon|флакон)\b/i]],
+  device:[['display',/\b(display|screen|panel|экран)\b/i],['lens',/\b(lens|camera|objective|объектив)\b/i],['controls',/\b(button|switch|port|controls)\b/i]],
+  vehicle:[['headlight',/\b(headlight[s]?|headlamp[s]?|front light[s]?|фара)\b/i],['wheel',/\b(wheel[s]?|rim[s]?|tire[s]?|tyre[s]?|колесо)\b/i],['grille',/\b(grille|grill|hood|bonnet)\b/i]],
+  architecture:[['entrance',/\b(entrance|door|portal|entry|вход)\b/i],['facade',/\b(facade|façade|window[s]?|фасад)\b/i],['detail',/\b(column|stair|balcony|roof)\b/i]],
+  general:[['detail',/\b(detail|inlay|engraving|emblem|logo|ornament|handle|knob)\b/i]]
+})
+function detailFamily(direction,label){
+  const s=String(label||'').slice(0,240).toLowerCase()
+  if(direction==='large-dynamic')return 'vehicle'
+  if(direction==='large-static')return 'architecture'
+  if(direction!=='compact-product')return 'general'
+  if(/watch|chronograph|clock|час[ыов]|хронограф/.test(s))return 'watch'
+  if(/bottle|perfume|flacon|cosmetic|jar|tube|флакон|духи|косметик/.test(s))return 'bottle'
+  if(/phone|device|camera|electronic|laptop|smartphone|смартфон|камер|электроник/.test(s))return 'device'
+  return 'general'
+}
+const vector3=v=>Array.isArray(v)&&v.length===3&&v.every(Number.isFinite)
+export function directorPoints(parts,modelMin,modelMax,direction,label=''){
+  const fallback={version:3,family:detailFamily(direction,label),mode:'center',primary:{kind:'center',point:[0,0,0]},secondary:{kind:'center',point:[0,0,0]}}
+  if(!vector3(modelMin)||!vector3(modelMax)||modelMin.some((v,i)=>v>modelMax[i]))return fallback
+  const size=Math.hypot(...modelMax.map((v,i)=>v-modelMin[i]))
+  if(size<=1e-6)return fallback
+  const center=modelMin.map((v,i)=>(v+modelMax[i])/2)
+  fallback.primary.point=center;fallback.secondary.point=[...center]
+  const rules=detailRules[fallback.family]
+  const candidates=[]
+  for(const [index,part] of (Array.isArray(parts)?parts.slice(0,256):[]).entries()){
+    const {min,max}=part||{}
+    if(!vector3(min)||!vector3(max)||min.some((v,i)=>v>max[i]||v<modelMin[i]-.0001||max[i]>modelMax[i]+.0001))continue
+    const ratio=Math.hypot(...max.map((v,i)=>v-min[i]))/size
+    if(ratio<.025||ratio>.88)continue
+    const point=min.map((v,i)=>(v+max[i])/2)
+    const raw=String(part.name||'').slice(0,300).replace(/([a-z])([A-Z])/g,'$1 $2').replace(/[_./-]/g,' ')
+    const role=rules.findIndex(([,pattern])=>pattern.test(raw))
+    // Favor a useful sized part instead of tiny hardware or an entire assembly.
+    const sizeScore=1-Math.abs(ratio-.32),centrality=1-Math.hypot(...point.map((v,i)=>v-center[i]))/size
+    candidates.push({index,role,kind:role>=0?rules[role][0]:'geometry',point,score:2*sizeScore+centrality})
+  }
+  const semantic=candidates.filter(c=>c.role>=0).sort((a,b)=>a.role-b.role||b.score-a.score||a.index-b.index)
+  const geometry=[...candidates].sort((a,b)=>b.score-a.score||a.index-b.index)
+  const primary=semantic[0]||geometry[0]
+  if(!primary)return fallback
+  const secondary=semantic.find(c=>c.kind!==primary.kind&&Math.hypot(...c.point.map((v,i)=>v-primary.point[i]))>size*.035)||geometry.find(c=>Math.hypot(...c.point.map((v,i)=>v-primary.point[i]))>size*.12)||primary
+  const clean=c=>({kind:c.kind,point:c.point})
+  return {...fallback,mode:semantic.length?'metadata':'geometry',primary:clean(primary),secondary:clean(secondary)}
+}
+// A single reversible timeline. No per-frame inference or extra render loop.
+export function directorFocus(plan,progress){
+  const p=clamp(finite(progress,0),0,1),smooth=t=>t*t*(3-2*t)
+  const weight=p<=.5?smooth(p*2):smooth((1-p)*2)
+  const mix=smooth(clamp((p-.5)/.25,0,1))
+  const a=plan.primary,b=plan.secondary
+  return {point:a.point.map((v,i)=>v+(b.point[i]-v)*mix),weight,kind:mix<.5?a.kind:b.kind}
+}
+/** Reframe the point of interest, preserving the approved crop envelope.
+ * relative is the projected point relative to the AABB center, in CSS fractions.
+ */
+export function directorReframe(frame,extentX,extentY,relative,zone,weight){
+  const [l,t,r,b]=zone
+  if(!Array.isArray(relative)||relative.length!==2||!relative.every(Number.isFinite)||weight<=0)return {...frame,applied:false}
+  const ex=extentX*frame.scale,ey=extentY*frame.scale
+  const minX=l+ex/2,maxX=r-ex/2
+  // Keep the entire object in safe bounds unless an intentional crop is already allowed.
+  const minY=(frame.crop?-.30:t)+ey/2,maxY=(frame.crop?1.30:b)-ey/2
+  if(minX>maxX+1e-8||minY>maxY+1e-8)return {...frame,applied:false}
+  const x=clamp(frame.x+((l+r)/2-frame.x-relative[0])*weight,minX,Math.max(minX,maxX))
+  const y=clamp(frame.y+(.50-frame.y-relative[1])*weight,minY,Math.max(minY,maxY))
+  const px=x+relative[0],py=y+relative[1]
+  if(px<l||px>r||py<Math.max(t,.04)||py>Math.min(b,.96))return {...frame,applied:false}
+  return {...frame,x,y,applied:true}
+}
+
 /** Desktop product film: optical enlargement with a bounded vertical crop.
  * Horizontal text protection is unconditional. Broad objects fall back to
  * a full-object shot when a macro would enter the copy column.

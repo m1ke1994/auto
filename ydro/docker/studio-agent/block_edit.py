@@ -901,11 +901,11 @@ def apply_hero_film(files, overrides=None):
     turn=0 if options.get("motion")=="still" else HERO_DIRECTIONS[direction][0]
     speed=options.get("speed","balanced")
     lighting=options.get("lighting","auto")
-    opening_text=re.sub(r"""\s+data-tn-film-(?:composition|direction|speed|lighting|pointer|experience|editorial|premium)(?=\s|=|>)(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+))?""","",opening_text)
+    opening_text=re.sub(r"""\s+data-tn-film-(?:composition|direction|speed|lighting|pointer|experience|editorial|premium|director)(?=\s|=|>)(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+))?""","",opening_text)
     composition=' data-tn-film-composition="product" data-tn-film-premium="1"' if direction=="compact-product" else ''
     if direction in ("compact-product","universal"):
         composition+=' data-tn-film-editorial="1"'
-    opening_text=opening_text[:-1]+f' data-tn-film-turn="{turn}" data-tn-film-pace="compact" data-tn-film-engine="smooth" data-tn-film-camera="stable" data-tn-film-direction="{direction}" data-tn-film-speed="{speed}" data-tn-film-lighting="{lighting}" data-tn-film-pointer="1" data-tn-film-experience="1"{composition}>'
+    opening_text=opening_text[:-1]+f' data-tn-film-turn="{turn}" data-tn-film-pace="compact" data-tn-film-engine="smooth" data-tn-film-camera="stable" data-tn-film-direction="{direction}" data-tn-film-speed="{speed}" data-tn-film-lighting="{lighting}" data-tn-film-pointer="1" data-tn-film-experience="1" data-tn-film-director="3"{composition}>'
     markup=normalize_film_markup(opening_text+markup[opening.end():])
     markup=ensure_film_action(markup,sources)
     captions=options.get("captions") or film_caption_copy(markup,storyboard,sources)
@@ -922,6 +922,7 @@ def apply_hero_film(files, overrides=None):
     meta["hero_film_direction"]=direction
     meta["hero_pointer_runtime"]=1
     meta["hero_experience_runtime"]=1
+    meta["hero_director_runtime"]=3
     meta["hero_options"]=options
     result["tracknode-agent.json"]=json.dumps(meta,ensure_ascii=False).encode()
     return result

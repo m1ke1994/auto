@@ -5,7 +5,7 @@ import {
   heroFilmProgress, pinnedFilmFrame, centeredViewOffset, smoothScrollProgress,
   scrollFrameElapsed, modelPixelRatio, needsTransformPin, stableFilmCameraTrack,
   filmCameraDistance, filmCameraPose, filmCaptionOpacity, resolvedFilmDirection,
-  clampFilmCompositionShift, filmPointerTarget, easeFilmPointer, filmPointerOrbit, filmAtmosphere, filmObjectPoint, productShotCoverage, editorialFrame, editorialProjectionShift, premiumProductFrame,
+  clampFilmCompositionShift, filmPointerTarget, easeFilmPointer, filmPointerOrbit, filmAtmosphere, filmObjectPoint, productShotCoverage, editorialFrame, editorialProjectionShift, premiumProductFrame, directorPoints, directorFocus, directorReframe,
 } from './cinematic-motion.js'
 
 test('all presets are bounded, deterministic and genuinely distinct',()=>{
@@ -461,4 +461,48 @@ test('premium product shots deliver large visible zoom while preserving text spa
  const wide=premiumProductFrame(.83,.21,zone,.5)
  assert.equal(wide.crop,false)
  assert.ok(wide.scale<1)
+})
+
+test('director uses only bounded mesh metadata and deterministic geometry fallback',()=>{
+ const box=(name,point,d=.2)=>({name,min:point.map(v=>v-d),max:point.map(v=>v+d)})
+ const parts=[box('entire', [0,0,0],.99),box('WatchDial',[0,.2,.3],.3),box('crown',[.7,0,0],.15),box('bad',[5,0,0]),box('tiny',[0,0,0],.001)]
+ const build=(p,d='compact-product',l='wristwatch')=>directorPoints(p,[-1,-1,-1],[1,1,1],d,l)
+ const plan=build(parts)
+ assert.equal(plan.mode,'metadata');assert.equal(plan.primary.kind,'dial');assert.equal(plan.secondary.kind,'crown')
+ assert.deepEqual(plan,build(parts))
+ assert.deepEqual(directorFocus(plan,0).point,plan.primary.point)
+ assert.equal(directorFocus(plan,0).weight,0);assert.equal(directorFocus(plan,1).weight,0)
+ assert.equal(directorFocus(plan,.5).weight,1);assert.deepEqual(directorFocus(plan,.75).point,plan.secondary.point)
+ for(const [direction,label,names,kinds] of [
+  ['large-dynamic','car',['FrontHeadlight','wheel'],['headlight','wheel']],
+  ['large-static','villa',['entrance','facade'],['entrance','facade']],
+  ['compact-product','perfume',['Label','cap'],['label','cap']],
+  ['compact-product','smartphone',['display','camera'],['display','lens']]
+ ]){
+  const p=build([box(names[0],[0,.3,0]),box(names[1],[.5,-.4,0])],direction,label)
+  // CamelCase "FrontHeadlight" is normalized.
+  assert.equal(p.primary.kind,kinds[0]);assert.equal(p.secondary.kind,kinds[1])
+ }
+ const geom=build([box('Mesh_001',[.1,0,0])])
+ assert.equal(geom.mode,'geometry');assert.equal(geom.primary.kind,'geometry')
+ assert.equal(build([parts[0],parts[3],parts[4]]).mode,'center')
+ assert.equal(build([]).mode,'center')
+ assert.equal(directorPoints([],null,null,'compact-product').mode,'center')
+ assert.equal(build(Array.from({length:257},(_,i)=>i===256?parts[1]:parts[0])).mode,'center')
+})
+test('point-directed macro crop is bounded, reversible and protects the text column',()=>{
+ const zone=[.405,.10,.96,.94]
+ let applied=0
+ for(let i=0;i<=200;i++){
+  const p=i/200,weight=directorFocus({primary:{kind:'dial',point:[0,0,0]},secondary:{kind:'crown',point:[.4,0,0]}},p).weight
+  for(const [ex,ey] of [[.23,.6],[.3,.83],[.67,.42]])for(const rx of [-.25,0,.25])for(const ry of [-.4,0,.4]){
+   const f=premiumProductFrame(ex,ey,zone,p),g=directorReframe(f,ex,ey,[rx,ry],zone,weight)
+   assert.equal(g.scale,f.scale);assert.equal(g.crop,f.crop)
+   assert.ok(g.x-ex*g.scale/2>=zone[0]-1e-8&&g.x+ex*g.scale/2<=zone[2]+1e-8)
+   assert.ok(g.y-ey*g.scale/2>=(g.crop?-.31:zone[1])-1e-8&&g.y+ey*g.scale/2<=(g.crop?1.31:zone[3])+1e-8)
+   if(g.applied){applied++;assert.ok(g.x+rx>=zone[0]&&g.x+rx<=zone[2]);assert.ok(g.y+ry>=zone[1]&&g.y+ry<=zone[3])}
+   if(p===0||p===1)assert.equal(g.applied,false)
+  }
+ }
+ assert.ok(applied>100)
 })
