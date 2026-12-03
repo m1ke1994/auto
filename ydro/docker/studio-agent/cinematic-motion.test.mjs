@@ -268,7 +268,7 @@ test('director has seven distinct reversible five-shot profiles with bounded lig
     assert.deepEqual(poses,Array.from({length:101},(_,i)=>filmCameraPose((100-i)/100,direction)).reverse())
     for(const pose of poses){
       assert.ok(Object.values(pose).every(Number.isFinite))
-      assert.ok(pose.distance>=(direction==='compact-product'?.98:1.03)-1e-9&&pose.distance<=1.10)
+      assert.ok(pose.distance>=(direction==='compact-product'?0.94:direction==='large-dynamic'?1.01:1.03)-1e-9&&pose.distance<=1.10)
       assert.ok(pose.keyGain>=.84&&pose.keyGain<=1.15)
       assert.ok(Math.abs(pose.shift)<=.065)
     }
@@ -293,7 +293,7 @@ test('director camera fits stationary and rotating subjects on mobile and deskto
         const p=i/240,pose=filmCameraPose(p,direction),d=filmCameraDistance(track,p)*pose.distance
         const cy=Math.cos((45+pose.yaw)*radians),sy=Math.sin((45+pose.yaw)*radians)
         const cp=Math.cos((14+pose.pitch)*radians),sp=Math.sin((14+pose.pitch)*radians)
-        const points=corners.map(corner=>{const [rx,y,rz]=filmObjectPoint(corner,turn*p,pose);return [rx*cy-rz*sy,-rx*sy*sp+y*cp-rz*cy*sp,rx*sy*cp+y*sp+rz*cy*cp]})
+        const points=corners.map(corner=>{const [rx,y,rz]=filmObjectPoint(corner,turn*p,turn===0?{}:pose);return [rx*cy-rz*sy,-rx*sy*sp+y*cp-rz*cy*sp,rx*sy*cp+y*sp+rz*cy*cp]})
         assert.ok(points.every(v=>d-v[2]>.01))
         const xs=points.map(v=>v[0]/((d-v[2])*th)),ys=points.map(v=>v[1]/((d-v[2])*tv))
         const ex=(Math.max(...xs)-Math.min(...xs))/2,ey=(Math.max(...ys)-Math.min(...ys))/2

@@ -273,8 +273,8 @@ function renderFrame(timestamp) {
   const modelYaw=THREE.MathUtils.degToRad(fullFilm?shots[0].modelYaw+filmTurn*current:blend(from.modelYaw,to.modelYaw))
   const lift=fullFilm||props.ground?0:blend(from.lift,to.lift)
   const lightAngle=(stableCamera?THREE.MathUtils.degToRad(filmPose.light):THREE.MathUtils.degToRad(blend(from.light,to.light)))+THREE.MathUtils.degToRad(pointerCurrent[0]*12)
-  const tiltPitch=fullFilm?finite(filmPose.tiltPitch,0):0
-  const tiltRoll=fullFilm?finite(filmPose.tiltRoll,0):0
+  const tiltPitch=fullFilm&&filmTurn>0?finite(filmPose.tiltPitch,0):0
+  const tiltRoll=fullFilm&&filmTurn>0?finite(filmPose.tiltRoll,0):0
   modelPivot.rotation.set(THREE.MathUtils.degToRad(tiltPitch),modelYaw,THREE.MathUtils.degToRad(tiltRoll),'ZXY')
   modelPivot.position.y=lift
   // The trusted track fits this exact Y-X-Z transform.

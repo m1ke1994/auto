@@ -90,9 +90,9 @@ export function resolvedFilmDirection(direction, dimensions) {
 // Columns: relative camera yaw, pitch offset, dolly, light azimuth, screen drift, key intensity.
 // Keep camera motion conservative: stableFilmCameraTrack fits every pose before rendering.
 const directorShots = Object.freeze({
-  'large-static': [[0,0,1.10,-14,0,.92],[-15,2,1.08,10,0,1.05],[-26,4,1.04,30,0,1.12],[-40,1,1.08,-18,0,1.04],[-48,0,1.10,0,0,1]],
-  'large-dynamic': [[0,0,1.10,-28,0,.88],[-12,-2,1.07,15,0,1.04],[-20,1,1.03,42,0,1.12],[-32,-1,1.06,-30,0,1.05],[-40,0,1.10,4,0,1]],
-  'compact-product': [[0,0,1.10,-25,0,.86],[-14,-3,1.06,24,.065,1.03],[9,4,.98,48,0,1.12],[18,-2,1.06,-35,-.065,1.04],[0,0,1.10,0,0,1]],
+  'large-static': [[0,0,1.10,-14,0,.92],[-18,3,1.08,10,0,1.05],[-32,6,1.03,30,0,1.12],[-46,2,1.08,-18,0,1.04],[-56,0,1.10,0,0,1]],
+  'large-dynamic': [[0,0,1.10,-28,0,.88],[-16,-3,1.07,15,0,1.04],[-25,3,1.01,42,0,1.12],[-36,-2,1.06,-30,0,1.05],[-46,0,1.10,4,0,1]],
+  'compact-product': [[0,0,1.10,-25,0,.86],[-14,-3,1.06,24,.065,1.03],[9,4,0.94,48,0,1.12],[18,-2,1.06,-35,-.065,1.04],[0,0,1.10,0,0,1]],
   organic: [[0,0,1.10,-12,0,.95],[-10,2,1.08,15,0,1.02],[-16,4,1.05,28,0,1.08],[-8,1,1.08,-15,0,1.02],[0,0,1.10,0,0,1]],
   abstract: [[0,0,1.10,-40,0,.84],[-12,2,1.08,40,0,1.08],[10,3,1.05,65,0,1.15],[18,-2,1.08,-45,0,1.03],[0,0,1.10,0,0,1]],
   'human-scale': [[0,0,1.10,-14,0,.94],[-12,-1,1.08,18,0,1.03],[-18,2,1.05,32,0,1.09],[-25,0,1.08,-18,0,1.02],[-30,0,1.10,0,0,1]],
@@ -219,7 +219,7 @@ export function stableFilmCameraTrack(corners,yaw,pitch,start,turn,aspect,fov=38
     const sp=Math.sin((pitch+pose.pitch)*radians)
     const angle=start+turn*i/(count-1)
     const points=corners.map(corner=>{
-      const [rx,y,rz]=filmObjectPoint(corner,angle,pose)
+      const [rx,y,rz]=filmObjectPoint(corner,angle,turn===0?{}:pose)
       return [rx*cy-rz*sy,-rx*sy*sp+y*cp-rz*cy*sp,rx*sy*cp+y*sp+rz*cy*cp]
     })
     const actualFit=Math.max(.15,...points.map(([x,y,z])=>z+Math.max(Math.abs(x)/(th*.84),Math.abs(y)/(tv*.84),.15)))
