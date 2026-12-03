@@ -86,9 +86,32 @@ export function resolvedFilmDirection(direction, dimensions) {
   return Object.hasOwn(filmProfiles,direction)?direction:'universal'
 }
 
+// Five authored shots: opening, reveal, detail, character, finale.
+// Columns: relative camera yaw, pitch offset, dolly, light azimuth, screen drift, key intensity.
+// Keep camera motion conservative: stableFilmCameraTrack fits every pose before rendering.
+const directorShots = Object.freeze({
+  'large-static': [[0,0,1.10,-14,0,.92],[-15,2,1.08,10,0,1.05],[-26,4,1.04,30,0,1.12],[-40,1,1.08,-18,0,1.04],[-48,0,1.10,0,0,1]],
+  'large-dynamic': [[0,0,1.10,-28,0,.88],[-12,-2,1.07,15,0,1.04],[-20,1,1.03,42,0,1.12],[-32,-1,1.06,-30,0,1.05],[-40,0,1.10,4,0,1]],
+  'compact-product': [[0,0,1.10,-25,0,.86],[-9,-1,1.08,24,.065,1.03],[6,2,1.045,48,0,1.12],[12,-1,1.075,-35,-.065,1.04],[0,0,1.10,0,0,1]],
+  organic: [[0,0,1.10,-12,0,.95],[-10,2,1.08,15,0,1.02],[-16,4,1.05,28,0,1.08],[-8,1,1.08,-15,0,1.02],[0,0,1.10,0,0,1]],
+  abstract: [[0,0,1.10,-40,0,.84],[-12,2,1.08,40,0,1.08],[10,3,1.05,65,0,1.15],[18,-2,1.08,-45,0,1.03],[0,0,1.10,0,0,1]],
+  'human-scale': [[0,0,1.10,-14,0,.94],[-12,-1,1.08,18,0,1.03],[-18,2,1.05,32,0,1.09],[-25,0,1.08,-18,0,1.02],[-30,0,1.10,0,0,1]],
+  universal: [[0,0,1.10,-22,0,.90],[-5,1,1.08,18,0,1.02],[-9,2,1.06,36,0,1.08],[-13,0,1.08,-20,0,1.02],[-16,0,1.10,0,0,1]]
+})
+function directedPose(p, direction) {
+  const frames=Object.hasOwn(directorShots,direction)?directorShots[direction]:null
+  if(!frames)return null
+  const i=Math.min(3,Math.floor(p*4))
+  const t=p*4-i, e=t*t*(3-2*t)
+  const [yaw,pitch,distance,light,shift,keyGain]=frames[i].map((v,j)=>v+(frames[i+1][j]-v)*e)
+  return {yaw,pitch,distance,light,shift,keyGain}
+}
+
 /** Evaluate camera, key light and screen composition from the same progress. */
 export function filmCameraPose(progress,direction='legacy') {
   const p=clamp(finite(progress,0),0,1)
+  const directed=directedPose(p,direction)
+  if(directed)return directed
   const shots=[
     {at:0,yaw:0,pitch:0,distance:1.10,light:-12},
     {at:.25,yaw:-7,pitch:-1.5,distance:1.08,light:18},

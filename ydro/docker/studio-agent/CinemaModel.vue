@@ -55,7 +55,7 @@ let corners=[], bounds, groundPlane, keyLight, modelPivot, filmRoot, pinnedFrame
 let filmScreen, filmActions, filmCaptions=[], smoothFilm=false, transformPin=false, modelSize
 let renderWidth=0,renderHeight=0,renderRatio=0,lastRendered=null,lastFrameTime=null,resizeCount=0
 let chapter, header, cameraTrack, contactTexture
-let stableCamera=false
+let stableCamera=false, filmKeyBase=0
 let pointerQuery, pointerTimer=0, pointerTarget=[0,0], pointerCurrent=[0,0], lastPointer=[0,0]
 let pointerCapable=false
 const filmValues=new Map()
@@ -270,6 +270,7 @@ function renderFrame(timestamp) {
   modelPivot.position.y=lift
   // Fit the transformed bounds, not the original unrotated box.
   const posedCorners=corners.map(c=>c.clone().applyAxisAngle(yAxis,modelYaw).addScaledVector(yAxis,lift))
+  if(stableCamera&&filmPose&&filmKeyBase>0)keyLight.intensity=filmKeyBase*finite(filmPose.keyGain,1)
   keyLight.position.set(4*Math.cos(lightAngle)+5*Math.sin(lightAngle),6-pointerCurrent[1]*.6,5*Math.cos(lightAngle)-4*Math.sin(lightAngle))
   let pitch=THREE.MathUtils.degToRad(stableCamera?shots[0].pitch+filmPose.pitch:blend(from.pitch,to.pitch))
   // Avoid an end-on opening shot of elongated horizontal objects.
@@ -407,6 +408,7 @@ onMounted(async()=>{
     const rimWeight=filmLighting==='dramatic'?1.18:1
     const key=new THREE.DirectionalLight(0xfff4e6,lighting.key*keyWeight)
     keyLight=key
+    filmKeyBase=key.intensity
     key.position.set(4,6,5); scene.add(key)
     if(props.ground&&!stableCamera){
       key.castShadow=true
@@ -444,6 +446,7 @@ onMounted(async()=>{
       filmDirection=resolvedFilmDirection(filmRoot.dataset.tnFilmDirection,modelSize.toArray())
       if(filmDirection==='universal')filmTurn=0
       host.value.dataset.tnFilmDirection=filmDirection
+      host.value.dataset.tnDirectorRuntime='1'
       host.value.dataset.tnFilmEffectiveTurn=String(filmTurn)
     }
     corners=[]

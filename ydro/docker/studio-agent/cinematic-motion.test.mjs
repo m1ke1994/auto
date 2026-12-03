@@ -261,3 +261,47 @@ test('pointer orbit is bounded and rejects unsafe projection',()=>{
   assert.deepEqual(filmPointerOrbit(corners,.7,.2,2.7,1.6,38,0,0),[0,0])
   assert.deepEqual(filmPointerOrbit(corners,.7,.2,.01,1.6,38,1,1),[0,0])
 })
+
+test('director has seven distinct reversible five-shot profiles with bounded light and camera',()=>{
+  const directions=['large-static','large-dynamic','compact-product','organic','abstract','human-scale','universal']
+  const sequences=directions.map(direction=>{
+    const poses=Array.from({length:101},(_,i)=>filmCameraPose(i/100,direction))
+    assert.deepEqual(poses,Array.from({length:101},(_,i)=>filmCameraPose((100-i)/100,direction)).reverse())
+    for(const pose of poses){
+      assert.ok(Object.values(pose).every(Number.isFinite))
+      assert.ok(pose.distance>=1.03&&pose.distance<=1.10)
+      assert.ok(pose.keyGain>=.84&&pose.keyGain<=1.15)
+      assert.ok(Math.abs(pose.shift)<=.065)
+    }
+    assert.ok(poses[50].distance<poses[0].distance)
+    assert.equal(poses[100].keyGain,1)
+    return JSON.stringify(poses)
+  })
+  assert.equal(new Set(sequences).size,directions.length)
+  assert.equal(filmCameraPose(.25,'legacy').keyGain,undefined)
+})
+
+test('director camera fits stationary and rotating subjects on mobile and desktop',()=>{
+  const cases=[['large-static',0,[1,.6,.7]],['large-dynamic',90,[1,.35,.5]],['compact-product',120,[.35,1,.6]],['organic',25,[.5,1,.5]],['abstract',150,[1,.5,.3]],['human-scale',45,[1,.8,.6]],['universal',0,[.1,1,.4]]]
+  for(const [direction,turn,dims] of cases){
+    const corners=[-1,1].flatMap(x=>[-1,1].flatMap(y=>[-1,1].map(z=>[x*dims[0],y*dims[1],z*dims[2]])))
+    for(const aspect of [.45,.75,1.6,2]){
+      const track=stableFilmCameraTrack(corners,45,14,0,turn,aspect,38,direction)
+      assert.ok(track.distances.every(v=>Number.isFinite(v)&&v>0))
+      assert.ok(track.minCoverage>=.58-1e-6,direction+' '+aspect)
+      const radians=Math.PI/180,tv=Math.tan(38*radians/2),th=tv*aspect
+      for(let i=0;i<=240;i++){
+        const p=i/240,pose=filmCameraPose(p,direction),d=filmCameraDistance(track,p)*pose.distance
+        const cy=Math.cos((45+pose.yaw)*radians),sy=Math.sin((45+pose.yaw)*radians)
+        const cp=Math.cos((14+pose.pitch)*radians),sp=Math.sin((14+pose.pitch)*radians)
+        const c=Math.cos(turn*p*radians),s=Math.sin(turn*p*radians)
+        const points=corners.map(([x,y,z])=>{const rx=x*c+z*s,rz=z*c-x*s;return [rx*cy-rz*sy,-rx*sy*sp+y*cp-rz*cy*sp,rx*sy*cp+y*sp+rz*cy*cp]})
+        assert.ok(points.every(v=>d-v[2]>.01))
+        const xs=points.map(v=>v[0]/((d-v[2])*th)),ys=points.map(v=>v[1]/((d-v[2])*tv))
+        const ex=(Math.max(...xs)-Math.min(...xs))/2,ey=(Math.max(...ys)-Math.min(...ys))/2
+        assert.ok(Math.max(ex,ey)<=.86,direction+' clipping '+aspect)
+        assert.ok(Math.max(ex,ey)>=.55,direction+' coverage '+aspect)
+      }
+    }
+  }
+})
