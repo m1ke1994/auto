@@ -153,6 +153,18 @@ class BlockEditTests(unittest.TestCase):
                 self.assertEqual(classify_film_subject(label),direction)
         self.assertEqual(HERO_DIRECTIONS["large-static"][0],0)
 
+    def test_watch_singular_plural_and_product_subjects(self):
+        from art_direction import classify_film_subject, HERO_DIRECTIONS
+        for label in ("Wristwatch", "Wristwatches", "Watch", "Watches",
+                      "Luxury wristwatch chronograph", "Наручные часы", "Glass perfume bottle"):
+            with self.subTest(label=label):
+                direction=classify_film_subject(label)
+                self.assertEqual(direction,"compact-product")
+                self.assertEqual(HERO_DIRECTIONS[direction][0],150)
+        for label in ("Wristwatchmaker", "Watchtower", "watching", "Car with wristwatch"):
+            with self.subTest(label=label):
+                self.assertEqual(classify_film_subject(label),"universal")
+
     def test_local_film_refuses_unknown_layout(self):
         from block_edit import apply_hero_film
         with self.assertRaises(ValueError):

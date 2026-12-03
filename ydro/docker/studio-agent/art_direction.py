@@ -239,7 +239,7 @@ Profile: """ + PROFILES[profile] + "\n\nMedia: " + media + "\n\n" + sketchfab + 
 HERO_DIRECTIONS = {
     "large-static": (0, r"building|architecture|interior|здани|архитектур|интерьер"),
     "large-dynamic": (90, r"\b(?:car|cars|yacht|aircraft|airplane|vehicle)\b|автомобил|яхт|самол[её]т"),
-    "compact-product": (150, r"\b(?:headphones?|earbuds?|earphones?|headsets?|microcontrollers?|microchips?|chips?|processors?|semiconductors?|microphones?|smartphones?|gadgets?|pendants?|lamps?|bottles?|perfume|wristwatches?|watch|watches|cosmetics?|tubes?|jars?|rings?)\b|наушник|гарнитур|микроконтроллер|микросхем|процессор|микрофон|смартфон|светильник|подвес|флакон|косметик|час[ыов]|хронограф"),
+    "compact-product": (150, r"\b(?:headphones?|earbuds?|earphones?|headsets?|microcontrollers?|microchips?|chips?|processors?|semiconductors?|microphones?|smartphones?|gadgets?|pendants?|lamps?|bottles?|perfume|wristwatch(?:es)?|watch|watches|cosmetics?|tubes?|jars?|rings?)\b|наушник|гарнитур|микроконтроллер|микросхем|процессор|микрофон|смартфон|светильник|подвес|флакон|косметик|час[ыов]|хронограф"),
     "organic": (25, r"\b(?:plant|flower|tree|coral)\b|растени|цветок|дерево"),
     "abstract": (150, r"abstract|sculpture|абстрак|скульптур"),
     "human-scale": (45, r"furniture|chair|sofa|equipment|мебел|диван|кресло|оборудован"),
