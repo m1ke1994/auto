@@ -350,6 +350,20 @@ def main():
             if info.get("profile")!=args.profile:
                 raise ValueError("Repair profile must match original export.")
             notes=technical_notes("/repair-review.json") if TECHNICAL_REPAIR else critic_notes("/repair-review.json")
+            if TECHNICAL_REPAIR and json.loads(notes).get("stage") in ("audit","preflight"):
+                # Browser repair starts from measured failures, not a fresh
+                # creative brief, asset plan or full-site generation task.
+                prompt=("You are a senior Vue engineer repairing an existing built website. "
+                        "The site already has an approved design, local assets, content and structure. "
+                        "Your task is ONLY to correct the measured browser defects below. "
+                        "Inspect the named selector and corresponding source with list/read, "
+                        "make the smallest coherent edit, preserve all unrelated source and run quality_check. "
+                        "Do not replace the storyboard, repeat art direction, regenerate sections, search assets, "
+                        "add dependencies, edit trusted components or bypass runtime tests. "
+                        "The original user brief is context, not a new generation task. "
+                        "Use Russian visible copy when appropriate, native scrolling, accessible links and existing local assets. "
+                        "If a protected runtime owns a defect, do not fight it by adding conflicting overrides. "
+                        "Existing user brief:\n"+args.prompt)
             PHOTO_REPAIR_ALLOWED=(not TECHNICAL_REPAIR and photo_repair_allowed(MODELS.credits,notes))
             if PHOTO_REPAIR_ALLOWED:
                 asset_policy="PHOTO-ASSET REPAIR ENABLED: this source has no imported 3D model and the visual critic explicitly scored photo asset quality below 18/25. Use photo_search only for a specific critic-identified weak/off-brief image. If the project already has twelve photos, use photo_replace with the exact existing src/media/*.webp path and a returned photo_id; this replaces one asset without exceeding the twelve-photo total. After replacement, update every source import/reference to the returned new path and keep the matching attribution. Do not use photo_save when twelve assets already exist. Preserve all good images and all unrelated credits; never search or download speculatively."

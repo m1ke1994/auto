@@ -556,6 +556,12 @@ try {
     const storyVisualLayouts=await page.locator('[data-tn-story]').evaluateAll(nodes=>nodes.map((story,index)=>{
       const chapters=[...story.querySelectorAll('[data-tn-story-chapter]')];
       const compact=matchMedia('(max-width:760px), (prefers-reduced-motion: reduce)').matches;
+      const section=story.closest('section[data-tn-section]')?.dataset.tnSection||null;
+      const measure=node=>{
+        if(!node)return null;
+        const r=node.getBoundingClientRect(),s=getComputedStyle(node);
+        return {width:r.width,height:r.height,scrollHeight:node.scrollHeight,clientHeight:node.clientHeight,display:s.display,position:s.position,overflow:s.overflow};
+      };
       if(compact){
         const visuals=chapters.map(chapter=>chapter.querySelector('.tn-story-mobile-visual'));
         const visualsOk=visuals.length===chapters.length&&visuals.length>0&&visuals.every(visual=>{
@@ -571,7 +577,11 @@ try {
           const paragraph=caption?.querySelector('p');
           return !!heading&&!!paragraph&&heading.getBoundingClientRect().height>0&&paragraph.getBoundingClientRect().height>0;
         });
-        return {index,mode:'mobile',chapters:chapters.length,visualsOk,captionsOk,ok:visualsOk&&captionsOk};
+        const chapterDetails=chapters.slice(0,5).map((chapter,i)=>{
+          const visual=visuals[i],caption=chapter.querySelector('.tn-story-caption');
+          return {chapter:i,visual:measure(visual),child:measure(visual?.firstElementChild),heading:measure(caption?.querySelector('h3')),paragraph:measure(caption?.querySelector('p'))};
+        });
+        return {index,section,mode:'mobile',chapters:chapters.length,visualsOk,captionsOk,chapterDetails,ok:visualsOk&&captionsOk};
       }
       const stage=story.querySelector('.tn-story-stage');
       const visual=story.querySelector('.tn-story-visual');
@@ -579,7 +589,7 @@ try {
       const a=stage?.getBoundingClientRect(),b=visual?.getBoundingClientRect(),c=child?.getBoundingClientRect();
       const sticky=!!stage&&getComputedStyle(stage).position==='sticky';
       const visualOk=!!child&&!!b&&!!c&&b.width>0&&b.height>innerHeight*.35&&c.width>0&&c.height>0&&c.height<=b.height+4;
-      return {index,mode:'desktop',chapters:chapters.length,sticky,visualOk,ok:chapters.length>=2&&sticky&&visualOk&&a.height>innerHeight*.4};
+      return {index,section,mode:'desktop',chapters:chapters.length,sticky,visualOk,stage:measure(stage),visual:measure(visual),child:measure(child),viewportHeight:innerHeight,ok:chapters.length>=2&&sticky&&visualOk&&a.height>innerHeight*.4};
     }));
     let heroObject=null;
     if(sceneContract?.heroPreset){
@@ -811,7 +821,7 @@ try {
       device:name,page:'index.html',selector:check==='sceneComponents'?'[data-tn-section]':null,
       component:check==='sceneComponents'?'SceneCarousel/SceneStory':null,
       expected:true,actual:checks[check],viewport:{width,height},
-      reason:['carouselControls','carouselRuntime'].includes(check)?sceneDiagnostics.carousels.filter(x=>!x.ok):check==='storyProgress'?sceneDiagnostics.stories.filter(x=>!x.ok):check==='tabletFilm'?tabletFilm:check==='heroDirectorPlan'?filmSamples.map(s=>({fraction:s.fraction,mode:s.directorMode,focus:s.directorFocus,weight:s.directorWeight,screen:s.directorScreen,applied:s.directorApplied,ok:s.directorPointOk})):check==='heroPremiumShots'?filmSamples.map(s=>({fraction:s.fraction,coverage:s.coverage,macroValid:s.macroValid,maxHeight:s.premiumMaxHeight,issues:s.editorialIssues})):check==='heroEditorialLayout'?filmSamples.filter(s=>!s.editorialOk||s.editorialScale<.25).map(s=>({fraction:s.fraction,issues:s.editorialIssues,zone:s.editorialZone,scale:s.editorialScale,model:s.editorialModelBox,copy:s.editorialLiveCopy,captions:s.captions.filter(c=>c.opacity>.05)})):check==='completeSections'?sections.filter(x=>!(x.exists&&x.visible&&x.reachable&&x.heading&&x.textLength>=45)):check==='sceneComponents'?(sceneComponentDiagnostics||{rows:[],carousel:false,story:false}):check==='serviceCards'?{distinctServiceCards,required:3,sections:serviceCardSections}:check==='heroPointer'?heroPointer:check==='heroFraming'?heroFraming:check==='heroCaptions'?filmSamples.map(s=>({fraction:s.fraction,viewportWidth:s.viewportWidth,viewportHeight:s.viewportHeight,captions:s.captions.filter(c=>c.opacity>.05)})):(check==='heroCTA'||check==='heroLayout')&&heroActions?heroActions:'Browser quality condition failed',
+      reason:['carouselControls','carouselRuntime'].includes(check)?sceneDiagnostics.carousels.filter(x=>!x.ok):check==='storyProgress'?sceneDiagnostics.stories.filter(x=>!x.ok):check==='tabletFilm'?tabletFilm:check==='heroDirectorPlan'?filmSamples.map(s=>({fraction:s.fraction,mode:s.directorMode,focus:s.directorFocus,weight:s.directorWeight,screen:s.directorScreen,applied:s.directorApplied,ok:s.directorPointOk})):check==='heroPremiumShots'?filmSamples.map(s=>({fraction:s.fraction,coverage:s.coverage,macroValid:s.macroValid,maxHeight:s.premiumMaxHeight,issues:s.editorialIssues})):check==='heroEditorialLayout'?filmSamples.filter(s=>!s.editorialOk||s.editorialScale<.25).map(s=>({fraction:s.fraction,issues:s.editorialIssues,zone:s.editorialZone,scale:s.editorialScale,model:s.editorialModelBox,copy:s.editorialLiveCopy,captions:s.captions.filter(c=>c.opacity>.05)})):check==='completeSections'?sections.filter(x=>!(x.exists&&x.visible&&x.reachable&&x.heading&&x.textLength>=45)):check==='sceneComponents'?(sceneComponentDiagnostics||{rows:[],carousel:false,story:false}):check==='serviceCards'?{distinctServiceCards,required:3,sections:serviceCardSections}:check==='heroPointer'?heroPointer:check==='storyVisuals'?storyVisualLayouts.filter(s=>!s.ok):check==='heroFraming'?heroFraming:check==='heroCaptions'?filmSamples.map(s=>({fraction:s.fraction,viewportWidth:s.viewportWidth,viewportHeight:s.viewportHeight,captions:s.captions.filter(c=>c.opacity>.05)})):(check==='heroCTA'||check==='heroLayout')&&heroActions?heroActions:'Browser quality condition failed',
       repairCategory:check==='sceneComponents'?'source-structure':'targeted-diagnosis'
     }));
     report.checks.push({name,checks,pages,diagnostics,film:{enabled:isFilm,pinned:pinnedFilm,compact:compactFilm,smooth:smoothFilm,stableCamera,product:productFilm||directedFilm},metrics:result,sections,serviceCardSections,distinctServiceCards,navigation,heroFraming,heroObject,aboutMetrics,steps,filmSamples,heroFilmFailures,filmIdle,filmRelease,shortFilm,tabletFilm,heroActions,heroPointer,sceneDiagnostics,sceneComponentDiagnostics,storyVisualLayouts,errors:errors.slice(0,20),missing:missing.slice(0,20),blocked:blocked.slice(0,20)});

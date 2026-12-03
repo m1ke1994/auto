@@ -310,3 +310,18 @@ class RepairTests(unittest.TestCase):
             self.assertEqual(targets["heroActions"]["links"][0]["box"]["bottom"],912)
             self.assertEqual(targets["heroCaptions"]["samples"][0]["active"][0]["bottom"],1095)
             self.assertEqual(mobile["repairTargets"]["heroFraming"]["models"][0]["coverage"],.60)
+
+    def test_story_visual_geometry_survives_compaction(self):
+        report={"kind":"tracknode-technical-failure","stage":"audit","audit":{"passed":False,"checks":[
+            {"name":"desktop","checks":{"storyVisuals":True}},
+            {"name":"mobile","checks":{"storyVisuals":False},"diagnostics":[{"reason":"x"*40000}],
+             "storyVisualLayouts":[{"index":0,"section":"projects","mode":"mobile","ok":False,"chapters":3,"visualsOk":False,"captionsOk":True,
+                "chapterDetails":[{"chapter":1,"visual":{"width":330,"height":120,"display":"block"},"child":{"width":330,"height":120,"scrollHeight":160,"clientHeight":120},"heading":{"height":30},"paragraph":{"height":50}}]}]}]}}
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)/"failure.json"
+            p.write_text(json.dumps(report),encoding="utf-8")
+            notes=json.loads(technical_notes(p))
+            target=notes["devices"][1]["repairTargets"]["storyVisuals"]["stories"][0]
+            self.assertEqual(target["section"],"projects")
+            self.assertEqual(target["chapterDetails"][0]["chapter"],1)
+            self.assertEqual(target["chapterDetails"][0]["child"]["scrollHeight"],160)

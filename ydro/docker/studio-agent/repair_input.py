@@ -270,6 +270,29 @@ def hero_repair_targets(device, failed):
         result["heroFraming"]={"selector":"#home [data-tn-model]","normalMinimumCoverage":.62,
             "models":[record(m,("path","role","state","coverage","editorialScale","premium","clipped","width","height","viewportWidth","viewportHeight"))
                       for m in rows(device.get("heroFraming"),4) if isinstance(m,dict)]}
+    if "storyVisuals" in failed:
+        def geometry(value):
+            return record(value,("width","height","scrollHeight","clientHeight","display","position","overflow"))
+        stories=[]
+        for s in rows(device.get("storyVisualLayouts"),6):
+            if not isinstance(s,dict) or s.get("ok") is not False:
+                continue
+            entry=record(s,("index","section","mode","chapters","sticky","visualOk","visualsOk","captionsOk","viewportHeight"))
+            for k in ("stage","visual","child"):
+                if isinstance(s.get(k),dict): entry[k]=geometry(s[k])
+            details=[]
+            for c in rows(s.get("chapterDetails"),5):
+                if not isinstance(c,dict): continue
+                visual,child,heading,paragraph=(c.get(k) for k in ("visual","child","heading","paragraph"))
+                def positive(x):
+                    return isinstance(x,dict) and isinstance(x.get("height"),(int,float)) and x["height"]>0
+                good=all(positive(x) for x in (visual,child,heading,paragraph))
+                if good and visual.get("display")!="none" and isinstance(child.get("scrollHeight"),(int,float)) and isinstance(child.get("clientHeight"),(int,float)) and child["scrollHeight"]<=child["clientHeight"]+4:
+                    continue
+                details.append({"chapter":c.get("chapter"),**{k:geometry(c.get(k)) for k in ("visual","child","heading","paragraph")}})
+            if details: entry["chapterDetails"]=details
+            stories.append(entry)
+        result["storyVisuals"]={"selector":"[data-tn-story]","stories":stories}
     return result
 
 
