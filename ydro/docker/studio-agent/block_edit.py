@@ -715,9 +715,9 @@ def apply_hero_film(files, overrides=None):
     turn=0 if options.get("motion")=="still" else HERO_DIRECTIONS[direction][0]
     speed=options.get("speed","balanced")
     lighting=options.get("lighting","auto")
-    opening_text=re.sub(r'\s+data-tn-film-(?:composition|direction|speed|lighting)="[^"]+"',"",opening_text)
+    opening_text=re.sub(r'\s+data-tn-film-(?:composition|direction|speed|lighting|pointer)="[^"]+"',"",opening_text)
     composition=' data-tn-film-composition="product"' if direction=="compact-product" else ''
-    opening_text=opening_text[:-1]+f' data-tn-film-turn="{turn}" data-tn-film-pace="compact" data-tn-film-engine="smooth" data-tn-film-camera="stable" data-tn-film-direction="{direction}" data-tn-film-speed="{speed}" data-tn-film-lighting="{lighting}"{composition}>'
+    opening_text=opening_text[:-1]+f' data-tn-film-turn="{turn}" data-tn-film-pace="compact" data-tn-film-engine="smooth" data-tn-film-camera="stable" data-tn-film-direction="{direction}" data-tn-film-speed="{speed}" data-tn-film-lighting="{lighting}" data-tn-film-pointer="1"{composition}>'
     markup=normalize_film_markup(opening_text+markup[opening.end():])
     captions=options.get("captions") or film_caption_copy(markup,storyboard,sources)
     markup=install_film_captions(markup,captions)
@@ -730,6 +730,7 @@ def apply_hero_film(files, overrides=None):
         result[path]=Path(__file__).with_name(Path(path).name).read_bytes()
     meta.update(build_verified=False,visual_verified=False,block_edit="home",hero_film=True,hero_film_version=2,hero_film_background=True,hero_film_turn=turn,hero_film_pace="compact",hero_film_engine="smooth",hero_film_camera="stable")
     meta["hero_film_direction"]=direction
+    meta["hero_pointer_runtime"]=1
     meta["hero_options"]=options
     result["tracknode-agent.json"]=json.dumps(meta,ensure_ascii=False).encode()
     return result

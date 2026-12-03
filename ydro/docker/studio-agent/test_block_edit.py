@@ -113,6 +113,7 @@ class BlockEditTests(unittest.TestCase):
         self.assertEqual(root["attrs"].get("data-tn-film-pace"),"compact")
         self.assertEqual(root["attrs"].get("data-tn-film-engine"),"smooth")
         self.assertEqual(root["attrs"].get("data-tn-film-camera"),"stable")
+        self.assertEqual(root["attrs"].get("data-tn-film-pointer"),"1")
         import json
         meta=json.loads(out["tracknode-agent.json"])
         self.assertEqual(meta["hero_film_turn"],90)

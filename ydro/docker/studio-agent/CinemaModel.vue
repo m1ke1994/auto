@@ -3,7 +3,7 @@ import { ref, onMounted, onBeforeUnmount } from 'vue'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
-import { MOTION_PRESETS, LIGHTING_PRESETS, presetShots, heroMotionShots, cameraTrackProgress, heroFilmProgress, pinnedFilmFrame, centeredViewOffset, clampFilmCompositionShift, smoothScrollProgress, scrollFrameElapsed, modelPixelRatio, needsTransformPin, stableFilmCameraTrack, filmCameraDistance, filmCameraPose, filmCaptionOpacity, resolvedFilmDirection } from '../cinematic-motion.js'
+import { MOTION_PRESETS, LIGHTING_PRESETS, presetShots, heroMotionShots, cameraTrackProgress, heroFilmProgress, pinnedFilmFrame, centeredViewOffset, clampFilmCompositionShift, smoothScrollProgress, scrollFrameElapsed, modelPixelRatio, needsTransformPin, stableFilmCameraTrack, filmCameraDistance, filmCameraPose, filmCaptionOpacity, resolvedFilmDirection, filmPointerTarget, easeFilmPointer, filmPointerOrbit } from '../cinematic-motion.js'
 
 const props = defineProps({
   modelPath: { type: String, required: true },
@@ -56,6 +56,8 @@ let filmScreen, filmActions, filmCaptions=[], smoothFilm=false, transformPin=fal
 let renderWidth=0,renderHeight=0,renderRatio=0,lastRendered=null,lastFrameTime=null,resizeCount=0
 let chapter, header, cameraTrack, contactTexture
 let stableCamera=false
+let pointerQuery, pointerTimer=0, pointerTarget=[0,0], pointerCurrent=[0,0], lastPointer=[0,0]
+let pointerCapable=false
 const filmValues=new Map()
 function filmStyle(key,value) {
   if(filmValues.get(key)===value)return
@@ -74,6 +76,31 @@ function updatePinMode() {
   transformPin=needsTransformPin(modes)
   filmData('tnFilmPin',transformPin?'transform':'native')
 }
+function pointerEnabled(){
+  return Boolean(pointerCapable&&pointerQuery?.matches&&!motionQuery?.matches&&innerWidth>760&&!document.hidden)
+}
+function resetPointer(){
+  clearTimeout(pointerTimer);pointerTimer=0
+  pointerTarget=[0,0]
+  schedule()
+}
+function movePointer(event){
+  if(event.pointerType!=='mouse'||!pointerEnabled()||!filmRoot.contains(event.target)){
+    if(pointerTarget.some(Boolean))resetPointer()
+    return
+  }
+  const rect=filmScreen.getBoundingClientRect()
+  if(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom){
+    if(pointerTarget.some(Boolean))resetPointer()
+    return
+  }
+  pointerTarget=filmPointerTarget(event.clientX,event.clientY,rect)
+  clearTimeout(pointerTimer)
+  pointerTimer=setTimeout(resetPointer,1800)
+  schedule()
+}
+function leavePointer(event){if(!event.relatedTarget)resetPointer()}
+function pointerPreferenceChanged(){resetPointer()}
 const yAxis=new THREE.Vector3(0,1,0)
 function disposeModel(root) {
   const geometries=new Set(), materials=new Set(), textures=new Set()
@@ -95,6 +122,13 @@ function cleanup() {
   window.removeEventListener('scroll',schedule)
   window.removeEventListener('resize',resize)
   motionQuery?.removeEventListener('change',schedule)
+  clearTimeout(pointerTimer);pointerTimer=0
+  pointerQuery?.removeEventListener('change',pointerPreferenceChanged)
+  motionQuery?.removeEventListener('change',pointerPreferenceChanged)
+  window.removeEventListener('pointermove',movePointer)
+  window.removeEventListener('pointerout',leavePointer)
+  window.removeEventListener('blur',resetPointer)
+  document.removeEventListener('visibilitychange',pointerPreferenceChanged)
   disposeModel(model); model=null
   if(groundPlane){groundPlane.geometry.dispose();groundPlane.material.dispose();groundPlane=null}
   contactTexture?.dispose(); contactTexture=null
@@ -166,7 +200,7 @@ function renderFrame(timestamp) {
     const inset=['sticky','fixed'].includes(headerPosition)?clamp(header.getBoundingClientRect().bottom,0,innerHeight*.2):0
     targetProgress=staticFilm?0:primaryHero?cameraTrackProgress(rect.top,rect.height,innerHeight,chapter!==host.value,inset):clamp(-rect.top/Math.max(innerHeight*.4,rect.height-innerHeight*.35),0,1)
   }
-  if(!inView){current=targetProgress;lastFrameTime=null;return}
+  if(!inView){current=targetProgress;lastFrameTime=null;clearTimeout(pointerTimer);pointerTimer=0;pointerTarget=[0,0];pointerCurrent=[0,0];return}
   const elapsed=scrollFrameElapsed(lastFrameTime,timestamp)
   current=staticFilm||lastRendered===null?targetProgress:smoothScrollProgress(current,targetProgress,elapsed)
   if(fullFilm){
@@ -203,14 +237,22 @@ function renderFrame(timestamp) {
     filmData('tnFilmReveal',String(staticFilm?1:displayFrame.title))
     filmData('tnFilmPhase',staticFilm||displayFrame.title>.01?'reveal':'opening')
   }
-  const settling=current!==targetProgress
-  // Reset the timestamp only when actually idle, never during a slow active frame.
+  const enabled=pointerEnabled()&&!staticFilm
+  if(!enabled){pointerTarget=[0,0];pointerCurrent=[0,0]}
+  else pointerCurrent=pointerCurrent.map((v,i)=>easeFilmPointer(v,pointerTarget[i],elapsed))
+  const settling=current!==targetProgress||pointerCurrent.some((v,i)=>v!==pointerTarget[i])
+  // One shared render loop for both scroll and pointer, exact idle endpoints.
   lastFrameTime=settling?timestamp:null
   host.value.dataset.tnModelTargetProgress=targetProgress.toFixed(4)
   host.value.dataset.tnModelFrameElapsed=elapsed.toFixed(1)
+  if(pointerCapable){
+    host.value.dataset.tnPointerEnabled=String(enabled)
+    host.value.dataset.tnPointerOffset=pointerCurrent.map(v=>v.toFixed(4)).join(',')
+  }
   if(settling)schedule()
-  if(lastRendered===current)return
+  if(lastRendered===current&&lastPointer.every((v,i)=>v===pointerCurrent[i]))return
   lastRendered=current
+  lastPointer=[...pointerCurrent]
   let b=shots.findIndex(s=>s.at>=current)
   if(b<1)b=1
   const from=shots[b-1],to=shots[b]
@@ -221,13 +263,13 @@ function renderFrame(timestamp) {
   if(fullFilm) yaw=THREE.MathUtils.degToRad(shots[0].yaw+filmPose.yaw)
   const modelYaw=THREE.MathUtils.degToRad(fullFilm?shots[0].modelYaw+filmTurn*current:blend(from.modelYaw,to.modelYaw))
   const lift=fullFilm||props.ground?0:blend(from.lift,to.lift)
-  const lightAngle=stableCamera?THREE.MathUtils.degToRad(filmPose.light):THREE.MathUtils.degToRad(blend(from.light,to.light))
+  const lightAngle=(stableCamera?THREE.MathUtils.degToRad(filmPose.light):THREE.MathUtils.degToRad(blend(from.light,to.light)))+THREE.MathUtils.degToRad(pointerCurrent[0]*12)
   modelPivot.rotation.y=modelYaw
   modelPivot.position.y=lift
   // Fit the transformed bounds, not the original unrotated box.
   const posedCorners=corners.map(c=>c.clone().applyAxisAngle(yAxis,modelYaw).addScaledVector(yAxis,lift))
-  keyLight.position.set(4*Math.cos(lightAngle)+5*Math.sin(lightAngle),6,5*Math.cos(lightAngle)-4*Math.sin(lightAngle))
-  const pitch=THREE.MathUtils.degToRad(stableCamera?shots[0].pitch+filmPose.pitch:blend(from.pitch,to.pitch))
+  keyLight.position.set(4*Math.cos(lightAngle)+5*Math.sin(lightAngle),6-pointerCurrent[1]*.6,5*Math.cos(lightAngle)-4*Math.sin(lightAngle))
+  let pitch=THREE.MathUtils.degToRad(stableCamera?shots[0].pitch+filmPose.pitch:blend(from.pitch,to.pitch))
   // Avoid an end-on opening shot of elongated horizontal objects.
   const size=modelSize
   const opening=1-THREE.MathUtils.smoothstep(current,0,.25)
@@ -258,6 +300,11 @@ function renderFrame(timestamp) {
     distance=filmCameraDistance(cameraTrack,current)*(fullFilm?filmPose.distance:1)
     host.value.dataset.tnModelCameraMode=cameraTrack.mode
     host.value.dataset.tnModelCameraDistance=distance.toFixed(5)
+    if(pointerCurrent.some(Boolean)){
+      const [dyaw,dpitch]=filmPointerOrbit(posedCorners.map(c=>c.toArray()),yaw,pitch,distance,camera.aspect,camera.fov,...pointerCurrent,filmDirection)
+      yaw+=dyaw;pitch+=dpitch
+      direction.set(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch))
+    }
   } else {
     let fit=.15
     for(const corner of posedCorners){
@@ -431,6 +478,17 @@ onMounted(async()=>{
     window.addEventListener('scroll',schedule,{passive:true})
     window.addEventListener('resize',resize,{passive:true})
     motionQuery.addEventListener('change',schedule)
+    pointerCapable=Boolean(stableCamera&&filmScreen&&filmRoot?.dataset.tnFilmVersion==='2')
+    if(pointerCapable){
+      host.value.dataset.tnPointerRuntime='1'
+      pointerQuery=matchMedia('(hover: hover) and (pointer: fine)')
+      pointerQuery.addEventListener('change',pointerPreferenceChanged)
+      motionQuery.addEventListener('change',pointerPreferenceChanged)
+      window.addEventListener('pointermove',movePointer,{passive:true})
+      window.addEventListener('pointerout',leavePointer,{passive:true})
+      window.addEventListener('blur',resetPointer)
+      document.addEventListener('visibilitychange',pointerPreferenceChanged)
+    }
     schedule()
   } catch { if(!disposed)fail() }
 })

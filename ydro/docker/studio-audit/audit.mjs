@@ -1,6 +1,7 @@
 // Test only local build artifacts. Network is disabled by Docker and requests are intercepted.
 import { probeMenu } from './menu-probe.mjs';
 import { offeringSectionIds, inspectSection, distinctOfferingCount } from './service-cards.mjs';
+import { probeHeroPointer } from './hero-pointer-probe.mjs';
 import { chromium } from 'playwright';
 import { createCapture, finalizeAudit } from './capture.mjs';
 import { validatePageContract,auditPages } from './multipage.mjs';
@@ -203,6 +204,9 @@ try {
     const smoothFilm=await page.locator('#home[data-tn-film-engine="smooth"]').count()===1;
     const stableCamera=await page.locator('#home[data-tn-film-camera="stable"]').count()===1;
     if(isFilm){
+      // Isolate deterministic scroll samples from mouse interaction.
+      await page.mouse.move(-5,-5);
+      await page.evaluate(()=>window.dispatchEvent(new Event('blur')));
       if(name==='mobile'){await page.emulateMedia({reducedMotion:'no-preference'});await page.waitForTimeout(500);}
       for(const fraction of (pinnedFilm?[0,.125,.25,.375,.5,.625,.75,.875,1,.25]:[0,.25,.5,.75,1,.25])){
         stage=name+' hero film '+fraction;
@@ -603,6 +607,15 @@ try {
       checks.noVisibleHorizontalScrollbars=sceneDiagnostics.visibleHorizontalScrollbars.length===0;
       checks.carouselRuntime=await carousels.count()<=12&&sceneDiagnostics.carousels.every(x=>x.runtime===2&&x.ok);
     }
+    let heroPointer=null;
+    if(pinnedFilm&&(await page.locator('#home[data-tn-film-pointer="1"], #home [data-tn-pointer-runtime="1"]').count())>0){
+      stage=name+' hero pointer interaction';
+      heroPointer=await probeHeroPointer(page,name);
+      checks.heroPointer=heroPointer.ok;
+      checks.noJsErrors=checks.noJsErrors&&errors.length===0;
+      checks.noMissingAssets=checks.noMissingAssets&&missing.length===0;
+      checks.noExternalRequests=checks.noExternalRequests&&blocked.length===0;
+    }
     let pages=[];
     if(report.pagePlan){
       stage=name+' multipage audit';
@@ -615,10 +628,10 @@ try {
       device:name,page:'index.html',selector:check==='sceneComponents'?'[data-tn-section]':null,
       component:check==='sceneComponents'?'SceneCarousel/SceneStory':null,
       expected:true,actual:checks[check],viewport:{width,height},
-      reason:check==='sceneComponents'?(sceneComponentDiagnostics||{rows:[],carousel:false,story:false}):check==='serviceCards'?{distinctServiceCards,required:3,sections:serviceCardSections}:'Browser quality condition failed',
+      reason:check==='sceneComponents'?(sceneComponentDiagnostics||{rows:[],carousel:false,story:false}):check==='serviceCards'?{distinctServiceCards,required:3,sections:serviceCardSections}:check==='heroPointer'?heroPointer:'Browser quality condition failed',
       repairCategory:check==='sceneComponents'?'source-structure':'targeted-diagnosis'
     }));
-    report.checks.push({name,checks,pages,diagnostics,film:{enabled:isFilm,pinned:pinnedFilm,compact:compactFilm,smooth:smoothFilm,stableCamera,product:productFilm||directedFilm},metrics:result,sections,serviceCardSections,distinctServiceCards,navigation,heroFraming,heroObject,aboutMetrics,steps,filmSamples,heroFilmFailures,filmIdle,filmRelease,shortFilm,tabletFilm,sceneDiagnostics,sceneComponentDiagnostics,storyVisualLayouts,errors:errors.slice(0,20),missing:missing.slice(0,20),blocked:blocked.slice(0,20)});
+    report.checks.push({name,checks,pages,diagnostics,film:{enabled:isFilm,pinned:pinnedFilm,compact:compactFilm,smooth:smoothFilm,stableCamera,product:productFilm||directedFilm},metrics:result,sections,serviceCardSections,distinctServiceCards,navigation,heroFraming,heroObject,aboutMetrics,steps,filmSamples,heroFilmFailures,filmIdle,filmRelease,shortFilm,tabletFilm,heroPointer,sceneDiagnostics,sceneComponentDiagnostics,storyVisualLayouts,errors:errors.slice(0,20),missing:missing.slice(0,20),blocked:blocked.slice(0,20)});
     await context.close();
   }
 } catch(error){report.error=String(error).slice(0,700);report.errorStage=stage;}

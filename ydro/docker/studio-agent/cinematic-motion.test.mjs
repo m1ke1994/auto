@@ -5,7 +5,7 @@ import {
   heroFilmProgress, pinnedFilmFrame, centeredViewOffset, smoothScrollProgress,
   scrollFrameElapsed, modelPixelRatio, needsTransformPin, stableFilmCameraTrack,
   filmCameraDistance, filmCameraPose, filmCaptionOpacity, resolvedFilmDirection,
-  clampFilmCompositionShift,
+  clampFilmCompositionShift, filmPointerTarget, easeFilmPointer, filmPointerOrbit,
 } from './cinematic-motion.js'
 
 test('all presets are bounded, deterministic and genuinely distinct',()=>{
@@ -235,4 +235,29 @@ test('stable film camera prefers fixed distance and preserves framing for narrow
       assert.equal(filmCameraDistance(track,1),track.distances.at(-1))
     }
   }
+})
+
+// Pointer targets settle at exact endpoints and are independent of scroll progress.
+test('pointer input is bounded and returns to neutral',()=>{
+  const rect={left:0,top:0,width:1000,height:500}
+  assert.deepEqual(filmPointerTarget(500,250,rect),[0,0])
+  assert.deepEqual(filmPointerTarget(2000,-10,rect),[1,-1])
+  assert.deepEqual(filmPointerTarget(NaN,0,rect),[0,0])
+  for(const gap of [16.67,33,150,350]){
+    let v=0,frames=0
+    while(v!==1&&frames++<100)v=easeFilmPointer(v,1,gap)
+    assert.equal(v,1)
+    frames=0
+    while(v!==0&&frames++<100)v=easeFilmPointer(v,0,gap)
+    assert.equal(v,0)
+    assert.ok(frames<50)
+  }
+})
+test('pointer orbit is bounded and rejects unsafe projection',()=>{
+  const corners=[-1,1].flatMap(x=>[-1,1].flatMap(y=>[-1,1].map(z=>[x,y*.4,z*.5])))
+  const p=filmPointerOrbit(corners,.7,.2,2.7,1.6,38,1,-1,'large-dynamic')
+  assert.ok(p[0]>0&&p[0]<=5*Math.PI/180)
+  assert.ok(p[1]>0&&p[1]<=2*Math.PI/180)
+  assert.deepEqual(filmPointerOrbit(corners,.7,.2,2.7,1.6,38,0,0),[0,0])
+  assert.deepEqual(filmPointerOrbit(corners,.7,.2,.01,1.6,38,1,1),[0,0])
 })

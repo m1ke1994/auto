@@ -213,3 +213,40 @@ export function filmCameraDistance(track,progress){
   const a=Math.floor(index),b=Math.min(a+1,track.distances.length-1)
   return track.distances[a]+(track.distances[b]-track.distances[a])*(index-a)
 }
+
+// Pointer presence is additive to the scroll film, never a second timeline.
+export function filmPointerTarget(x,y,rect) {
+  if(!rect||!(rect.width>0&&rect.height>0)||!Number.isFinite(x)||!Number.isFinite(y))return [0,0]
+  return [clamp((x-rect.left)/rect.width*2-1,-1,1),clamp((y-rect.top)/rect.height*2-1,-1,1)]
+}
+export function easeFilmPointer(current,target,elapsed) {
+  const end=clamp(finite(target,0),-1,1),start=clamp(finite(current,0),-1,1)
+  const next=start+(end-start)*(1-Math.exp(-clamp(finite(elapsed,16.67),1,350)/100))
+  return Math.abs(next-end)<.003?end:next
+}
+/** Fit the rotated model at a fixed scroll-owned distance.
+ * Attenuate pointer orbit, not the underlying camera distance, if unsafe.
+ */
+export function filmPointerOrbit(points,yaw,pitch,distance,aspect,fov,x,y,direction='legacy') {
+  const radians=Math.PI/180
+  const dx=clamp(finite(x,0),-1,1)*(direction==='large-static'?2.5:5)*radians
+  const dy=clamp(finite(y,0),-1,1)*-2*radians
+  if(!dx&&!dy)return [0,0]
+  const tv=Math.tan(fov*radians/2),th=tv*aspect
+  if(!(distance>0&&tv>0&&th>0))return [0,0]
+  for(const amount of [1,.75,.5,.25]){
+    const a=yaw+dx*amount,b=pitch+dy*amount
+    const cy=Math.cos(a),sy=Math.sin(a),cp=Math.cos(b),sp=Math.sin(b)
+    const xs=[],ys=[]
+    let safe=true
+    for(const [px,py,pz] of points){
+      const depth=distance-(px*sy*cp+py*sp+pz*cy*cp)
+      if(!(depth>.02)){safe=false;break}
+      xs.push((px*cy-pz*sy)/(depth*th))
+      ys.push((-px*sy*sp+py*cp-pz*cy*sp)/(depth*tv))
+    }
+    const coverage=Math.max(Math.max(...xs)-Math.min(...xs),Math.max(...ys)-Math.min(...ys))/2
+    if(safe&&coverage>=.55&&coverage<=.94)return [dx*amount,dy*amount]
+  }
+  return [0,0]
+}

@@ -49,6 +49,10 @@ try {
         Write-Host '[Runtime] Build staged browser audit'
         & docker build -t $stagedImages[$audit] -f docker/studio-audit/Dockerfile docker/studio-audit
         if ($LASTEXITCODE -ne 0) { throw 'Studio audit image build failed; active runtime was not changed.' }
+        Write-Host '[Runtime] Test cinematic motion before promotion'
+        $motionRoot=(Resolve-Path 'docker/studio-agent').Path
+        & docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges -v "$($motionRoot):/motion:ro" --entrypoint node $stagedImages[$audit] --experimental-default-type=module --test /motion/cinematic-motion.test.mjs
+        if ($LASTEXITCODE -ne 0) { throw 'Cinematic motion tests failed; active runtime was not changed.' }
         foreach($image in $stagedImages.Keys){$previousImages[$image]=Get-RuntimeImageId $image}
     }
     if ($RestartWatcher -or $RefreshRuntime) {
