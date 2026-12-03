@@ -14,3 +14,18 @@ class SectionCatalogTests(unittest.TestCase):
             normalize_sections(["home","about","about","contacts"])
         with self.assertRaises(ValueError):
             normalize_sections(["home","about","services","contacts"])
+
+
+    def test_commercial_core_and_plan_lock(self):
+        from section_catalog import COMMERCIAL_SECTIONS, commercial_sections, locked_sections
+        core=list(COMMERCIAL_SECTIONS)
+        self.assertEqual(commercial_sections(),core)
+        for key in core[1:-1]:
+            with self.assertRaisesRegex(ValueError,key):
+                commercial_sections([s for s in core if s!=key])
+        expanded=core[:-1]+["notes","contacts"]
+        self.assertEqual(locked_sections(core,expanded),expanded)
+        with self.assertRaisesRegex(ValueError,"Preserve"):
+            locked_sections(expanded,core)
+        with self.assertRaisesRegex(ValueError,"Preserve"):
+            locked_sections(core,[core[0],core[2],core[1],*core[3:]])

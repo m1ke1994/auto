@@ -18,6 +18,13 @@ report.expectedModels=expectedModels;
 const modelPlacementContract=await readFile(resolve(root,'tn-model-placement-contract.json'),'utf8').then(JSON.parse).catch(()=>null);
 const sceneContract=await readFile(resolve(root,'tn-scene-contract.json'),'utf8').then(JSON.parse).catch(()=>null);
 report.sceneEngine=sceneContract?.version||0;
+const commercialContract=await readFile(resolve(root,'tn-commercial-contract.json'),'utf8').then(JSON.parse).catch(()=>null);
+const commercialCore=['home','about','services','benefits','projects','gallery','reviews','contacts'];
+if(commercialContract!==null){
+  const ids=commercialContract.sections;
+  if(commercialContract.version!==1||!Array.isArray(ids)||ids.length>16||new Set(ids).size!==ids.length||ids.some(id=>typeof id!=='string'||!/^[a-z][a-z0-9-]{0,47}$/.test(id))||!commercialCore.every(id=>ids.includes(id))||ids[0]!=='home'||ids.at(-1)!=='contacts')throw new Error('Invalid commercial section contract');
+}
+report.commercialContract=commercialContract?.version||0;
 const carouselContract=await readFile(resolve(root,'tn-carousel-contract.json'),'utf8').then(JSON.parse).catch(()=>null);
 report.carouselRuntime=carouselContract?.version||0;
 const contactContract=await readFile(resolve(root,'tn-contact-contract.json'),'utf8').then(JSON.parse).catch(()=>null);
@@ -103,11 +110,13 @@ try {
     const sections=[],sectionModelSamples=[],offeringRows=[];
     // The core screenshot/section contract stays fixed. Additional business
     // sections containing actual offerings get the same visibility probe.
-    for(const id of new Set([...required,...offeringIds])){
+    const planned=commercialContract?.sections||required;
+    for(const id of new Set([...required,...planned,...offeringIds])){
       const isRequired=required.includes(id);
+      const isPlanned=planned.includes(id)||isRequired;
       stage=name+' section '+id;
       const section=page.locator('main section[data-tn-section="'+id+'"][id="'+id+'"]');
-      if(await section.count()!==1){if(isRequired)sections.push({id,exists:false});continue;}
+      if(await section.count()!==1){if(isPlanned)sections.push({id,exists:false});continue;}
       await section.evaluate(e=>{
         e.scrollIntoView({block:'start',behavior:'instant'});
         if(e.hasAttribute('data-tn-hero-film')&&!matchMedia('(prefers-reduced-motion: reduce),(max-height:600px)').matches){
@@ -121,7 +130,7 @@ try {
       if(isRequired)await capture(page,name+'-section-'+id+'.png');
       if(isRequired)sectionModelSamples.push(...await page.locator('[data-tn-model]').evaluateAll(nodes=>nodes.map((n,index)=>({index,path:n.dataset.tnModel,state:n.dataset.tnModelState,frames:Number(n.dataset.tnFrames||0),pose:n.dataset.tnCameraPose||'',motionPose:n.dataset.tnModelMotionPose||n.dataset.tnCameraPose||'',nativeMotion:!!n.dataset.tnModelMotionPose,preset:n.dataset.tnMotionPreset||'custom',canvas:!!n.querySelector('canvas')}))));
       const {cardTexts,...row}=await section.evaluate(inspectSection,id);
-      if(isRequired)sections.push(row);
+      if(isPlanned)sections.push(row);
       if(offeringIds.includes(id))offeringRows.push({id,cardTexts,distinctCards:row.distinctCards});
     }
     const aboutMetrics=await page.evaluate(()=>{
@@ -490,6 +499,11 @@ try {
     const checks={rendered:result.bodyText>80,noHorizontalOverflow:result.overflow<=2&&steps.every(s=>s.horizontalOverflow<=2),footer:result.footer&&result.footerLinks>0,progress:progressOk,noBrokenImages:Math.max(result.brokenImages,brokenAfterScroll)===0,noJsErrors:errors.length===0,noMissingAssets:missing.length===0,noExternalRequests:blocked.length===0};
     let sceneComponentDiagnostics=null;
     checks.completeSections=sections.every(x=>x.exists&&x.visible&&x.reachable&&x.heading&&x.textLength>=45);
+    if(commercialContract){
+      const gallery=page.locator('main section#gallery[data-tn-section="gallery"] [data-tn-carousel-runtime="2"]');
+      checks.completeSections=checks.completeSections&&await gallery.count()>0;
+      if(await gallery.count()===0)sections.push({id:'gallery',exists:true,reason:'Missing trusted carousel',heading:false,textLength:0});
+    }
     checks.navigationRuntime=navigationContract?.version===1;
     checks.headerNavigation=navigation.header&&navigation.allLinks&&menuOperable;
     if(contactContract?.length) checks.publicContacts=await page.evaluate(entries=>['#contacts','footer[data-tn-footer]'].every(selector=>{
@@ -641,7 +655,7 @@ try {
       device:name,page:'index.html',selector:check==='sceneComponents'?'[data-tn-section]':null,
       component:check==='sceneComponents'?'SceneCarousel/SceneStory':null,
       expected:true,actual:checks[check],viewport:{width,height},
-      reason:check==='sceneComponents'?(sceneComponentDiagnostics||{rows:[],carousel:false,story:false}):check==='serviceCards'?{distinctServiceCards,required:3,sections:serviceCardSections}:check==='heroPointer'?heroPointer:(check==='heroCTA'||check==='heroLayout')&&heroActions?heroActions:'Browser quality condition failed',
+      reason:check==='completeSections'?sections.filter(x=>!(x.exists&&x.visible&&x.reachable&&x.heading&&x.textLength>=45)):check==='sceneComponents'?(sceneComponentDiagnostics||{rows:[],carousel:false,story:false}):check==='serviceCards'?{distinctServiceCards,required:3,sections:serviceCardSections}:check==='heroPointer'?heroPointer:(check==='heroCTA'||check==='heroLayout')&&heroActions?heroActions:'Browser quality condition failed',
       repairCategory:check==='sceneComponents'?'source-structure':'targeted-diagnosis'
     }));
     report.checks.push({name,checks,pages,diagnostics,film:{enabled:isFilm,pinned:pinnedFilm,compact:compactFilm,smooth:smoothFilm,stableCamera,product:productFilm||directedFilm},metrics:result,sections,serviceCardSections,distinctServiceCards,navigation,heroFraming,heroObject,aboutMetrics,steps,filmSamples,heroFilmFailures,filmIdle,filmRelease,shortFilm,tabletFilm,heroActions,heroPointer,sceneDiagnostics,sceneComponentDiagnostics,storyVisualLayouts,errors:errors.slice(0,20),missing:missing.slice(0,20),blocked:blocked.slice(0,20)});

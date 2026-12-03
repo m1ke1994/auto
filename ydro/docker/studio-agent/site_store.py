@@ -6,7 +6,8 @@ import zipfile
 from pathlib import Path
 from html import escape, unescape
 from urllib.parse import urlsplit
-from quality import quality_issues, scene_component_locations
+from quality import quality_issues, scene_component_locations, literal_attribute
+from section_catalog import commercial_sections, locked_sections
 from storyboard import validate_storyboard
 from site_pages import validate_pages, page_issues, add_entries, TRUSTED_FILES
 
@@ -32,6 +33,7 @@ class SiteStore:
         self.storyboard = None
         self.locale = "ru-RU"
         self.explicit_semantic_sections = False
+        self.commercial_contract = False
         self.hero_preset = None
         self.contacts = {}
         self.pages = []
@@ -81,8 +83,14 @@ class SiteStore:
 
     def set_storyboard(self, content):
         raw = json.loads(content) if isinstance(content,str) else content
+        candidate=validate_storyboard(content)
+        if self.commercial_contract:
+            if "semantic_sections" not in raw:
+                raise ValueError("Provide explicit semantic_sections including the commercial core.")
+            previous=self.storyboard["semantic_sections"] if self.storyboard else None
+            candidate["semantic_sections"]=locked_sections(previous,candidate["semantic_sections"])
         self.explicit_semantic_sections = isinstance(raw,dict) and "semantic_sections" in raw
-        self.storyboard=validate_storyboard(content)
+        self.storyboard=candidate
         self.locale=self.storyboard.get("locale","ru-RU")
         self.self_review=""
 
@@ -158,6 +166,22 @@ class SiteStore:
         self.models.rejected.add(key)
         self.self_review=""
 
+    def commercial_issues(self):
+        if not self.commercial_contract:
+            return []
+        planned=commercial_sections((self.storyboard or {}).get("semantic_sections"))
+        source="\n".join(v for p,v in self.files.items() if p.endswith(".vue") and not p.startswith("src/pages/"))
+        tags=re.findall(r"<section\b[^>]*>",source)
+        issues=[]
+        for key in planned:
+            matches=[tag for tag in tags if literal_attribute(tag,"id",key) and literal_attribute(tag,"data-tn-section",key)]
+            if len(matches)!=1:
+                issues.append("Commercial section "+key+" must have exactly one literal id and matching data-tn-section (found "+str(len(matches))+").")
+        locations=scene_component_locations(self.files,{"SceneCarousel"},{"gallery"},semantic_only=True)
+        if not any(row["valid"] for row in locations):
+            issues.append("Render trusted SceneCarousel inside the mandatory gallery section.")
+        return issues
+
     def source_issues(self, profile=None):
         """One source contract for the agent, review and final export.
 
@@ -204,7 +228,7 @@ class SiteStore:
                     compiler_issues.append("Hero compiler: invalid static layout or storyboard options; use one static home, stage, content layer and model.")
             elif re.search(r"<CinemaModel\b",files.get("src/App.vue","")) and not re.search(r"""model-role\s*=\s*['"]accent['"]""",files.get("src/App.vue","")):
                 compiler_issues.append("Hero compiler: the primary model must belong to one unique, non-nested static home section.")
-        issues=quality_issues(files,profile,compiled_caption_count=caption_count)+self.model_issues()+self.scene_issues()+self.page_issues()+compiler_issues
+        issues=quality_issues(files,profile,compiled_caption_count=caption_count)+self.model_issues()+self.scene_issues()+self.page_issues()+self.commercial_issues()+compiler_issues
         try:
             self.validate()
         except ValueError as exc:
@@ -325,7 +349,7 @@ class SiteStore:
             "src/components/HeroObjectStage.vue": Path(__file__).with_name("HeroObjectStage.vue").read_text(encoding="utf-8"),
             "src/components/AboutMetrics.vue": Path(__file__).with_name("AboutMetrics.vue").read_text(encoding="utf-8"),
             "README.md": "# TrackNode OpenHands source\nUntrusted AI-generated source. Inspect it and build only in an isolated, credential-free environment. No build or visual verification has been performed.\n",
-            "tracknode-agent.json": json.dumps({"engine":"openhands-sdk","model":model,"build_verified":False,"visual_verified":False,"checkpoint":checkpoint,"scene_engine":1 if self.scene_required else 0,"required_model":self.required_model,"hero_only_model":self.hero_only_model,"hero_preset":self.hero_preset,"review_origin":self.review_origin if self.self_review else None,"profile":profile,"files":sorted(self.files),"rejected_models":sorted(self.models.rejected) if self.models else []},indent=2),
+            "tracknode-agent.json": json.dumps({"engine":"openhands-sdk","model":model,"build_verified":False,"visual_verified":False,"checkpoint":checkpoint,"scene_engine":1 if self.scene_required else 0,"commercial_contract":1 if self.commercial_contract else 0,"required_model":self.required_model,"hero_only_model":self.hero_only_model,"hero_preset":self.hero_preset,"review_origin":self.review_origin if self.self_review else None,"profile":profile,"files":sorted(self.files),"rejected_models":sorted(self.models.rejected) if self.models else []},indent=2),
         }
         if self.hero_only_model:
             trusted["public/tn-model-placement-contract.json"]=json.dumps({"version":1,"section":"home","count":1})
@@ -402,6 +426,8 @@ export function installContacts(){
         # New exports declare the shared carousel behavior independently of profile.
         trusted["public/tn-navigation-contract.json"]=json.dumps({"version":1,"controller":"trusted-mobile-navigation-v1"})
         trusted["public/tn-carousel-contract.json"]=json.dumps({"version":2,"hiddenScrollbar":True,"wheel":True})
+        if self.commercial_contract:
+            trusted["public/tn-commercial-contract.json"]=json.dumps({"version":1,"sections":commercial_sections((self.storyboard or {}).get("semantic_sections"))})
         if self.scene_required:
             allowed=list(dict.fromkeys((*SCENE_ALLOWED_SECTIONS,*((self.storyboard or {}).get("semantic_sections") or ()))) )
             allowed=[section for section in allowed if section not in ("home","contacts")]

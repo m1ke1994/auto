@@ -44,5 +44,14 @@ test('service cards can live in a separate collection or catalog without weakeni
   assert.match(source,/section\.evaluate\(inspectSection,id\)/);
   assert.match(source,/checks\.serviceCards=distinctServiceCards>=3/);
   assert.match(source,/if\(isRequired\)await capture/);
-  assert.match(source,/if\(isRequired\)sections\.push\(row\)/);
+  assert.match(source,/if\(isPlanned\)sections\.push\(row\)/);
+});
+
+test('commercial browser audit probes every accepted section without changing legacy screenshot count',async()=>{
+  const source=await readFile(new URL('./audit.mjs',import.meta.url),'utf8');
+  assert.match(source,/commercialContract\?\.sections\|\|required/);
+  assert.match(source,/new Set\(\[\.\.\.required,\.\.\.planned,\.\.\.offeringIds\]\)/);
+  assert.match(source,/if\(isPlanned\)sections\.push\(\{id,exists:false\}\)/);
+  assert.match(source,/Missing trusted carousel/);
+  assert.match(source,/if\(isRequired\)await capture/);
 });

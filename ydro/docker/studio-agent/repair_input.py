@@ -61,6 +61,9 @@ def restore(store,path,*,allow_checkpoint=False,model_only=False):
             scene_engine=info.get("scene_engine",0)
             require(type(scene_engine) is int and scene_engine in (0,1),"Unsupported scene engine version.")
             store.scene_required=scene_engine==1
+            commercial=info.get("commercial_contract",0)
+            require(type(commercial) is int and commercial in (0,1),"Unsupported commercial section contract.")
+            store.commercial_contract=commercial==1
             required_model=info.get("required_model",False)
             require(type(required_model) is bool,"Invalid required model flag.")
             store.required_model=required_model
@@ -306,11 +309,12 @@ def technical_notes(path):
     serialized=json.dumps(payload,ensure_ascii=False,separators=(",",":"))
     if len(serialized)>18000:
         payload["devices"]=[{k:d[k] for k in (
-            "name","failed","pageFailures","navigation","overflow","overflowCandidates","filmSamples","filmRelease","shortFilm","tabletFilm"
+            "name","failed","pageFailures","navigation","overflow","overflowCandidates","filmSamples","filmRelease","shortFilm","tabletFilm","sections"
         )} for d in notes]
         serialized=json.dumps(payload,ensure_ascii=False,separators=(",",":"))
     if len(serialized)>18000:
         payload["devices"]=[{"name":d["name"],"failed":d["failed"],"navigation":d["navigation"],
+            "sections":[s for s in d["sections"] if isinstance(s,dict) and not (s.get("exists") and s.get("visible") and s.get("reachable") and s.get("heading") and s.get("textLength",0)>=45)][:16],
             "overflow":d["overflow"],"overflowCandidates":[{"overflow":step["overflow"],"elements":step["elements"][:2]} for step in d["overflowCandidates"][:2]],
             "pageFailures":[{"file":p["file"],"failed":p["failed"]} for p in d["pageFailures"]],
             "filmSamples":[{k:sample[k] for k in ("fraction","coverage","clipped","framed") if k in sample}

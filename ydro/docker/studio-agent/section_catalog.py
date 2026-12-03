@@ -35,3 +35,26 @@ def normalize_sections(raw, *, topic=""):
     if len(result) < 5 or result[0] != "home" or result[-1] != "contacts":
         raise ValueError("Semantic section plan must start with home and end with contacts.")
     return result
+
+
+# Version 1 commercial home contract. Header/footer are separate landmarks.
+COMMERCIAL_SECTIONS = ("home", "about", "services", "benefits", "projects", "gallery", "reviews", "contacts")
+
+def commercial_sections(raw=None):
+    """Preserve topic-specific sections, while never dropping the core."""
+    if raw is None:
+        return list(COMMERCIAL_SECTIONS)
+    planned=normalize_sections(raw)
+    missing=[key for key in COMMERCIAL_SECTIONS if key not in planned]
+    if missing:
+        raise ValueError("Missing mandatory commercial sections: "+", ".join(missing))
+    return planned
+
+def locked_sections(previous, proposed):
+    """Once accepted, the generation plan cannot lose or rename a section."""
+    planned=commercial_sections(proposed)
+    if previous is not None:
+        remaining=[key for key in planned if key in previous]
+        if remaining!=list(previous):
+            raise ValueError("Preserve every previously planned semantic section in its original order.")
+    return planned
