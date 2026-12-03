@@ -186,6 +186,29 @@ export function editorialFrame(extentX,extentY,zone,preferredX=.5,preferredY=.5,
   return {scale,x,y}
 }
 
+/** Desktop product film: optical enlargement with a bounded vertical crop.
+ * Horizontal text protection is unconditional. Broad objects fall back to
+ * a full-object shot when a macro would enter the copy column.
+ */
+export function premiumProductFrame(extentX,extentY,zone,progress){
+  const p=clamp(finite(progress,0),0,1)
+  const [l,t,r,b]=zone,w=r-l,h=b-t
+  const i=Math.min(3,Math.floor(p*4)),f=p*4-i,e=f*f*(3-2*f)
+  const targets=[.78,1.13,1.55,1.18,.78]
+  const weights=[0,.65,1,.65,0]
+  const target=targets[i]+(targets[i+1]-targets[i])*e
+  const weight=weights[i]+(weights[i+1]-weights[i])*e
+  // At both endpoints respect the entire safe zone. Interior shots can
+  // extend vertically, never more than 30% beyond either viewport edge.
+  const allowedHeight=h+(1.55-h)*weight
+  const scale=Math.min(2.5,w/Math.max(.001,extentX),allowedHeight/Math.max(.001,extentY),target/Math.max(.001,Math.max(extentX,extentY)))
+  const ex=extentX*scale,ey=extentY*scale
+  const x=clamp(.72,l+ex/2,r-ex/2)
+  const crop=weight>0&&ey>h+.00001
+  const y=crop?(t+b)/2:clamp(.52,t+ey/2,b-ey/2)
+  return {scale,x,y,crop,weight,target,maxHeight:w*extentY/Math.max(.001,extentX)}
+}
+
 /** Convert a screen-space center (Y increases downward) into the shift
  * convention used by PerspectiveCamera.setViewOffset below: positive
  * vertical offset moves the projected object UP. Keep legacy drift intact.

@@ -3,7 +3,7 @@ import { ref, onMounted, onBeforeUnmount } from 'vue'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
-import { MOTION_PRESETS, LIGHTING_PRESETS, presetShots, heroMotionShots, cameraTrackProgress, heroFilmProgress, pinnedFilmFrame, centeredViewOffset, clampFilmCompositionShift, smoothScrollProgress, scrollFrameElapsed, modelPixelRatio, needsTransformPin, stableFilmCameraTrack, filmCameraDistance, filmCameraPose, filmCaptionOpacity, resolvedFilmDirection, filmPointerTarget, easeFilmPointer, filmPointerOrbit, filmAtmosphere, editorialFrame, editorialProjectionShift } from '../cinematic-motion.js'
+import { MOTION_PRESETS, LIGHTING_PRESETS, presetShots, heroMotionShots, cameraTrackProgress, heroFilmProgress, pinnedFilmFrame, centeredViewOffset, clampFilmCompositionShift, smoothScrollProgress, scrollFrameElapsed, modelPixelRatio, needsTransformPin, stableFilmCameraTrack, filmCameraDistance, filmCameraPose, filmCaptionOpacity, resolvedFilmDirection, filmPointerTarget, easeFilmPointer, filmPointerOrbit, filmAtmosphere, editorialFrame, editorialProjectionShift, premiumProductFrame } from '../cinematic-motion.js'
 
 const props = defineProps({
   modelPath: { type: String, required: true },
@@ -55,7 +55,7 @@ let corners=[], bounds, groundPlane, keyLight, modelPivot, filmRoot, pinnedFrame
 let filmScreen, filmActions, filmCaptions=[], smoothFilm=false, transformPin=false, modelSize
 let renderWidth=0,renderHeight=0,renderRatio=0,lastRendered=null,lastFrameTime=null,resizeCount=0
 let chapter, header, cameraTrack, contactTexture
-let stableCamera=false, filmKeyBase=0
+let stableCamera=false, filmKeyBase=0, premiumRim=null, premiumRimBase=0, premiumFill=null, premiumFillBase=0
 let pointerQuery, pointerTimer=0, pointerTarget=[0,0], pointerCurrent=[0,0], lastPointer=[0,0]
 let pointerCapable=false
 const filmValues=new Map()
@@ -205,6 +205,7 @@ function renderFrame(timestamp) {
   if(!inView){current=targetProgress;lastFrameTime=null;clearTimeout(pointerTimer);pointerTimer=0;pointerTarget=[0,0];pointerCurrent=[0,0];return}
   const elapsed=scrollFrameElapsed(lastFrameTime,timestamp)
   current=staticFilm||lastRendered===null?targetProgress:smoothScrollProgress(current,targetProgress,elapsed)
+  const premiumFilm=fullFilm&&!staticFilm&&filmDirection==='compact-product'&&filmRoot.dataset.tnFilmEditorial==='1'&&matchMedia('(min-width:1200px) and (min-height:700px) and (min-aspect-ratio:3/2)').matches
   if(fullFilm){
     const displayFrame=pinnedFilmFrame(-current,2,1,filmTurn,filmRoot.dataset.tnFilmPace==='compact')
     if(filmRoot.dataset.tnFilmExperience==='1'){
@@ -215,7 +216,7 @@ function renderFrame(timestamp) {
       filmData('tnExperiencePhase',String(a.phase))
     }
     for(const key of ['title','description','actions']){
-      const value=(staticFilm?1:displayFrame[key]).toFixed(4)
+      const value=(staticFilm||(premiumFilm&&key!=='actions')?1:displayFrame[key]).toFixed(4)
       filmStyle('--tn-film-'+key,value)
       filmData('tnFilm'+key[0].toUpperCase()+key.slice(1),value)
     }
@@ -243,8 +244,9 @@ function renderFrame(timestamp) {
       const inert=!staticFilm&&displayFrame.actions<.05
       if(filmActions.inert!==inert)filmActions.inert=inert
     }
-    filmData('tnFilmReveal',String(staticFilm?1:displayFrame.title))
-    filmData('tnFilmPhase',staticFilm||displayFrame.title>.01?'reveal':'opening')
+    filmData('tnFilmReveal',String(staticFilm||premiumFilm?1:displayFrame.title))
+    filmData('tnFilmPhase',staticFilm||premiumFilm||displayFrame.title>.01?'reveal':'opening')
+    filmStyle('--tn-premium-progress',(current*100).toFixed(2)+'%')
   }
   const enabled=pointerEnabled()&&!staticFilm
   if(!enabled){pointerTarget=[0,0];pointerCurrent=[0,0]}
@@ -280,7 +282,9 @@ function renderFrame(timestamp) {
   // The trusted track fits this exact Y-X-Z transform.
   const posedCorners=corners.map(c=>c.clone().applyQuaternion(modelPivot.quaternion).addScaledVector(yAxis,lift))
   if(fullFilm)host.value.dataset.tnModelTilt=[tiltPitch,tiltRoll].map(v=>v.toFixed(3)).join(',')
-  if(stableCamera&&filmPose&&filmKeyBase>0)keyLight.intensity=filmKeyBase*finite(filmPose.keyGain,1)
+  if(stableCamera&&filmPose&&filmKeyBase>0)keyLight.intensity=filmKeyBase*finite(filmPose.keyGain,1)*(premiumFilm?.86+.28*Math.sin(Math.PI*current):1)
+  if(premiumRim){premiumRim.intensity=premiumRimBase*(premiumFilm?1.35+.55*Math.sin(Math.PI*current):1);premiumRim.position.set(-4*Math.cos(lightAngle),2+Math.sin(Math.PI*current)*2,-5)}
+  if(premiumFill)premiumFill.intensity=premiumFillBase*(premiumFilm?.65:1)
   keyLight.position.set(4*Math.cos(lightAngle)+5*Math.sin(lightAngle),6-pointerCurrent[1]*.6,5*Math.cos(lightAngle)-4*Math.sin(lightAngle))
   let pitch=THREE.MathUtils.degToRad(stableCamera?shots[0].pitch+filmPose.pitch:blend(from.pitch,to.pitch))
   // Avoid an end-on opening shot of elongated horizontal objects.
@@ -351,6 +355,9 @@ function renderFrame(timestamp) {
     let verticalShift=product?clampFilmCompositionShift(requestedVerticalShift,extentY):0
     delete host.value.dataset.tnEditorialScale
     delete host.value.dataset.tnEditorialZone
+    delete host.value.dataset.tnPremiumProduct
+    delete host.value.dataset.tnPremiumCrop
+    delete host.value.dataset.tnPremiumMaxHeight
     if(filmRoot.dataset.tnFilmEditorial==='1'&&!staticFilm){
       const screen=filmScreen.getBoundingClientRect()
       const copy=filmRoot.querySelector('.hero-content')?.getBoundingClientRect()
@@ -361,7 +368,8 @@ function renderFrame(timestamp) {
       const left=split?clamp((Math.max(copy?.right??screen.left+w*.32,caption?.right??screen.left+w*.32)-screen.left+gap)/w,.32,.72):.04
       const bottom=split?.94:clamp((Math.min(copy?.top??screen.top+h*.65,caption?.top??screen.top+h*.88)-screen.top-gap)/h,top+.035,.88)
       const zone=[left,top,.96,bottom]
-      const frame=editorialFrame(extentX,extentY,zone,.5+shift,split?.5-verticalShift:(top+bottom)/2,!split)
+      const frame=premiumFilm?premiumProductFrame(extentX,extentY,zone,current):editorialFrame(extentX,extentY,zone,.5+shift,split?.5-verticalShift:(top+bottom)/2,!split)
+      if(premiumFilm){host.value.dataset.tnPremiumProduct='1';host.value.dataset.tnPremiumCrop=String(frame.crop);host.value.dataset.tnPremiumMaxHeight=frame.maxHeight.toFixed(5)}
       camera.zoom=frame.scale
       camera.updateProjectionMatrix()
       initial=posedCorners.map(v=>v.clone().project(camera))
@@ -388,6 +396,7 @@ function renderFrame(timestamp) {
   host.value.dataset.tnModelCoverage=Math.max(extentX,extentY).toFixed(4)
   host.value.dataset.tnModelWidth=extentX.toFixed(4)
   host.value.dataset.tnModelHeight=extentY.toFixed(4)
+  host.value.dataset.tnModelDepthClipped=String(projected.some(v=>!Number.isFinite(v.z)||Math.abs(v.z)>1))
   host.value.dataset.tnModelClipped=String(projected.some(v=>Math.abs(v.x)>1.02||Math.abs(v.y)>1.02||Math.abs(v.z)>1))
   host.value.dataset.tnCameraProgress=current.toFixed(4)
   host.value.dataset.tnCameraYaw=yaw.toFixed(4)
@@ -456,8 +465,10 @@ onMounted(async()=>{
     }
     const rim=new THREE.DirectionalLight(props.accent,lighting.rim*rimWeight)
     rim.position.set(-4,2,-5); scene.add(rim)
+    premiumRim=rim;premiumRimBase=rim.intensity
     const fill=new THREE.HemisphereLight(0xc3d8ff,0x28221d,lighting.fill*fillWeight)
     scene.add(fill)
+    premiumFill=fill;premiumFillBase=fill.intensity
     resize()
     loadStage='gltf-load'
     const loader=new GLTFLoader()

@@ -317,6 +317,8 @@ class BlockEditTests(unittest.TestCase):
         self.assertIn(b'grid-row:2 !important',out["src/style.css"])
         self.assertIn(b'grid-row:3 !important',out["src/style.css"])
         self.assertIn(b'row-gap:12px !important',out["src/style.css"])
+        self.assertIn(b'Premium product campaign',out['src/style.css'])
+        self.assertIn(b'--tn-premium-progress',out['src/style.css'])
         self.assertIn(b'<h1>AUREL</h1>',app)
         self.assertIn(b'<a href="#about">Read more</a>',app)
         self.assertIn(self.about.encode(),app)

@@ -110,3 +110,12 @@ test('editorial failures report the exact overlap and projected bounds',async()=
  assert.match(source,/EDITORIAL_DIAGNOSTICS:/);
  assert.match(source,/model:s.editorialModelBox,copy:s.editorialLiveCopy/);
 });
+
+test('premium macro frames require actual crop geometry, depth and text safety',async()=>{
+ const source=await readFile(new URL('./audit.mjs',import.meta.url),'utf8');
+ assert.match(source,/const macroValid=premiumCrop&&insideZone&&!depthClipped/);
+ assert.match(source,/s.macroValid&&s.editorialOk&&s.coverage<=1.56/);
+ assert.match(source,/middle.coverage>=Math.max\(first.coverage,last.coverage\)\*1.30/);
+ assert.match(source,/fontSize>=28/);
+ assert.match(source,/innerWidth>=1200&&innerHeight>=700/);
+});

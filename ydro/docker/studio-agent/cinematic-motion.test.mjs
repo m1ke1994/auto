@@ -5,7 +5,7 @@ import {
   heroFilmProgress, pinnedFilmFrame, centeredViewOffset, smoothScrollProgress,
   scrollFrameElapsed, modelPixelRatio, needsTransformPin, stableFilmCameraTrack,
   filmCameraDistance, filmCameraPose, filmCaptionOpacity, resolvedFilmDirection,
-  clampFilmCompositionShift, filmPointerTarget, easeFilmPointer, filmPointerOrbit, filmAtmosphere, filmObjectPoint, productShotCoverage, editorialFrame, editorialProjectionShift,
+  clampFilmCompositionShift, filmPointerTarget, easeFilmPointer, filmPointerOrbit, filmAtmosphere, filmObjectPoint, productShotCoverage, editorialFrame, editorialProjectionShift, premiumProductFrame,
 } from './cinematic-motion.js'
 
 test('all presets are bounded, deterministic and genuinely distinct',()=>{
@@ -437,4 +437,28 @@ test('AUREL mobile editorial regression: ten reported projections remain above c
     assert.ok(lower*h<599.90625,'copy overlap at '+fraction)
     assert.ok(Math.abs((upper+lower)*h/2-(h-(t+b)/2))<.2)
   }
+})
+
+test('premium product shots deliver large visible zoom while preserving text space',()=>{
+ const zone=[.405,.10,.96,.94]
+ const first=premiumProductFrame(.23,.60,zone,0),mid=premiumProductFrame(.30,.83,zone,.5),last=premiumProductFrame(.23,.60,zone,1)
+ assert.ok(first.scale*.60>=.77&&first.scale*.60<=.79)
+ assert.ok(mid.scale*.83>=1.5&&mid.crop)
+ assert.ok(mid.scale*.83/(first.scale*.60)>1.9)
+ assert.deepEqual(first,last)
+ for(let i=0;i<=200;i++){
+  const p=i/200
+  for(const [x,y] of [[.23,.6],[.30,.83],[.67,.42],[.83,.21],[.5,.75]]){
+   const f=premiumProductFrame(x,y,zone,p),[sx,sy]=editorialProjectionShift(f)
+   const left=.5+sx-x*f.scale/2,right=.5+sx+x*f.scale/2
+   const top=.5-sy-y*f.scale/2,bottom=.5-sy+y*f.scale/2
+   assert.ok(left>=zone[0]-1e-8&&right<=zone[2]+1e-8)
+   assert.ok(top>=-.31&&bottom<=1.31)
+   if(!f.crop)assert.ok(top>=zone[1]-1e-8&&bottom<=zone[3]+1e-8)
+   assert.ok(f.scale>0&&f.scale<=2.5)
+  }
+ }
+ const wide=premiumProductFrame(.83,.21,zone,.5)
+ assert.equal(wide.crop,false)
+ assert.ok(wide.scale<1)
 })
