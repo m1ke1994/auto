@@ -20,6 +20,9 @@ class SceneComponentTests(unittest.TestCase):
         carousel=(ROOT/"SceneCarousel.vue").read_text(encoding="utf-8")
         for token in ('data-tn-carousel-runtime="2"', 'overflow-x:hidden;overflow-y:visible;clip-path:inset(0);contain:layout paint', 'overflow-x:auto;overflow-y:hidden;contain:layout paint', 'scrollbar-width:none', '::-webkit-scrollbar', 'passive:false', 'event.cancelable', 'el.scrollLeft>=max-2'):
             self.assertIn(token,carousel)
+        self.assertIn("min(var(--tn-slide-width), 720px, 72%)",carousel)
+        self.assertIn(".tn-carousel-slide :deep(img)",carousel)
+        self.assertIn("max-height:42vh",carousel)
         self.assertIn("src/components/SceneCarousel.vue",RESERVED)
         s=SiteStore()
         s.write("src/App.vue","<template><main><h1>Example</h1></main></template>")

@@ -7,7 +7,7 @@ import requests
 from PIL import Image, ImageOps
 
 MAX_SEARCHES = 5
-MAX_PHOTOS = 6
+MAX_PHOTOS = 12
 MAX_DOWNLOAD = 12 * 1024 * 1024
 MAX_OUTPUT = 2 * 1024 * 1024
 
@@ -48,13 +48,13 @@ class MediaLibrary:
         try:
             with requests.get("https://api.pexels.com/v1/search",
                 headers={"Authorization":self._key},
-                params={"query":query.strip(),"orientation":orientation,"per_page":6},
+                params={"query":query.strip(),"orientation":orientation,"per_page":12},
                 timeout=(8,20),allow_redirects=False,stream=True) as response:
                 if response.status_code != 200:
                     raise ValueError("Pexels search HTTP " + str(response.status_code))
                 data = json.loads(self._bounded_bytes(response,256*1024))
             result = []
-            for photo in data.get("photos",[])[:6]:
+            for photo in data.get("photos",[])[:12]:
                 pid = photo.get("id")
                 if type(pid) is not int or not 0 < pid < 10**15:
                     continue
