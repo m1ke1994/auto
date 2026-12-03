@@ -18,14 +18,15 @@ function measure(){
   const el=track.value
   if(!el)return
   const rect=el.getBoundingClientRect()
-  const center=rect.left+el.clientWidth/2
+  const center=rect.left+el.clientLeft+el.clientWidth/2
   const list=children()
   if(!list.length)return
   if(el.scrollLeft<=2){active.value=0;return}
   if(el.scrollLeft>=el.scrollWidth-el.clientWidth-2){active.value=list.length-1;return}
   let closest=Infinity
   list.forEach((child,i)=>{
-    const d=Math.abs(rect.left+child.offsetLeft-el.scrollLeft+child.offsetWidth/2-center)
+    const box=child.getBoundingClientRect()
+    const d=Math.abs(box.left+box.width/2-center)
     if(d<closest){closest=d;active.value=i}
   })
 }
@@ -35,7 +36,8 @@ function go(index){
   if(!el||!list.length)return
   const i=Math.max(0,Math.min(list.length-1,index))
   const child=list[i]
-  const left=child.offsetLeft-(el.clientWidth-child.offsetWidth)/2
+  const box=child.getBoundingClientRect(), viewport=el.getBoundingClientRect()
+  const left=el.scrollLeft+box.left+box.width/2-(viewport.left+el.clientLeft+el.clientWidth/2)
   el.scrollTo({left:Math.max(0,Math.min(el.scrollWidth-el.clientWidth,left)),behavior:query?.matches?'instant':'smooth'})
   schedule()
 }

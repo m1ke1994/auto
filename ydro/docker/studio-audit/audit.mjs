@@ -330,6 +330,8 @@ try {
     }
     if(isFilm&&name==='mobile'){await page.emulateMedia({reducedMotion:'reduce'});await page.waitForTimeout(500);}
     const sceneDiagnostics={carousels:[],stories:[]};
+    // Wait for actual state rather than a fixed sleep; keep a bounded deadline.
+    const sceneWait={timeout:12000,polling:100};
     const carousels=page.locator('[data-tn-carousel]');
     const stories=page.locator('[data-tn-story]');
     // Test the actual trusted controls, independently of sampled whole-page screenshots.
@@ -338,15 +340,34 @@ try {
       const track=c.locator('[data-tn-carousel-track]');
       let ok=false;
       const details={index:i,ok:false,stage:'initial',reason:null};
+      const snapshot=()=>c.evaluate(node=>{
+        const track=node.querySelector('[data-tn-carousel-track]'),r=track?.getBoundingClientRect();
+        const slides=[...node.querySelectorAll('[data-tn-slide]')];
+        return {active:Number(node.dataset.tnActive),scrollLeft:track?.scrollLeft,maxScroll:track?track.scrollWidth-track.clientWidth:null,
+          slideCenters:r?slides.map(el=>{const b=el.getBoundingClientRect();return Math.round(b.left+b.width/2-r.left-track.clientLeft-track.clientWidth/2)}):[],
+          section:node.closest('[data-tn-section]')?.getAttribute('data-tn-section')||null};
+      });
+      const waitSlide=(index)=>page.waitForFunction(({i,index})=>{
+        const node=document.querySelectorAll('[data-tn-carousel]')[i],track=node?.querySelector('[data-tn-carousel-track]');
+        if(!track||Number(node.dataset.tnActive)!==index)return false;
+        if(index===0)return track.scrollLeft<=3;
+        const slide=node.querySelectorAll('[data-tn-slide]')[index];if(!slide)return false;
+        const b=slide.getBoundingClientRect(),r=track.getBoundingClientRect();
+        const centerError=Math.abs(b.left+b.width/2-r.left-track.clientLeft-track.clientWidth/2);
+        return track.scrollLeft>5&&(centerError<=5||(index===node.querySelectorAll('[data-tn-slide]').length-1&&track.scrollWidth-track.clientWidth-track.scrollLeft<=3));
+      },{i,index},sceneWait);
       try {
         if(!await c.isVisible())throw Error('Carousel not visible');
-        await c.evaluate(el=>el.scrollIntoView({block:'center',inline:'nearest'}));
+        await c.evaluate(el=>el.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'}));
         await page.waitForTimeout(120);
         const count=await c.locator('[data-tn-slide]').count();
         await track.evaluate(el=>el.scrollTo({left:0,behavior:'instant'}));
-        await page.waitForTimeout(150);
-        const before=await track.evaluate(el=>el.scrollLeft);
         const modern=carouselContract?.version===2||await c.getAttribute('data-tn-carousel-runtime')==='2';
+        details.stage='reset';
+        if(modern&&count>1)await waitSlide(0);
+        else await page.waitForTimeout(150);
+        details.before=await snapshot();
+        const before=await track.evaluate(el=>el.scrollLeft);
         details.runtime=modern?2:1;
         if(modern){
           details.stage='scrollbar';
@@ -357,7 +378,7 @@ try {
         details.stage='buttons';
         const button=c.locator('[data-tn-carousel-next]');
         if(count>=(sceneContract?.version===1?3:2)&&await button.isEnabled()){
-          await button.evaluate(el=>el.scrollIntoView({block:'center',inline:'nearest'}));
+          await button.evaluate(el=>el.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'}));
           const buttonState=async()=>button.evaluate(el=>{
             const r=el.getBoundingClientRect(),s=getComputedStyle(el),cx=Math.max(0,Math.min(innerWidth-1,r.left+r.width/2)),cy=Math.max(0,Math.min(innerHeight-1,r.top+r.height/2)),top=document.elementFromPoint(cx,cy);
             const chain=[];for(let n=el;n&&chain.length<6;n=n.parentElement){const cs=getComputedStyle(n);chain.push({tag:n.tagName.toLowerCase(),className:n.className?.toString?.().slice(0,120)||'',opacity:cs.opacity,visibility:cs.visibility,pointerEvents:cs.pointerEvents,transform:cs.transform,zIndex:cs.zIndex});}
@@ -372,15 +393,18 @@ try {
             details.buttonState=await buttonState().catch(()=>({error:'state unavailable'}));
             details.retry='targeted-readiness-retry';
             await page.waitForTimeout(350);
-            await button.evaluate(el=>el.scrollIntoView({block:'center',inline:'nearest'}));
+            await button.evaluate(el=>el.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'}));
             await waitButtonReady();
             details.buttonState=await buttonState();
             await button.click({timeout:3000});
           }
-          await page.waitForFunction(({i,before})=>{
+          details.stage='button-result';
+          if(modern)await waitSlide(1);
+          else await page.waitForFunction(({i,before})=>{
             const node=document.querySelectorAll('[data-tn-carousel]')[i];
             return Number(node?.dataset.tnActive)>0&&(node?.querySelector('[data-tn-carousel-track]')?.scrollLeft||0)>before+5;
-          },{i,before},{timeout:3500});
+          },{i,before},sceneWait);
+          details.afterButton=await snapshot();
           ok=true;
         }
         if(modern){
@@ -388,22 +412,22 @@ try {
           if(count>1){
             details.stage='wheel';
             await track.evaluate(el=>el.scrollTo({left:0,behavior:'instant'}));
-            await page.waitForFunction(i=>Number(document.querySelectorAll('[data-tn-carousel]')[i]?.dataset.tnActive)===0,i,{timeout:3500});
+            await waitSlide(0);
             await track.hover({timeout:3000});
             await page.mouse.wheel(0,180);
-            await page.waitForFunction(i=>Number(document.querySelectorAll('[data-tn-carousel]')[i]?.dataset.tnActive)>0,i,{timeout:3500});
+            await waitSlide(1);
             details.wheel=true;
             details.stage='keyboard';
             await track.focus();
             await track.press('Home');
-            await page.waitForFunction(i=>Number(document.querySelectorAll('[data-tn-carousel]')[i]?.dataset.tnActive)===0,i,{timeout:3500});
+            await waitSlide(0);
             details.keyboard=true;
           }
           if(count===1&&!sceneContract?.carousel)ok=true;
         }
         await track.evaluate(el=>el.scrollTo({left:0,behavior:'instant'}));
         details.stage='complete';
-      }catch(error){ok=false;details.reason=String(error).slice(0,400);}
+      }catch(error){ok=false;details.reason=String(error).slice(0,400);details.after=await snapshot().catch(()=>null);}
       sceneDiagnostics.carousels.push({...details,ok});
     }
     // New exports must not introduce custom visible horizontal scrollers.
@@ -418,20 +442,27 @@ try {
     for(let i=0;i<Math.min(await stories.count(),6);i++){
       const story=stories.nth(i),chapters=story.locator('[data-tn-story-chapter]');
       let ok=false;
+      const details={index:i,stage:'initial',reason:null};
+      const snapshot=()=>story.evaluate(node=>({active:Number(node.dataset.tnActive),scrollY:window.scrollY,section:node.closest('[data-tn-section]')?.getAttribute('data-tn-section')||null,centers:[...node.querySelectorAll('[data-tn-story-chapter]')].map(el=>{const r=el.getBoundingClientRect();return Math.round(r.top+r.height/2-innerHeight/2)})}));
+      const waitChapter=index=>page.waitForFunction(({i,index})=>{
+        const node=document.querySelectorAll('[data-tn-story]')[i];
+        if(!node||Number(node.dataset.tnActive)!==index)return false;
+        const centers=[...node.querySelectorAll('[data-tn-story-chapter]')].map(el=>{const r=el.getBoundingClientRect();return Math.abs(r.top+r.height/2-innerHeight/2)});
+        return Number.isFinite(centers[index])&&centers[index]<=Math.min(...centers)+2;
+      },{i,index},sceneWait);
       try{
         if(!await story.isVisible())throw Error('Story not visible');
-        const count=await chapters.count();
-        if(count>=2){
-          await chapters.first().evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
-          await page.waitForTimeout(250);
-          const first=await story.getAttribute('data-tn-active');
-          await chapters.last().evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
-          await page.waitForTimeout(250);
-          const last=await story.getAttribute('data-tn-active');
-          ok=first==='0'&&Number(last)===count-1;
-        }
-      }catch{}
-      sceneDiagnostics.stories.push({index:i,ok});
+        const count=await chapters.count();details.count=count;
+        if(count<2)throw Error('Story has fewer than two chapters');
+        details.stage='first';
+        await chapters.first().evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+        await waitChapter(0);details.first=await snapshot();
+        details.stage='last';
+        await chapters.last().evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+        await waitChapter(count-1);details.last=await snapshot();
+        ok=true;details.stage='complete';
+      }catch(error){details.reason=String(error).slice(0,400);details.after=await snapshot().catch(()=>null);}
+      sceneDiagnostics.stories.push({...details,ok});
     }
     const storyVisualLayouts=await page.locator('[data-tn-story]').evaluateAll(nodes=>nodes.map((story,index)=>{
       const chapters=[...story.querySelectorAll('[data-tn-story-chapter]')];
@@ -677,7 +708,7 @@ try {
       device:name,page:'index.html',selector:check==='sceneComponents'?'[data-tn-section]':null,
       component:check==='sceneComponents'?'SceneCarousel/SceneStory':null,
       expected:true,actual:checks[check],viewport:{width,height},
-      reason:check==='tabletFilm'?tabletFilm:check==='completeSections'?sections.filter(x=>!(x.exists&&x.visible&&x.reachable&&x.heading&&x.textLength>=45)):check==='sceneComponents'?(sceneComponentDiagnostics||{rows:[],carousel:false,story:false}):check==='serviceCards'?{distinctServiceCards,required:3,sections:serviceCardSections}:check==='heroPointer'?heroPointer:(check==='heroCTA'||check==='heroLayout')&&heroActions?heroActions:'Browser quality condition failed',
+      reason:['carouselControls','carouselRuntime'].includes(check)?sceneDiagnostics.carousels.filter(x=>!x.ok):check==='storyProgress'?sceneDiagnostics.stories.filter(x=>!x.ok):check==='tabletFilm'?tabletFilm:check==='completeSections'?sections.filter(x=>!(x.exists&&x.visible&&x.reachable&&x.heading&&x.textLength>=45)):check==='sceneComponents'?(sceneComponentDiagnostics||{rows:[],carousel:false,story:false}):check==='serviceCards'?{distinctServiceCards,required:3,sections:serviceCardSections}:check==='heroPointer'?heroPointer:(check==='heroCTA'||check==='heroLayout')&&heroActions?heroActions:'Browser quality condition failed',
       repairCategory:check==='sceneComponents'?'source-structure':'targeted-diagnosis'
     }));
     report.checks.push({name,checks,pages,diagnostics,film:{enabled:isFilm,pinned:pinnedFilm,compact:compactFilm,smooth:smoothFilm,stableCamera,product:productFilm||directedFilm},metrics:result,sections,serviceCardSections,distinctServiceCards,navigation,heroFraming,heroObject,aboutMetrics,steps,filmSamples,heroFilmFailures,filmIdle,filmRelease,shortFilm,tabletFilm,heroActions,heroPointer,sceneDiagnostics,sceneComponentDiagnostics,storyVisualLayouts,errors:errors.slice(0,20),missing:missing.slice(0,20),blocked:blocked.slice(0,20)});

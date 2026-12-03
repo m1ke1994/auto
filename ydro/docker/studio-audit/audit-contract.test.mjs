@@ -69,3 +69,17 @@ test('directed tablet film covers three tablet sizes and reports a failing sampl
  for(const size of ['width:768,height:1024','width:834,height:1112','width:1024,height:768'])assert.ok(source.includes(size));
  assert.match(source,/tabletSamples\.find\(t=>t\.overflow>2/);
 });
+
+test('scene interaction audit waits for actual state and geometry rather than fixed sleeps',async()=>{
+ const source=await readFile(new URL('./audit.mjs',import.meta.url),'utf8');
+ assert.match(source,/const sceneWait=\{timeout:12000,polling:100\}/);
+ assert.match(source,/await waitSlide\(1\)/);
+ assert.match(source,/await waitSlide\(0\)/);
+ assert.match(source,/Number\(node.dataset.tnActive\)!==index/);
+ assert.match(source,/track.scrollLeft>5&&/);
+ assert.match(source,/await waitChapter\(count-1\)/);
+ assert.match(source,/centers\[index\]<=Math.min/);
+ assert.match(source,/details.after=await snapshot\(\).catch/);
+ assert.doesNotMatch(source,/await page.waitForTimeout\(250\);\s*const (first|last)=await story/);
+ assert.match(source,/check==='storyProgress'\?sceneDiagnostics.stories.filter/);
+});

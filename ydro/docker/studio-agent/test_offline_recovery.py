@@ -86,6 +86,8 @@ class OfflineRecoveryTests(unittest.TestCase):
             contacts='<section id="contacts" data-tn-section="contacts"><h2>Contact</h2></section>'
             files={"src/App.vue":("<template>"+home+contacts+"</template>").encode(),"src/style.css":b"body{color:red}","tracknode-agent.json":b'{"engine":"openhands-sdk","profile":"cinema"}',"public/photo.webp":b"unchanged"}
             compiled=apply_hero_film(files)
+            compiled["src/components/SceneCarousel.vue"]=b"old trusted carousel"
+            compiled["src/components/SceneStory.vue"]=b"old trusted story"
             with zipfile.ZipFile(source,"w") as z:
                 for name,data in compiled.items():
                     z.writestr(name,data)
@@ -95,6 +97,9 @@ class OfflineRecoveryTests(unittest.TestCase):
             self.assertIn(contacts.encode(),result["src/App.vue"])
             self.assertIn(b'href="#contacts"',result["src/App.vue"])
             self.assertEqual(result["public/photo.webp"],b"unchanged")
+            from offline_recovery import SCENE_RUNTIME_FILES
+            for name,local in SCENE_RUNTIME_FILES.items():
+                self.assertEqual(result[name],Path(__file__).with_name(local).read_bytes())
             self.assertEqual(source.read_bytes(),original)
             with self.assertRaises(FileExistsError):
                 refresh_hero(source,output,"cinema")

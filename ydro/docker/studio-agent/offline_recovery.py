@@ -47,13 +47,23 @@ def refresh_runtime(source, output, profile):
     write_archive(files,output)
 
 
+SCENE_RUNTIME_FILES = {
+    'src/components/SceneCarousel.vue': 'SceneCarousel.vue',
+    'src/components/SceneStory.vue': 'SceneStory.vue',
+}
+
+
 def refresh_hero(source, output, profile):
     """Recompile only the existing film and trusted runtime, offline."""
     files=read_archive(source)
     meta=json.loads(files["tracknode-agent.json"])
     if profile!="cinema" or meta.get("profile")!=profile or not meta.get("hero_film"):
         raise ValueError("Hero recovery expects an existing cinema film export.")
-    write_archive(apply_hero_film(files),output)
+    result=apply_hero_film(files)
+    for name, local in SCENE_RUNTIME_FILES.items():
+        if name in result:
+            result[name]=Path(__file__).with_name(local).read_bytes()
+    write_archive(result,output)
 
 
 def write_archive(files,output):
