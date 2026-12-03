@@ -202,6 +202,13 @@ export function needsTransformPin(overflowModes) {
   return overflowModes.some(mode=>/^(auto|scroll|hidden|overlay)$/.test(mode))
 }
 
+// Screen occupancy, not a nominal dolly factor, defines the editorial shot.
+export function productShotCoverage(progress){
+  const p=clamp(finite(progress,0),0,1)
+  const shots=[.60,.67,.83,.68,.60]
+  const i=Math.min(3,Math.floor(p*4)),t=p*4-i,e=t*t*(3-2*t)
+  return shots[i]+(shots[i+1]-shots[i])*e
+}
 /** Camera distance is planned once per viewport, never fitted afresh on scroll. */
 export function stableFilmCameraTrack(corners,yaw,pitch,start,turn,aspect,fov=38,direction='legacy'){
   const radians=Math.PI/180
@@ -209,7 +216,7 @@ export function stableFilmCameraTrack(corners,yaw,pitch,start,turn,aspect,fov=38
   // CinemaModel applies filmCameraPose to every stable-camera frame, including
   // legacy exports. Fit against the same pose and dolly multiplier so the
   // runtime cannot zoom the model below the promised coverage after fitting.
-  const count=Math.max(121,Math.ceil(Math.abs(turn))+1)
+  const count=Math.max(direction==='compact-product'?361:121,Math.ceil(Math.abs(turn))+1)
   const samples=Array.from({length:count},(_,i)=>{
     const pose=filmCameraPose(i/(count-1),direction)
     const distanceScale=pose.distance
@@ -230,6 +237,22 @@ export function stableFilmCameraTrack(corners,yaw,pitch,start,turn,aspect,fov=38
     const x=sample.points.map(p=>p[0]/((effectiveDistance-p[2])*th))
     const y=sample.points.map(p=>p[1]/((effectiveDistance-p[2])*tv))
     return Math.max(Math.max(...x)-Math.min(...x),Math.max(...y)-Math.min(...y))/2
+  }
+  if(direction==='compact-product'){
+    // Fit the projected bounding-box extent directly. Runtime recenters that
+    // same box, so an off-axis bounding box need not waste screen space.
+    const distances=samples.map((sample,i)=>{
+      const target=productShotCoverage(i/(samples.length-1))
+      let lo=Math.max(.15,...sample.points.map(p=>p[2]+.15))/sample.distanceScale
+      let hi=Math.max(sample.fit*2,lo*2)
+      while(coverage(sample,hi)>target&&hi<1e6)hi*=2
+      for(let k=0;k<32;k++){
+        const mid=(lo+hi)/2
+        if(coverage(sample,mid)>target)lo=mid;else hi=mid
+      }
+      return hi
+    })
+    return {distances,mode:'track',shotCoverage:true,minCoverage:Math.min(...samples.map((s,i)=>coverage(s,distances[i])))}
   }
   const peak=Math.max(...samples.map(s=>s.fit))*1.005
   // Prefer one constant distance. For unusually narrow silhouettes, retain

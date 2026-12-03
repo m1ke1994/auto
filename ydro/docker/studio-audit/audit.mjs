@@ -262,7 +262,7 @@ try {
           });
           const motion=host.dataset.tnModelMotionPose?.split(',').map(Number);
           const tilt=host.dataset.tnModelTilt?.split(',').map(Number)||null;
-          return {captions,motion,tilt,experiencePhase:root.dataset.tnExperiencePhase??null,yaw:Number(host.dataset.tnRelativeYaw),objectYaw:Number(host.dataset.tnObjectYaw)*180/Math.PI,reveal:Number(root.dataset.tnFilmReveal),progress:Number(host.dataset.tnCameraProgress),framed,coverage:Number(host.dataset.tnModelCoverage),clipped:host.dataset.tnModelClipped==='true',compositionShift:host.dataset.tnModelCompositionShift||'',width:r.width,height:r.height,textVisible,textBottom:hr.bottom,modelTop:r.top,viewportWidth:innerWidth,viewportHeight:innerHeight,
+          return {captions,motion,tilt,shotCoverage:host.dataset.tnModelShotCoverage==='1',experiencePhase:root.dataset.tnExperiencePhase??null,yaw:Number(host.dataset.tnRelativeYaw),objectYaw:Number(host.dataset.tnObjectYaw)*180/Math.PI,reveal:Number(root.dataset.tnFilmReveal),progress:Number(host.dataset.tnCameraProgress),framed,coverage:Number(host.dataset.tnModelCoverage),clipped:host.dataset.tnModelClipped==='true',compositionShift:host.dataset.tnModelCompositionShift||'',width:r.width,height:r.height,textVisible,textBottom:hr.bottom,modelTop:r.top,viewportWidth:innerWidth,viewportHeight:innerHeight,
             cameraMode:host.dataset.tnModelCameraMode,cameraDistance:Number(host.dataset.tnModelCameraDistance||0),scrollBehavior:getComputedStyle(document.documentElement).scrollBehavior,targetProgress:Number(host.dataset.tnModelTargetProgress??host.dataset.tnCameraProgress),frameElapsed:Number(host.dataset.tnModelFrameElapsed||0),pinMode:root.dataset.tnFilmPin,screenPosition:getComputedStyle(root.querySelector('.tn-film-screen')||root).position,bufferResizes:Number(host.dataset.tnModelBufferResizes||0),bufferWidth:host.querySelector('canvas')?.width,bufferHeight:host.querySelector('canvas')?.height,frames:Number(host.dataset.tnFrames||0),trackHeight:root.getBoundingClientRect().height,screenTop:screen?.top,screenHeight:screen?.height,screenWidth:screen?.width,direction:host.dataset.tnFilmDirection,speed:root.dataset.tnFilmSpeed,turn:Number(host.dataset.tnFilmEffectiveTurn??root.dataset.tnFilmTurn??180),title:Number(root.dataset.tnFilmTitle),description:Number(root.dataset.tnFilmDescription),actions:Number(root.dataset.tnFilmActions),actualTitle:opacity(h),actualDescription:opacity(descriptionEl),actualActions:opacity(actionsEl),canvasHeight:canvas?.height,canvasWidth:canvas?.width,canvasLeft:canvas?.left,canvasTop:canvas?.top,contentWidth,centerX,centerY,overlayAbove,backgroundLayer,layerLeft:lr?.left,layerTop:lr?.top,layerWidth:lr?.width,layerHeight:lr?.height};
         });
         filmSamples.push({...sample,fraction});
@@ -619,7 +619,8 @@ try {
             new Set(visible.map(c=>c&&[Math.round(c.left+c.right),Math.round(c.top)].join(','))).size>=4&&
             reverse.captions?.every((c,i)=>Math.abs(c.opacity-quarter.captions[i].opacity)<=.05)===true;
           const changes=(start,end)=>new Set(beats.map(s=>s.motion?.slice(start,end).join(','))).size>=3;
-          checks.heroCameraAndLight=beats.every(s=>s.motion?.length===11&&s.motion.every(Number.isFinite))&&
+          const shotContrast=!first.shotCoverage||(middle.coverage-first.coverage>=.17&&middle.coverage-last.coverage>=.17);
+          checks.heroCameraAndLight=shotContrast&&beats.every(s=>s.motion?.length===11&&s.motion.every(Number.isFinite))&&
             changes(0,3)&&changes(8,11)&&(!productFilm||first.direction==='universal'||quarter.centerX-filmSamples[6].centerX>.1);
         }
         if(!checks.heroFilm||!checks.heroFullTurn){

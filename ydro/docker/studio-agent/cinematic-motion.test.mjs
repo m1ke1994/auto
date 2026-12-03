@@ -5,7 +5,7 @@ import {
   heroFilmProgress, pinnedFilmFrame, centeredViewOffset, smoothScrollProgress,
   scrollFrameElapsed, modelPixelRatio, needsTransformPin, stableFilmCameraTrack,
   filmCameraDistance, filmCameraPose, filmCaptionOpacity, resolvedFilmDirection,
-  clampFilmCompositionShift, filmPointerTarget, easeFilmPointer, filmPointerOrbit, filmAtmosphere, filmObjectPoint,
+  clampFilmCompositionShift, filmPointerTarget, easeFilmPointer, filmPointerOrbit, filmAtmosphere, filmObjectPoint, productShotCoverage,
 } from './cinematic-motion.js'
 
 test('all presets are bounded, deterministic and genuinely distinct',()=>{
@@ -350,5 +350,27 @@ test('atmosphere distinguishes buildings, vehicles and compact products',()=>{
    const a=filmAtmosphere(i/100,n)
    for(const k of ['beam','horizon','halo','glow','word','fade'])assert.ok(a[k]>=0&&a[k]<=1)
    assert.ok(a.sweepX>=18&&a.sweepX<=82)
+ }
+})
+
+test('product film actually changes projected size between wide and detail shots',()=>{
+ const dimsList=[[.33,1,.62],[1,.38,.45],[1,1,.18],[.18,.8,1],[.36,1,.36]]
+ const rad=Math.PI/180,tv=Math.tan(38*rad/2)
+ for(const dims of dimsList)for(const aspect of [.45,.75,1.6,2])for(const opening of [0,45,135,225]){
+   const corners=[-1,1].flatMap(x=>[-1,1].flatMap(y=>[-1,1].map(z=>[x*dims[0],y*dims[1],z*dims[2]])))
+   const track=stableFilmCameraTrack(corners,opening,14,0,150,aspect,38,'compact-product')
+   assert.equal(track.shotCoverage,true)
+   const sizes=[0,.25,.5,.75,1].map(p=>{
+     const pose=filmCameraPose(p,'compact-product'),d=filmCameraDistance(track,p)*pose.distance
+     const cy=Math.cos((opening+pose.yaw)*rad),sy=Math.sin((opening+pose.yaw)*rad)
+     const cp=Math.cos((14+pose.pitch)*rad),sp=Math.sin((14+pose.pitch)*rad)
+     const points=corners.map(v=>{const [x,y,z]=filmObjectPoint(v,150*p,pose);return [x*cy-z*sy,-x*sy*sp+y*cp-z*cy*sp,x*sy*cp+y*sp+z*cy*cp]})
+     const xs=points.map(v=>v[0]/((d-v[2])*tv*aspect)),ys=points.map(v=>v[1]/((d-v[2])*tv))
+     const extent=Math.max(Math.max(...xs)-Math.min(...xs),Math.max(...ys)-Math.min(...ys))/2
+     assert.ok(Math.abs(extent-productShotCoverage(p))<.003)
+     return extent
+   })
+   assert.ok(sizes[2]/sizes[0]>1.35)
+   assert.ok(Math.abs(sizes[4]-sizes[0])<.003)
  }
 })

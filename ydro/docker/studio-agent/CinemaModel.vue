@@ -312,6 +312,7 @@ function renderFrame(timestamp) {
     if(!cameraTrack)cameraTrack=stableFilmCameraTrack(corners.map(c=>c.toArray()),shots[0].yaw,shots[0].pitch,shots[0].modelYaw,filmTurn,camera.aspect,camera.fov,filmDirection)
     distance=filmCameraDistance(cameraTrack,current)*(fullFilm?filmPose.distance:1)
     host.value.dataset.tnModelCameraMode=cameraTrack.mode
+    if(cameraTrack.shotCoverage)host.value.dataset.tnModelShotCoverage='1'
     host.value.dataset.tnModelCameraDistance=distance.toFixed(5)
     if(pointerCurrent.some(Boolean)){
       const [dyaw,dpitch]=filmPointerOrbit(posedCorners.map(c=>c.toArray()),yaw,pitch,distance,camera.aspect,camera.fov,...pointerCurrent,filmDirection)
@@ -457,6 +458,7 @@ onMounted(async()=>{
       filmDirection=resolvedFilmDirection(filmRoot.dataset.tnFilmDirection,modelSize.toArray())
       if(filmDirection==='universal')filmTurn=0
       host.value.dataset.tnFilmDirection=filmDirection
+      if(filmDirection==='compact-product'&&modelSize.y>Math.max(modelSize.x,modelSize.z)*1.15)filmData('tnProductPortrait','1')
       host.value.dataset.tnDirectorRuntime='1'
       host.value.dataset.tnFilmEffectiveTurn=String(filmTurn)
     }

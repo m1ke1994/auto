@@ -600,6 +600,16 @@ FILM_CSS="""
     background:linear-gradient(180deg,rgb(0 0 0 / .42),transparent 40%,transparent 82%,rgb(0 0 0 / .20));
   }
 }
+/* Portrait product: keep editorial copy outside the center of the object.
+   Mobile and wider objects retain the original audited layout. */
+@media(min-width:1200px) and (min-aspect-ratio:3/2) and (prefers-reduced-motion:no-preference) {
+  #home[data-tn-film-experience="1"][data-tn-product-portrait="1"]:not([data-tn-film-fallback]) .hero-content {
+    inset:calc(var(--header-h,64px) + 32px) auto auto 5% !important;
+    width:24% !important;max-width:24% !important;margin:0 !important;text-align:left !important;
+  }
+  #home[data-tn-film-experience="1"][data-tn-product-portrait="1"]:not([data-tn-film-fallback]) .hero-content h1 {font-size:clamp(1.7rem,3.8vw,4rem) !important;}
+  #home[data-tn-film-experience="1"][data-tn-product-portrait="1"]:not([data-tn-film-fallback]) .hero-actions {justify-content:flex-start !important;}
+}
 /* TN_FILM_V2_END */
 """
 
