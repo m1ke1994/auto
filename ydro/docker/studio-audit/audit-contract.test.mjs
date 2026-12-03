@@ -102,3 +102,11 @@ test('editorial film audits visible copy and captions against projected model ge
  assert.match(source,/bounds\[0\]>=zone\[0\]-.005/);
  assert.match(source,/coverageOf\(middle\)-coverageOf\(first\)>=.17/);
 });
+
+test('editorial failures report the exact overlap and projected bounds',async()=>{
+ const source=await readFile(new URL('./audit.mjs',import.meta.url),'utf8');
+ for(const reason of ['model-outside-zone','invalid-scale','copy-model-overlap','caption-model-overlap','caption-copy-overlap'])assert.ok(source.includes(reason));
+ assert.match(source,/const editorialOk=editorialIssues.length===0/);
+ assert.match(source,/EDITORIAL_DIAGNOSTICS:/);
+ assert.match(source,/model:s.editorialModelBox,copy:s.editorialLiveCopy/);
+});

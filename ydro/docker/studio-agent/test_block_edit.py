@@ -313,6 +313,10 @@ class BlockEditTests(unittest.TestCase):
         app=out["src/App.vue"]
         self.assertEqual(app.count(b'data-tn-film-editorial="1"'),1)
         self.assertIn(b'data-tn-film-index="05" data-tn-film-total="05"',app)
+        self.assertIn(b'grid-template-rows:minmax(0,1fr) auto auto max(16px,3%)',out["src/style.css"])
+        self.assertIn(b'grid-row:2 !important',out["src/style.css"])
+        self.assertIn(b'grid-row:3 !important',out["src/style.css"])
+        self.assertIn(b'row-gap:12px !important',out["src/style.css"])
         self.assertIn(b'<h1>AUREL</h1>',app)
         self.assertIn(b'<a href="#about">Read more</a>',app)
         self.assertIn(self.about.encode(),app)

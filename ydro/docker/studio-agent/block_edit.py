@@ -620,6 +620,15 @@ FILM_CSS="""
   #home[data-tn-hero-film][data-tn-film-version="2"][data-tn-film-editorial="1"]:not([data-tn-film-fallback]) .tn-film-captions:has([data-tn-film-caption="intro"]) {inset:auto auto 6% 5% !important;width:27% !important;max-width:27% !important;}
   #home[data-tn-hero-film][data-tn-film-version="2"][data-tn-film-editorial="1"]:not([data-tn-film-fallback]) > .tn-film-screen::after {background:linear-gradient(90deg,rgba(0,0,0,.42),transparent 47%,transparent) !important;}
 }
+/* Stacked editorial: actual content height, not two unrelated bottom offsets.
+   The absolute stage still fills the screen; the normal-flow rows reserve space
+   for the tallest caption and full copy, even while their opacity is zero. */
+@media (width < 1024px) and (prefers-reduced-motion:no-preference), (aspect-ratio < 5/4) and (prefers-reduced-motion:no-preference) {
+  #home[data-tn-hero-film][data-tn-film-version="2"][data-tn-film-editorial="1"]:not([data-tn-film-fallback]) > .tn-film-screen {display:grid !important;grid-template-columns:5% minmax(0,1fr) 5% !important;grid-template-rows:minmax(0,1fr) auto auto max(16px,3%) !important;row-gap:12px !important;box-sizing:border-box !important;}
+  #home[data-tn-hero-film][data-tn-film-version="2"][data-tn-film-editorial="1"]:not([data-tn-film-fallback]) .hero-content {position:relative !important;inset:auto !important;grid-column:2 !important;grid-row:2 !important;width:100% !important;height:auto !important;min-height:0 !important;max-height:none !important;align-self:end !important;}
+  #home[data-tn-hero-film][data-tn-film-version="2"][data-tn-film-editorial="1"]:not([data-tn-film-fallback]) .tn-film-captions:has([data-tn-film-caption="intro"]) {position:relative !important;inset:auto !important;grid-column:2 !important;grid-row:3 !important;width:100% !important;min-width:0 !important;height:auto !important;align-self:end !important;}
+  #home[data-tn-hero-film][data-tn-film-version="2"][data-tn-film-editorial="1"]:not([data-tn-film-fallback]) .hero-actions {margin-top:10px !important;}
+}
 /* TN_FILM_V2_END */
 """
 

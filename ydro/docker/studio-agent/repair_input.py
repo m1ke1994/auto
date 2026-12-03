@@ -258,14 +258,21 @@ def technical_notes(path):
         if not isinstance(overflow,(int,float)):
             overflow=actual.get("overflow") if isinstance(actual.get("overflow"),(int,float)) else None
         scalar_keys=("fraction","progress","targetProgress","objectYaw","turn","direction","coverage","clipped","framed","compositionShift",
-                     "screenTop","screenHeight","viewportHeight","screenWidth","viewportWidth","cameraMode","cameraDistance",
+                     "screenTop","screenHeight","viewportHeight","screenWidth","viewportWidth","cameraMode","cameraDistance","editorialScale","editorialOk",
                      "pinMode","screenPosition","bufferResizes","bufferWidth","bufferHeight","canvasHeight","canvasWidth")
         film_samples=[]
         raw_samples=d.get("filmSamples")
         if isinstance(raw_samples,list):
             for sample in raw_samples[:10]:
                 if isinstance(sample,dict):
-                    film_samples.append({key:sample[key] for key in scalar_keys if key in sample and isinstance(sample[key],(str,int,float,bool,type(None)))})
+                    entry={key:sample[key] for key in scalar_keys if key in sample and isinstance(sample[key],(str,int,float,bool,type(None)))}
+                    if sample.get("editorialOk") is False:
+                        entry["editorialIssues"]=[v[:80] for v in sample.get("editorialIssues",[])[:5] if isinstance(v,str)]
+                        entry["editorialZone"]=[v for v in sample.get("editorialZone",[])[:4] if type(v) in (int,float)]
+                        box=sample.get("editorialModelBox")
+                        if isinstance(box,dict):
+                            entry["editorialModelBox"]={k:box[k] for k in ("left","top","right","bottom") if type(box.get(k)) in (int,float)}
+                    film_samples.append(entry)
         def compact_record(value,keys):
             if not isinstance(value,dict):
                 return None
