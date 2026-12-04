@@ -46,7 +46,7 @@ class TailwindRuntimeTests(unittest.TestCase):
     def test_legacy_is_not_silently_migrated(self):
         with tempfile.TemporaryDirectory() as d:
             store=fixture()
-            store.set_plan("Legacy visual design preserved with no Tailwind utility injection.")
+            store.set_plan("Legacy visual design preserved with no Tailwind utility injection; retain the existing custom CSS and cinematic presentation unchanged.")
             path=Path(d)/"old.zip"
             store.export(path,"fixture")
             with ZipFile(path) as z:
