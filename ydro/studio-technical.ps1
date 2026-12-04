@@ -45,6 +45,7 @@ $repairProbeRequired=$false
 $focusHero=$false
 $heroChecks=@('heroCTA','heroLayout','heroCaptions','heroFraming')
 for ($attempt=0; $attempt -le $MaxTechnicalRepairs; $attempt++) {
+    $attemptClock=[Diagnostics.Stopwatch]::StartNew()
     $archive=Join-Path $run "tracknode-agent-site.zip"
     $failure=Join-Path $run "technical-failure.json"
     $sourceFailure=Join-Path $run "source-failure.json"
@@ -233,6 +234,7 @@ for ($attempt=0; $attempt -le $MaxTechnicalRepairs; $attempt++) {
                 }
             }
             if ($auditExit -eq 0 -and $audit.passed -eq $true -and $audit.diagnosticOnly -ne $true -and $audit.screenshotsComplete -eq $true) {
+                Write-Host ("STUDIO_TIMING: technical-pass; attempt="+$attempt+"; seconds="+[Math]::Round($attemptClock.Elapsed.TotalSeconds,1))
                 Write-Host "QUALITY_CHECKS_PASSED: $report"
                 if ($attempt -gt 0) { Write-Host "TECHNICAL_REPAIR_ACCEPTED: $run" }
                 return $run
@@ -275,6 +277,7 @@ for ($attempt=0; $attempt -le $MaxTechnicalRepairs; $attempt++) {
             }
         }
     }
+    Write-Host ("STUDIO_TIMING: technical-failed; attempt="+$attempt+"; seconds="+[Math]::Round($attemptClock.Elapsed.TotalSeconds,1))
     [IO.File]::WriteAllText($failure,($diagnostic | ConvertTo-Json -Depth 40 -Compress),[Text.UTF8Encoding]::new($false))
     $repairProbeRequired=$true
     $focusHero=$false
@@ -323,8 +326,10 @@ for ($attempt=0; $attempt -le $MaxTechnicalRepairs; $attempt++) {
     Write-Host "STUDIO_REPAIR_POLICY: targeted source correction; no full regeneration"
     Write-Host "TECHNICAL_REPAIR_ATTEMPT: $($attempt+1)/$MaxTechnicalRepairs; stage=$($diagnostic.stage)"
     Write-Host "TECHNICAL_REPAIR_OUTPUT: $next"
+    $repairClock=[Diagnostics.Stopwatch]::StartNew()
     & docker @compose run --rm --no-deps -v "$($archive):/repair-source.zip:ro" -v "$($failure):/repair-review.json:ro" -v "$($next):/output" openhands --technical-repair --profile $Profile --asset-style $AssetStyle --prompt-b64 $prompt64 | Out-Host
     $repairExit=$LASTEXITCODE
+    Write-Host ("STUDIO_TIMING: paid-repair; attempt="+($attempt+1)+"; seconds="+[Math]::Round($repairClock.Elapsed.TotalSeconds,1))
     if ($repairExit -ne 0) {
         if ($repairExit -ne 42 -or !(Test-Path -LiteralPath (Join-Path $next 'source-checkpoint.zip')) -or !(Test-Path -LiteralPath (Join-Path $next 'source-failure.json'))) {
             throw "Technical repair failed ($repairExit); all previous attempts and new checkpoint preserved: $next"

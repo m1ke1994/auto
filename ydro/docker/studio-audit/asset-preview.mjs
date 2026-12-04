@@ -1,5 +1,6 @@
 // Offline trusted candidate preview. Record actionable diagnostics, not just Error.
 import {chromium} from 'playwright';
+import {selectAssetAngle} from './asset-preview-angle.mjs';
 import {readFile,writeFile,realpath,unlink} from 'node:fs/promises';
 import {resolve,extname,sep} from 'node:path';
 const root=await realpath('/site'),origin='http://studio.invalid';
@@ -37,10 +38,9 @@ try{
   page.on('requestfailed',r=>report.requestFailures.push({path:short(r.url().split('?')[0]),reason:short(r.failure()?.errorText)}));
   for(const yaw of [45,135,225]){
     stage='navigate-'+yaw;
-    await page.goto(origin+'/?yaw='+yaw,{waitUntil:'load',timeout:20000});
     stage='model-ready-'+yaw;
-    await page.waitForFunction(()=>{const n=document.querySelector('[data-tn-model]');return n&&(n.dataset.tnModelState==='fallback'||(n.dataset.tnModelState==='ready'&&Number(n.dataset.tnFrames)>0));},{},{timeout:30000});
-    await page.waitForTimeout(500);
+    const {reused}=await selectAssetAngle(page,origin,yaw,yaw===45);
+    console.log('ASSET_VIEW_MODE: '+yaw+'; '+(reused?'reused-loaded-model':'page-load'));
     const state=await page.locator('[data-tn-model]').evaluate(n=>({state:n.dataset.tnModelState,failure:n.dataset.tnModelFailure||null,frames:Number(n.dataset.tnFrames||0),coverage:Number(n.dataset.tnModelCoverage||0),yaw:n.dataset.tnCameraYaw,pose:n.dataset.tnCameraPose,canvas:!!n.querySelector('canvas'),width:n.clientWidth,height:n.clientHeight}));
     report.views.push({yaw,...state});
     stage='screenshot-'+yaw;

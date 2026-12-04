@@ -56,6 +56,7 @@ let filmScreen, filmActions, filmCaptions=[], smoothFilm=false, transformPin=fal
 let renderWidth=0,renderHeight=0,renderRatio=0,lastRendered=null,lastFrameTime=null,resizeCount=0
 let chapter, header, cameraTrack, contactTexture
 let directorPlan=null
+let assetPreviewYaw=null
 let stableCamera=false, filmKeyBase=0, premiumRim=null, premiumRimBase=0, premiumFill=null, premiumFillBase=0
 let pointerQuery, pointerTimer=0, pointerTarget=[0,0], pointerCurrent=[0,0], lastPointer=[0,0]
 let pointerCapable=false
@@ -169,6 +170,18 @@ function resize() {
   schedule()
 }
 function schedule() { if(!disposed && renderer && !raf) raf=requestAnimationFrame(draw) }
+// Only the trusted, reduced-motion asset preview can request fixed-angle frames.
+function setAssetPreviewYaw(angle){
+  if(![45,135,225].includes(angle)||filmRoot||!motionQuery?.matches||
+     props.label!=='Asset preview'||!host.value?.closest('main[data-tn-asset-preview]')||
+     state.value!=='ready'||!renderer||!shots)return false
+  assetPreviewYaw=angle
+  shots=shots.map(shot=>({...shot,yaw:angle}))
+  lastRendered=null
+  schedule()
+  return true
+}
+defineExpose({setAssetPreviewYaw})
 function draw(timestamp) {
   raf=0
   try { renderFrame(timestamp) } catch { fail('render-frame') }
@@ -437,6 +450,7 @@ function renderFrame(timestamp) {
   host.value.dataset.tnObjectYaw=modelYaw.toFixed(4)
   host.value.dataset.tnRelativeYaw=THREE.MathUtils.radToDeg(yaw-modelYaw).toFixed(2)
   host.value.dataset.tnFrames=String(++frameCount)
+  if(assetPreviewYaw!==null)host.value.dataset.tnAssetPreviewYaw=String(assetPreviewYaw)
 }
 onMounted(async()=>{
   try{

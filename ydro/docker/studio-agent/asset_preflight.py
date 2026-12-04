@@ -137,12 +137,16 @@ def candidate_zip(folder,models,credit):
     store.set_plan("Trusted offline asset preview. Three fixed camera views for independent visual inspection.")
     path=json.dumps(credit["path"])
     store.write("src/App.vue",'''<script setup>
+import { ref, onMounted, onBeforeUnmount } from 'vue'
 import CinemaModel from './components/CinemaModel.vue'
+const preview=ref(null)
+onMounted(()=>{window.__tnAssetPreviewAngle=angle=>preview.value?.setAssetPreviewYaw(angle)===true})
+onBeforeUnmount(()=>{delete window.__tnAssetPreviewAngle})
 const yaw=Number(new URLSearchParams(location.search).get('yaw')||45)
 const shots=[{at:0,yaw,pitch:14,distance:1,target:[0,0,0]},{at:1,yaw,pitch:14,distance:1,target:[0,0,0]}]
 const path='''+path+'''
 </script>
-<template><main><CinemaModel :model-path="path" label="Asset preview" :shots="shots" :ground="false" /></main></template>
+<template><main data-tn-asset-preview><CinemaModel ref="preview" :model-path="path" label="Asset preview" :shots="shots" :ground="false" /></main></template>
 ''')
     store.write("src/style.css","*{box-sizing:border-box}html,body,#app,main{margin:0;width:100%;height:100%;overflow:hidden;background:#62666b}main{position:relative}main .tn-cinema-model{height:100%;width:100%}")
     store.export(folder/"candidate.zip","trusted-asset-preview")

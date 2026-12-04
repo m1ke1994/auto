@@ -47,3 +47,6 @@ measuring elapsed stage times, token totals, first-pass rate, repair count,
 visual quality and requested functionality. Do not claim measured speedups
 or production reliability until these runs exist. Keep VERTESSA as a visual
 reference and preserve previous accepted builds.
+
+## Runtime promotion and speed
+The staged runtime now also runs a Chromium responsive-layout regression with the exact compiler CSS before promotion. New asset preview candidates load geometry once and use a restricted fixed-angle hook; old archives retain reload compatibility. All three angles are still independently captured and validated. STUDIO_TIMING records preparing, asset selection, generation, technical audit/repair and visual-review durations. No actual generation time target is claimed without a real run.

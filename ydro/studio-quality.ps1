@@ -36,6 +36,8 @@ function Write-RunPointer([string]$Directory) {
     [IO.File]::WriteAllText($temp,[IO.Path]::GetFullPath($Directory),[Text.UTF8Encoding]::new($false))
     Move-Item -LiteralPath $temp -Destination $target -Force
 }
+$jobClock=[Diagnostics.Stopwatch]::StartNew()
+$stageClock=[Diagnostics.Stopwatch]::StartNew()
 Write-StudioProgress $ProgressFile "preparing"
 function Get-StudioContextLatestWriteTimeUtc([string]$ContextPath) {
     if (!(Test-Path -LiteralPath $ContextPath -PathType Container)) { throw "Studio image build context is missing: $ContextPath" }
@@ -85,6 +87,8 @@ $ErrorActionPreference='Continue'
 $sdkExit=$LASTEXITCODE
 $ErrorActionPreference=$previousNativePreference
 if($sdkExit -ne 0){throw "SDK check failed ($sdkExit)"}
+Write-Host ("STUDIO_TIMING: preparing; seconds="+[Math]::Round($stageClock.Elapsed.TotalSeconds,1))
+$stageClock.Restart()
 Write-StudioProgress $ProgressFile "assets"
 if ($PreflightDirectory) {
     $preflight=(Resolve-Path -LiteralPath $PreflightDirectory).Path
@@ -97,6 +101,8 @@ if ($RequireModel -and $selection.status -ne "approved") { throw "Required model
 $out = (New-Item -ItemType Directory -Path (Join-Path $PWD ("studio-agent-output/" + [guid]::NewGuid().ToString())) -Force).FullName
 Write-Host "Output: $out"
 Write-RunPointer $out
+Write-Host ("STUDIO_TIMING: assets; seconds="+[Math]::Round($stageClock.Elapsed.TotalSeconds,1))
+$stageClock.Restart()
 Write-StudioProgress $ProgressFile "generating"
 $prompt64=[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($Prompt))
 $contactArgs=@()
@@ -169,9 +175,13 @@ $recoverableCheckpoint=($generationExit -in @(1,42,124)) -and
 if ($generationExit -ne 0 -and !$recoverableCheckpoint) {
     throw "AI generation failed ($generationExit); checkpoint, if any, preserved: $out"
 }
+Write-Host ("STUDIO_TIMING: generation; seconds="+[Math]::Round($stageClock.Elapsed.TotalSeconds,1))
+$stageClock.Restart()
 $out = & (Join-Path $PSScriptRoot "studio-technical.ps1") -RunDirectory $out -Prompt $Prompt -Profile $Profile -AssetStyle $AssetStyle -MaxTechnicalRepairs $MaxTechnicalRepairs -ProgressFile $ProgressFile -ResultFile $ResultFile
 $dist=Join-Path $out "dist"
 $report=Join-Path $out "quality-report"
+Write-Host ("STUDIO_TIMING: technical; seconds="+[Math]::Round($stageClock.Elapsed.TotalSeconds,1))
+$stageClock.Restart()
 Write-StudioProgress $ProgressFile "visual-review"
 if ($AllowVisualWarnings) {
     # This branch is reachable only after studio-technical returned a passed run.
@@ -208,6 +218,8 @@ if ($AllowVisualWarnings) {
         Write-Host "Technical and AI visual reviews passed; human acceptance remains separate."
     }
 }
+Write-Host ("STUDIO_TIMING: visual-review; seconds="+[Math]::Round($stageClock.Elapsed.TotalSeconds,1))
+Write-Host ("STUDIO_TIMING: total; seconds="+[Math]::Round($jobClock.Elapsed.TotalSeconds,1))
 Write-StudioProgress $ProgressFile "finalizing"
 if ($ResultFile) {
     Write-RunPointer $out

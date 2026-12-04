@@ -58,6 +58,9 @@ try {
         $motionRoot=(Resolve-Path 'docker/studio-agent').Path
         & docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges -v "$($motionRoot):/motion:ro" --entrypoint node $stagedImages[$audit] --test /motion/cinematic-motion.test.mjs
         if ($LASTEXITCODE -ne 0) { throw 'Cinematic motion tests failed; active runtime was not changed.' }
+        Write-Host '[Runtime] Test responsive layout in Chromium before promotion'
+        & docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --memory 1g --pids-limit 128 --tmpfs '/tmp:rw,exec,size=256m,mode=1777' --shm-size 128m -v "$($motionRoot):/motion:ro" --entrypoint node $stagedImages[$audit] --test /opt/audit/layout-guard.test.mjs
+        if ($LASTEXITCODE -ne 0) { throw 'Responsive layout tests failed; active runtime was not changed.' }
         foreach($image in $stagedImages.Keys){$previousImages[$image]=Get-RuntimeImageId $image}
     }
     if ($RestartWatcher -or $RefreshRuntime) {
@@ -89,9 +92,6 @@ try {
     Invoke-StudioCompose exec -T backend python manage.py showmigrations ai_builder
     if ($Test) {
         Write-Host '[Test] Run AI builder backend tests'
-        Invoke-StudioCompose exec -T backend python manage.py test ai_builder --noinput
-    }
-    if ($Test) {
         Invoke-StudioCompose exec -T backend python manage.py test ai_builder --noinput
     }
     Invoke-StudioCompose ps
