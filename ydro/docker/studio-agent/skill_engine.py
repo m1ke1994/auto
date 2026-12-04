@@ -26,7 +26,7 @@ RULES = (
          "Keep header and nav mounted at all widths. Trusted navigation owns burger state, animation and accessibility at <=1366px; no duplicate handlers or hidden parent. Check 320px, landscape phone and tablet. Use min-width:0, minmax(0,1fr), wrapping; animate inner layers, not full-width containers.",
          ("headerNavigation", "navigationRuntime", "responsiveNavigation", "noHorizontalOverflow", "tabletFilm"), "da634ed; e569c90"),
     Rule("TN-003", "tracknode-cinematic",
-         "Do not override trusted sticky Hero, camera, caption or model runtime. Keep content height intrinsic, CTA in safe viewport zone and clickable above canvas, titles readable, model framed. Avoid competing scroll handlers; keep reduced-motion behavior.",
+         "Do not override trusted sticky Hero, camera, caption or model runtime. Keep intrinsic content height, clickable CTA above canvas, readable titles and framed model. Undercoverage in protected projection requires runtime diagnosis, not generated CSS scale. Avoid competing scroll handlers; preserve reduced motion.",
          ("heroCTA", "heroLayout", "heroCaptions", "heroFraming", "heroFilm", "heroDirectorPlan", "heroPointer", "heroPremiumShots", "heroEditorialLayout"), "ca6aa88; 9646190"),
     Rule("TN-004", "tracknode-photography",
          "Use existing credited local photos in story and every editorial carousel; no repeated outline substitutes when suitable photos exist. Use chapter.image/item.image and built-in visual renderers, consistent aspect ratios, useful alt text. Do not invent asset paths or present stock as the exact product.",

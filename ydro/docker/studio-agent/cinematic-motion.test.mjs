@@ -5,7 +5,7 @@ import {
   heroFilmProgress, pinnedFilmFrame, centeredViewOffset, smoothScrollProgress,
   scrollFrameElapsed, modelPixelRatio, needsTransformPin, stableFilmCameraTrack,
   filmCameraDistance, filmCameraPose, filmCaptionOpacity, resolvedFilmDirection,
-  clampFilmCompositionShift, filmPointerTarget, easeFilmPointer, filmPointerOrbit, filmAtmosphere, filmObjectPoint, productShotCoverage, editorialFrame, editorialProjectionShift, premiumProductFrame, staticProductZoom, directorPoints, directorFocus, directorReframe,
+  clampFilmCompositionShift, filmPointerTarget, easeFilmPointer, filmPointerOrbit, filmAtmosphere, filmObjectPoint, productShotCoverage, editorialFrame, editorialProjectionShift, premiumProductFrame, staticProductZoom, centeredFilmZoom, directorPoints, directorFocus, directorReframe,
 } from './cinematic-motion.js'
 
 test('all presets are bounded, deterministic and genuinely distinct',()=>{
@@ -515,4 +515,47 @@ test('reduced motion AMBRE NOIR opening meets ordinary framing without relaxing 
  assert.equal(staticProductZoom(NaN),1)
  assert.equal(staticProductZoom(0),1)
  assert.equal(staticProductZoom(.2),1.2)
+})
+
+
+test('noncompact centered projection corrects NORDVANT opening coverage without moving the camera',()=>{
+  assert.ok(Math.abs(.6074*centeredFilmZoom(.6074)-.64)<1e-10)
+  for(const c of [.55,.58,.6074,.62,.63,.64,.65,.66,.84,.98]){
+    const zoom=centeredFilmZoom(c)
+    assert.ok(zoom>=1&&zoom<=1.25)
+    assert.ok(c*zoom>=.62&&c*zoom<=.98)
+    if(c>=.66)assert.equal(zoom,1)
+  }
+  for(const boundary of [.62,.66]){
+    const eps=1e-6,f=x=>x*centeredFilmZoom(x)
+    assert.ok(Math.abs((f(boundary)-f(boundary-eps))/eps-(f(boundary+eps)-f(boundary))/eps)<.001)
+  }
+  assert.equal(centeredFilmZoom(0),1)
+  assert.equal(centeredFilmZoom(NaN),1)
+})
+
+test('centered optical fit covers elongated truck and building boxes across responsive viewports',()=>{
+  let lowest=1,largest=0,uncorrected=1;
+  for(const dims of [[1,.25,.18],[.18,.25,1],[1,.38,.45],[.33,1,.62],[1,1,.18],[1,.8,1]]){
+    const corners=[-1,1].flatMap(x=>[-1,1].flatMap(y=>[-1,1].map(z=>[x*dims[0],y*dims[1],z*dims[2]])))
+    for(const direction of ['large-dynamic','large-static','legacy'])for(const aspect of [320/568,390/844,844/390,768/1024,834/1112,1024/768,1180/820,1366/1024,1440/900])for(const opening of [45,135,225]) {
+      const turn=direction==='large-static'?0:180;
+      const track=stableFilmCameraTrack(corners,opening,14,0,turn,aspect,38,direction);
+      const r=Math.PI/180,tv=Math.tan(38*r/2),th=tv*aspect;
+      for(let i=0;i<=240;i++){
+        const p=i/240,pose=filmCameraPose(p,direction),d=filmCameraDistance(track,p)*pose.distance;
+        const cy=Math.cos((opening+pose.yaw)*r),sy=Math.sin((opening+pose.yaw)*r),cp=Math.cos((14+pose.pitch)*r),sp=Math.sin((14+pose.pitch)*r);
+        const points=corners.map(c=>{const [rx,y,rz]=filmObjectPoint(c,turn*p,turn===0?{}:pose);return [rx*cy-rz*sy,-rx*sy*sp+y*cp-rz*cy*sp,rx*sy*cp+y*sp+rz*cy*cp]});
+        assert.ok(points.every(v=>d-v[2]>.01));
+        const xs=points.map(v=>v[0]/((d-v[2])*th)),ys=points.map(v=>v[1]/((d-v[2])*tv));
+        const coverage=Math.max(Math.max(...xs)-Math.min(...xs),Math.max(...ys)-Math.min(...ys))/2;
+        uncorrected=Math.min(uncorrected,coverage)
+        const corrected=coverage*centeredFilmZoom(coverage);
+        lowest=Math.min(lowest,corrected);largest=Math.max(largest,corrected);
+      }
+    }
+  }
+  assert.ok(uncorrected<.62,'fixture must reproduce the old regression');
+  assert.ok(lowest>=.62,'minimum coverage '+lowest);
+  assert.ok(largest<=.86,'maximum coverage '+largest);
 })

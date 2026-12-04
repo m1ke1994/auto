@@ -330,6 +330,16 @@ export function productShotCoverage(progress){
 export function staticProductZoom(coverage){
   return Number.isFinite(coverage)&&coverage>0&&coverage<.64?Math.min(1.2,.64/coverage):1
 }
+// The noncompact centered film's actual projected extent may be below the
+// audit's .62 floor even when the safe distance track is valid. Correct only
+// the optical projection, not the model geometry, scroll track or camera path.
+// The quadratic shoulder is C1-continuous at .62 and .66, so the correction
+// releases without a visible step. Recentring occurs after the correction.
+export function centeredFilmZoom(coverage){
+  if(!Number.isFinite(coverage)||coverage<=0||coverage>=.66)return 1
+  const target=coverage<=.62?.64:.64+(coverage-.62)**2/.08
+  return Math.min(1.25,target/coverage)
+}
 /** Camera distance is planned once per viewport, never fitted afresh on scroll. */
 export function stableFilmCameraTrack(corners,yaw,pitch,start,turn,aspect,fov=38,direction='legacy'){
   const radians=Math.PI/180
