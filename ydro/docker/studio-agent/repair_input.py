@@ -304,7 +304,10 @@ def hero_repair_targets(device, failed):
                 if not isinstance(sample,dict) or sample.get("ok") is not False: continue
                 samples.append({"viewport":record(sample.get("viewport"),("width","height")),
                     "error":str(sample.get("error",""))[:240],
-                    **{k:record(sample.get(k),("runtime","toggleCount","toggleVisible","toggleHit","icon","expanded","controls","hidden","inert","navVisible","links","visibleLinks","firstHit","panelInside","overflow","nav")) for k in ("initial","opened","closed","animation")}})
+                    "failedConditions":[str(x)[:48] for x in rows(sample.get("failedConditions"),10)],
+                    "settleTimeouts":[record(x,("expected","error")) for x in rows(sample.get("settleTimeouts"),3) if isinstance(x,dict)],
+                    "invisibleLinks":[record(x,("index","href","visible","opacity","visibility","display")) for x in rows((sample.get("opened") or {}).get("linkStates") if isinstance(sample.get("opened"),dict) else [],12) if isinstance(x,dict) and x.get("visible") is False],
+                    **{k:record(sample.get(k),("runtime","toggleCount","toggleVisible","toggleHit","icon","expanded","controls","hidden","inert","navVisible","navOpacity","links","visibleLinks","firstHit","panelInside","overflow","nav")) for k in ("initial","opened","closed","animation")}})
             result["responsiveNavigation"]={"selector":"header[data-tn-header]","samples":samples}
     if "photographicCoverage" in failed:
         coverage=device.get("photoCoverage")

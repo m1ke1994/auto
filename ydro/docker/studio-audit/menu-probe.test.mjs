@@ -50,6 +50,12 @@ for(const reducedMotion of ['no-preference','reduce']){
    assert.equal(result.ok,true,JSON.stringify(result));
    assert.equal(await page.locator('button').getAttribute('aria-expanded'),'false');
    if(reducedMotion==='no-preference'){
+    // Regression: a 350ms sample sees only a partial list. A true
+    // state-based wait must accept the completed, slower transition.
+    await page.addStyleTag({content:'nav{transition-duration:700ms,0s!important;transition-delay:0s,700ms}header[data-open="true"] nav{transition-delay:0s!important}nav a{transition-duration:650ms!important}nav a:nth-child(2){transition-delay:180ms!important}'});
+    const slow=await probeResponsiveMenu(page);
+    assert.equal(slow.ok,true,JSON.stringify(slow));
+    assert.deepEqual(slow.settleTimeouts,[]);
     await page.addStyleTag({content:'nav,nav a{transition:none!important}'});
     assert.equal((await probeResponsiveMenu(page)).ok,false);
    }
