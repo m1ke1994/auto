@@ -22,9 +22,30 @@ export function inspectSection(e,id) {
   const cardTexts=[...new Set(cards.map(x=>text(x).replace(/\s+/g,' ')))];
   const cta=[...e.querySelectorAll('a[href="#contacts"],a[href="#services"]')].some(x=>visible(x)&&text(x).length>=2);
   const rect=e.getBoundingClientRect();
+  const contentNodes=[...e.querySelectorAll('h1,h2,h3,h4,p,li,a,button,[data-tn-service],img,canvas,svg')];
+  const hiddenContent=contentNodes.filter(node=>{
+    const textValue=(node.innerText||node.getAttribute?.('alt')||'').trim();
+    // Inactive carousel slides and story chapters are intentionally hidden;
+    // they are audited by their own interaction probes below.
+    const deferred=node.closest('[data-tn-slide],[data-tn-story-chapter],[aria-hidden="true"]');
+    return textValue.length>=3&&!deferred&&!visible(node);
+  }).slice(0,12).map(node=>({tag:node.tagName.toLowerCase(),text:(node.innerText||node.getAttribute?.('alt')||'').trim().slice(0,120),className:typeof node.className==='string'?node.className.slice(0,120):''}));
+  const images=[...e.querySelectorAll('img')];
+  const brokenImages=images.filter(image=>image.complete&&!image.naturalWidth).map(image=>image.currentSrc||image.src||'').slice(0,12);
+  const visibleNodes=contentNodes.filter(visible);
+  const visibleMedia=visibleNodes.filter(node=>['IMG','CANVAS','SVG'].includes(node.tagName)).length;
+  const emptySpace=rect.height>=innerHeight*.85&&text(e).length<45&&visibleMedia===0&&visibleNodes.length<=2;
+  const visualQuality={
+    hiddenContent,
+    brokenImages,
+    visibleNodes:visibleNodes.length,
+    visibleMedia,
+    emptySpace,
+    ok:hiddenContent.length===0&&brokenImages.length===0&&!emptySpace
+  };
   return {id,exists:true,visible:visible(e),heading:!!heading,textLength:text(e).length,
     reachable:rect.bottom>0&&rect.top<innerHeight,
-    distinctCards:cardTexts.length,cardTexts,cta,heroModel:!!e.querySelector('[data-tn-model]')};
+    distinctCards:cardTexts.length,cardTexts,cta,heroModel:!!e.querySelector('[data-tn-model]'),visualQuality};
 }
 
 export function distinctOfferingCount(rows) {

@@ -8,6 +8,7 @@
   "noMissingAssets",
   "noExternalRequests",
   "completeSections",
+  "visualQuality",
   "headerNavigation",
   "navigationRuntime",
   "heroCTA",

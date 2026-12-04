@@ -60,3 +60,7 @@
 !TnContainer.vue
 !TnGrid.vue
 !TnDisclosure.vue
+!autonomous_repair.py
+!test_autonomous_repair.py
+!motion_failsafe.js
+!test_motion_runtime.py

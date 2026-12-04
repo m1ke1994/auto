@@ -39,6 +39,18 @@ test('scroll motion audit samples animated child layers and semantic reveal node
   assert.match(source,/technical repair/);
 });
 
+test('visual quality gate rejects hidden content, broken images and empty viewport sections',async()=>{
+ const source=await readFile(new URL('./audit.mjs',import.meta.url),'utf8');
+ const cards=await readFile(new URL('./service-cards.mjs',import.meta.url),'utf8');
+ assert.match(cards,/hiddenContent/);
+ assert.match(cards,/brokenImages/);
+ assert.match(cards,/emptySpace/);
+ assert.match(cards,/data-tn-slide/);
+ assert.match(cards,/data-tn-story-chapter/);
+ assert.match(source,/checks\.visualQuality=sections\.every/);
+ assert.match(source,/check==='visualQuality'\?sections\.filter/);
+});
+
 test('service cards can live in a separate collection or catalog without weakening the threshold', async()=>{
   const section=(id,hasCards,marker=id)=>({id,getAttribute:()=>marker,querySelector:()=>hasCards?{}:null});
   assert.deepEqual(offeringSectionIds([section('services',false),section('collection',true),section('catalog',true),section('collection',true),section('bad id',true),section('wrong',true,'other')]),['collection','catalog']);
