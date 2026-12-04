@@ -21,3 +21,14 @@ for (const initial of ['true', 'false']) {
     } finally { await browser.close(); }
   });
 }
+
+
+test('responsive probe rejects a static ordinary navigation on mobile',async()=>{
+ const browser=await chromium.launch();
+ try{
+  const page=await browser.newPage({viewport:{width:390,height:844}});
+  await page.setContent('<header data-tn-header><nav><a href="#home">Home</a></nav></header>');
+  const {probeResponsiveMenu}=await import('./menu-probe.mjs');
+  assert.equal((await probeResponsiveMenu(page)).ok,false);
+ }finally{await browser.close();}
+});

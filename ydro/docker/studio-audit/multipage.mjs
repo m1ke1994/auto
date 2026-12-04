@@ -1,4 +1,5 @@
 // Multipage browser gate. No external navigation or form submission.
+import {probeResponsiveMenu,probeResponsiveMenuSizes} from './menu-probe.mjs';
 export const VERSION=1;
 const slugPattern=/^[a-z][a-z0-9-]{0,31}$/;
 export function validatePageContract(raw){
@@ -25,7 +26,7 @@ export function localLink(raw,base,root){
   return {file,fragment,raw};
 }
 
-export async function auditPages({page,root,pages,device,capture,errors,missing,blocked,contactContract}){
+export async function auditPages({page,root,pages,device,capture,errors,missing,blocked,contactContract,animatedNavigation=false}){
   const details=[], linkGraph=new Map(), identifiers=new Map(), titles=new Set();
   const urlFor=file=>new URL(file,root).href;
   const visibleNav=async(file)=>{
@@ -92,6 +93,11 @@ export async function auditPages({page,root,pages,device,capture,errors,missing,
       linkGraph.set(plan.file,refs);
       const nav=info.layoutLinks.map(x=>localLink(x,page.url(),root)).filter(Boolean);
       row.checks.navigation=pages.every(p=>p.file===plan.file||nav.some(l=>l.file===p.file));
+      if(animatedNavigation&&plan.slug!=='home'){
+        row.responsiveNavigation=device==='mobile'?[await probeResponsiveMenu(page)]:await probeResponsiveMenuSizes(page,[{width:834,height:1112},{width:1366,height:1024}]);
+        if(!row.responsiveNavigation.every(x=>x.ok))fail('responsiveNavigation',JSON.stringify(row.responsiveNavigation.filter(x=>!x.ok)).slice(0,800));
+        else row.checks.responsiveNavigation=true;
+      }
       if(plan.slug!=='home'){
         const badScroll=[];
         for(const fraction of [0,.5,1]){

@@ -438,7 +438,7 @@ export function installContacts(){
         if self.storyboard:
             trusted["STORYBOARD.json"]=json.dumps(self.storyboard,ensure_ascii=False,indent=2)
         # New exports declare the shared carousel behavior independently of profile.
-        trusted["public/tn-navigation-contract.json"]=json.dumps({"version":1,"controller":"trusted-mobile-navigation-v1"})
+        trusted["public/tn-navigation-contract.json"]=json.dumps({"version":1,"controller":"trusted-mobile-navigation-v2"})
         trusted["public/tn-carousel-contract.json"]=json.dumps({"version":2,"hiddenScrollbar":True,"wheel":True})
         if self.commercial_contract:
             trusted["public/tn-commercial-contract.json"]=json.dumps({"version":1,"sections":commercial_sections((self.storyboard or {}).get("semantic_sections"))})

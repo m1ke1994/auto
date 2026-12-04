@@ -296,6 +296,16 @@ def hero_repair_targets(device, failed):
             if details: entry["chapterDetails"]=details
             stories.append(entry)
         result["storyVisuals"]={"selector":"[data-tn-story]","stories":stories}
+    if "responsiveNavigation" in failed:
+        navigation=device.get("navigation")
+        if isinstance(navigation,dict):
+            samples=[]
+            for sample in rows(navigation.get("responsiveNavigation"),9):
+                if not isinstance(sample,dict) or sample.get("ok") is not False: continue
+                samples.append({"viewport":record(sample.get("viewport"),("width","height")),
+                    "error":str(sample.get("error",""))[:240],
+                    **{k:record(sample.get(k),("runtime","toggleCount","toggleVisible","toggleHit","icon","expanded","controls","hidden","inert","navVisible","links","visibleLinks","firstHit","panelInside","overflow","nav")) for k in ("initial","opened","closed","animation")}})
+            result["responsiveNavigation"]={"selector":"header[data-tn-header]","samples":samples}
     if "photographicCoverage" in failed:
         coverage=device.get("photoCoverage")
         if isinstance(coverage,dict):

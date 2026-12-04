@@ -4,7 +4,7 @@ from pathlib import Path
 from quality import repair_template
 IMPORT="import {installMobileNavigation} from './tn-navigation.js';"
 CALL="installMobileNavigation();"
-CONTRACT={"version":1,"controller":"trusted-mobile-navigation-v1"}
+CONTRACT={"version":1,"controller":"trusted-mobile-navigation-v2"}
 def normalize_source(source_root):
  root=Path(source_root).resolve(strict=True);runtime=Path(__file__).with_name("tn-navigation.js");target=root/"src"/"tn-navigation.js";public=root/"public"
  entries=[root/"src"/"main.js"]

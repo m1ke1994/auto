@@ -1,5 +1,5 @@
 // Test only local build artifacts. Network is disabled by Docker and requests are intercepted.
-import { probeMenu } from './menu-probe.mjs';
+import { probeMenu, probeResponsiveMenu, probeResponsiveMenuSizes } from './menu-probe.mjs';
 import { offeringSectionIds, inspectSection, distinctOfferingCount } from './service-cards.mjs';
 import { probeHeroPointer } from './hero-pointer-probe.mjs';
 import { probeFilmActions } from './hero-actions-probe.mjs';
@@ -308,9 +308,15 @@ try {
           menuInteraction.closed={allLinks:closed.allLinks,expanded:closed.expanded,toggleVisible:closed.toggleVisible};
           menuOperable=opened.allLinks&&opened.expanded==='true'&&closed.expanded==='false';navigation=opened;
         }catch(error){menuOperable=false;menuInteraction.error=String(error).slice(0,240);navigation=await navState();}
-      }else{menuOperable=navigation.allLinks&&(toggleCount===0||(toggleCount===1&&!navigation.toggleVisible));}
+      }else{menuOperable=false;}
     }
-    navigation={...navigation,menuOperable,menuInteraction};
+    const responsiveNavigation=navigationContract?.controller==='trusted-mobile-navigation-v2'?
+      (name==='mobile'?[await probeResponsiveMenu(page)]:await probeResponsiveMenuSizes(page,[
+        {width:320,height:568},{width:390,height:844},{width:844,height:390},
+        {width:768,height:1024},{width:834,height:1112},{width:1024,height:768},
+        {width:1180,height:820},{width:1366,height:1024}
+      ])):null;
+    navigation={...navigation,menuOperable,menuInteraction,responsiveNavigation};
     const heroFraming=await page.locator('#home [data-tn-model]').evaluateAll(inspectHeroFraming);
     // Target the hero's own scroll track rather than relying only on whole-page quartiles.
     const targeted=[];
@@ -715,7 +721,8 @@ try {
       if(await gallery.count()===0)sections.push({id:'gallery',exists:true,reason:'Missing trusted carousel',heading:false,textLength:0});
     }
     checks.navigationRuntime=navigationContract?.version===1;
-    checks.headerNavigation=navigation.header&&navigation.allLinks&&menuOperable;
+    checks.headerNavigation=navigation.header&&navigation.allLinks&&menuOperable&&(name!=='desktop'||!navigation.toggleVisible);
+    if(responsiveNavigation)checks.responsiveNavigation=responsiveNavigation.length>0&&responsiveNavigation.every(x=>x.ok);
     if(contactContract?.length) checks.publicContacts=await page.evaluate(entries=>['#contacts','footer[data-tn-footer]'].every(selector=>{
       const target=document.querySelector(selector);
       return entries.every(entry=>[...(target?.querySelectorAll('[data-tn-contact]')||[])].some(n=>{
@@ -877,7 +884,7 @@ try {
     if(report.pagePlan){
       stage=name+' multipage audit';
       nestedPreview=true;
-      pages=await auditPages({page,root:origin+previewPrefix,pages:report.pagePlan,device:name,capture,errors,missing,blocked,contactContract});
+      pages=await auditPages({page,root:origin+previewPrefix,pages:report.pagePlan,device:name,capture,errors,missing,blocked,contactContract,animatedNavigation:navigationContract?.controller==='trusted-mobile-navigation-v2'});
       checks.multipage=pages.length===report.pagePlan.length&&pages.every(p=>p.passed);
     }
     const diagnostics=Object.entries(checks).filter(([,passed])=>passed!==true).map(([check])=>({
@@ -885,7 +892,7 @@ try {
       device:name,page:'index.html',selector:check==='sceneComponents'?'[data-tn-section]':null,
       component:check==='sceneComponents'?'SceneCarousel/SceneStory':null,
       expected:true,actual:checks[check],viewport:{width,height},
-      reason:['carouselControls','carouselRuntime'].includes(check)?sceneDiagnostics.carousels.filter(x=>!x.ok):check==='storyProgress'?sceneDiagnostics.stories.filter(x=>!x.ok):check==='tabletFilm'?tabletFilm:check==='heroDirectorPlan'?filmSamples.map(s=>({fraction:s.fraction,mode:s.directorMode,focus:s.directorFocus,weight:s.directorWeight,screen:s.directorScreen,applied:s.directorApplied,ok:s.directorPointOk})):check==='heroPremiumShots'?filmSamples.map(s=>({fraction:s.fraction,coverage:s.coverage,macroValid:s.macroValid,maxHeight:s.premiumMaxHeight,issues:s.editorialIssues})):check==='heroEditorialLayout'?filmSamples.filter(s=>!s.editorialOk||s.editorialScale<.25).map(s=>({fraction:s.fraction,issues:s.editorialIssues,zone:s.editorialZone,scale:s.editorialScale,model:s.editorialModelBox,copy:s.editorialLiveCopy,captions:s.captions.filter(c=>c.opacity>.05)})):check==='completeSections'?sections.filter(x=>!(x.exists&&x.visible&&x.reachable&&x.heading&&x.textLength>=45)):check==='sceneComponents'?(sceneComponentDiagnostics||{rows:[],carousel:false,story:false}):check==='serviceCards'?{distinctServiceCards,required:3,sections:serviceCardSections}:check==='heroPointer'?heroPointer:check==='photographicCoverage'?photoCoverage:check==='storyVisuals'?storyVisualLayouts.filter(s=>!s.ok):check==='heroFraming'?heroFraming:check==='heroCaptions'?filmSamples.map(s=>({fraction:s.fraction,viewportWidth:s.viewportWidth,viewportHeight:s.viewportHeight,captions:s.captions.filter(c=>c.opacity>.05)})):(check==='heroCTA'||check==='heroLayout')&&heroActions?heroActions:'Browser quality condition failed',
+      reason:['carouselControls','carouselRuntime'].includes(check)?sceneDiagnostics.carousels.filter(x=>!x.ok):check==='storyProgress'?sceneDiagnostics.stories.filter(x=>!x.ok):check==='tabletFilm'?tabletFilm:check==='heroDirectorPlan'?filmSamples.map(s=>({fraction:s.fraction,mode:s.directorMode,focus:s.directorFocus,weight:s.directorWeight,screen:s.directorScreen,applied:s.directorApplied,ok:s.directorPointOk})):check==='heroPremiumShots'?filmSamples.map(s=>({fraction:s.fraction,coverage:s.coverage,macroValid:s.macroValid,maxHeight:s.premiumMaxHeight,issues:s.editorialIssues})):check==='heroEditorialLayout'?filmSamples.filter(s=>!s.editorialOk||s.editorialScale<.25).map(s=>({fraction:s.fraction,issues:s.editorialIssues,zone:s.editorialZone,scale:s.editorialScale,model:s.editorialModelBox,copy:s.editorialLiveCopy,captions:s.captions.filter(c=>c.opacity>.05)})):check==='completeSections'?sections.filter(x=>!(x.exists&&x.visible&&x.reachable&&x.heading&&x.textLength>=45)):check==='sceneComponents'?(sceneComponentDiagnostics||{rows:[],carousel:false,story:false}):check==='serviceCards'?{distinctServiceCards,required:3,sections:serviceCardSections}:check==='heroPointer'?heroPointer:check==='responsiveNavigation'?responsiveNavigation.filter(x=>!x.ok):check==='photographicCoverage'?photoCoverage:check==='storyVisuals'?storyVisualLayouts.filter(s=>!s.ok):check==='heroFraming'?heroFraming:check==='heroCaptions'?filmSamples.map(s=>({fraction:s.fraction,viewportWidth:s.viewportWidth,viewportHeight:s.viewportHeight,captions:s.captions.filter(c=>c.opacity>.05)})):(check==='heroCTA'||check==='heroLayout')&&heroActions?heroActions:'Browser quality condition failed',
       repairCategory:check==='sceneComponents'?'source-structure':'targeted-diagnosis'
     }));
     report.checks.push({name,checks,pages,diagnostics,film:{enabled:isFilm,pinned:pinnedFilm,compact:compactFilm,smooth:smoothFilm,stableCamera,product:productFilm||directedFilm},metrics:result,sections,serviceCardSections,distinctServiceCards,navigation,heroFraming,heroObject,aboutMetrics,steps,filmSamples,heroFilmFailures,filmIdle,filmRelease,shortFilm,tabletFilm,heroActions,heroPointer,sceneDiagnostics,sceneComponentDiagnostics,storyVisualLayouts,photoCoverage,errors:errors.slice(0,20),missing:missing.slice(0,20),blocked:blocked.slice(0,20)});

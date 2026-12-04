@@ -10,7 +10,7 @@ class NavigationRuntimeTests(unittest.TestCase):
    normalize_source(root);first=main.read_text(encoding="utf-8")
    self.assertEqual(first.count(IMPORT),1);self.assertEqual(first.count(CALL),1)
    self.assertTrue((root/"src"/"tn-navigation.js").is_file())
-   self.assertEqual(json.loads((root/"public"/"tn-navigation-contract.json").read_text())["version"],1)
+   self.assertEqual(json.loads((root/"public"/"tn-navigation-contract.json").read_text()),{"version":1,"controller":"trusted-mobile-navigation-v2"})
    normalize_source(root);second=main.read_text(encoding="utf-8")
    self.assertEqual(second.count(IMPORT),1);self.assertEqual(second.count(CALL),1);self.assertEqual(first,second)
  def test_rejects_missing_entry_without_partial_output(self):
@@ -40,5 +40,5 @@ class NavigationRuntimeTests(unittest.TestCase):
    (root/"public/tn-commercial-contract.json").write_text('{"version":1}',encoding="utf-8")
    normalize_source(root)
    self.assertIn('<h2 class="kicker" data-tn-motion="rule">Отзывы</h2>',app.read_text(encoding="utf-8"))
-   self.assertIn('max-width:1024px',(root/"src/tn-navigation.js").read_text(encoding="utf-8"))
+   self.assertIn('max-width:1366px',(root/"src/tn-navigation.js").read_text(encoding="utf-8"))
 if __name__=="__main__":unittest.main()
