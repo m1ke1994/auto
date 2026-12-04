@@ -4,11 +4,26 @@
 // bounded settle period; never change page geometry or hide diagnostics.
 export function installMotionFailsafe() {
   const reveal = (node) => {
-    if (!(node instanceof HTMLElement) || node.dataset.tnMotionFallback === '1') return;
+    if (!(node instanceof HTMLElement)) return;
     const text = (node.innerText || node.getAttribute('aria-label') || '').trim();
     const hasMedia = !!node.querySelector('img,canvas,svg,video');
     if (!text && !hasMedia) return;
     const boundary = node.closest('[data-tn-motion]');
+    const protectedScene = node.closest('[data-tn-carousel],[data-tn-story-chapter],[data-tn-model],[data-tn-scene="hero"]');
+    const box = node.getBoundingClientRect();
+    if (!protectedScene && node.matches('article')) {
+      // Generated service/editorial rows may carry a decorative reveal
+      // translate even when their measured box is still inside the viewport.
+      node.style.setProperty('transform', 'none', 'important');
+    }
+    if (!protectedScene && (box.left < -1 || box.right > window.innerWidth + 1)) {
+      // Reveal motion must never turn into page-level geometry failure. Keep
+      // intentional carousel/story/model choreography intact, but neutralize
+      // a semantic node translated outside the viewport by a late CSS/GSAP
+      // tick.
+      node.style.setProperty('transform', 'none', 'important');
+    }
+    if (node.dataset.tnMotionFallback === '1') return;
     let hidden = false;
     for (let current = node; current && current !== boundary; current = current.parentElement) {
       const style = getComputedStyle(current);
@@ -29,7 +44,7 @@ export function installMotionFailsafe() {
     }
   };
   const scan = (root = document) => {
-    root.querySelectorAll?.('.motion,[data-tn-motion] .motion,[data-tn-motion] > *,[data-tn-motion] *').forEach(node => {
+    root.querySelectorAll?.('.motion,[data-tn-motion] .motion,[data-tn-motion] > *,[data-tn-motion] *,section[data-tn-section] article,section[data-tn-section] h1,section[data-tn-section] h2,section[data-tn-section] h3,section[data-tn-section] p,section[data-tn-section] a,section[data-tn-section] button').forEach(node => {
       // Do not require a non-zero box here: opacity/transform based motion
       // leaves layout measurable, while a late-rendered Vue node may briefly
       // have no box before its next paint. display:none is handled by reveal.

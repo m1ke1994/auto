@@ -4,8 +4,9 @@ const base=process.env.STUDIO_URL||'http://127.0.0.1:8001'
 const email=process.env.STUDIO_TEST_EMAIL,password=process.env.STUDIO_TEST_PASSWORD
 const name=process.env.STUDIO_PROJECT_NAME,prompt=process.env.STUDIO_PROJECT_PROMPT
 const requestedProfile=process.env.STUDIO_PROJECT_PROFILE||'cinema'
-const profile=({premium:'cinema','3d':'cinema'})[requestedProfile]||requestedProfile
-const hero=process.env.STUDIO_PROJECT_HERO||'auto'
+const profile=({standard:'business',premium:'cinema','3d':'cinema'})[requestedProfile]||requestedProfile
+const requestedHero=process.env.STUDIO_PROJECT_HERO||'auto'
+const hero=({photo:'editorial',immersive:'immersive'})[requestedHero]||requestedHero
 const assetStyle=process.env.STUDIO_PROJECT_ASSET_STYLE||'realistic'
 const requireModel=/^(1|true|yes)$/i.test(process.env.STUDIO_PROJECT_REQUIRE_MODEL||'false')
 const multipage=/^(1|true|yes)$/i.test(process.env.STUDIO_PROJECT_MULTIPAGE||'false')
@@ -29,7 +30,13 @@ try{
   // The Studio shell no longer exposes the legacy `.studio` class. Wait for
   // the user-visible route contract instead of an implementation detail.
   await page.getByRole('heading', {name: /Студия сайтов|Studio/i}).waitFor({timeout: 30000})
-  await page.getByRole('button',{name:/Новый проект/}).click()
+  const newProject=page.getByRole('button',{name:/Новый проект/})
+  await newProject.waitFor({state:'visible',timeout:30000})
+  await page.waitForFunction(() => {
+    const button=[...document.querySelectorAll('button')].find(node=>/Новый проект|New project/i.test(node.textContent||''))
+    return !!button && !button.disabled
+  }, {timeout:30000})
+  await newProject.click()
   const form=page.locator('form.create-form')
   await form.waitFor()
   await form.locator('select').nth(0).selectOption('cinematic')
@@ -47,7 +54,9 @@ try{
       await inputs.nth(1).fill(pagePlan[i][1])
     }
   }
-  await form.locator('details.advanced summary').click()
+  // The form has separate optional contact and advanced sections; target the
+  // composition controls explicitly instead of relying on strict-mode order.
+  await form.locator('details.advanced').filter({hasText:/Дополнительные настройки|Advanced/i}).locator('summary').click()
   await form.locator('select').nth(2).selectOption(hero)
   await form.locator('select').nth(3).selectOption(assetStyle)
   if(requireModel)await form.locator('details.advanced input[type="checkbox"]').check()
