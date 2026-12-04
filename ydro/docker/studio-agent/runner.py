@@ -306,6 +306,7 @@ def main():
     try:
         STORE.profile=args.profile
         STORE.commercial_contract=not args.repair
+        STORE.tailwind_enabled=not args.repair
         STORE.required_model=args.require_model
         stage="preflight_or_restore"
         direction={}
@@ -441,8 +442,9 @@ def main():
         skill_notes=json.loads(notes) if TECHNICAL_REPAIR else None
         skills,skill_report=select_skills(mode=skill_mode,profile=args.profile,asset_style=args.asset_style,
              brief=args.prompt,subject_type=direction.get("subject_type",""),notes=skill_notes,
-             has_photos=bool(MEDIA.credits))
+             has_photos=bool(MEDIA.credits),tailwind=STORE.tailwind_enabled)
         Path("/output/skill-selection.json").write_text(json.dumps(skill_report,ensure_ascii=True,indent=2)+"\n",encoding="utf-8")
+        print("STUDIO_DESIGN_ENGINE: "+("tailwind-v4" if STORE.tailwind_enabled else "legacy-css"),flush=True)
         print("STUDIO_SKILLS_ACTIVE: "+json.dumps(skill_report,ensure_ascii=True,separators=(",",":")),flush=True)
         agent=make_agent(key,model,skills)
         with tempfile.TemporaryDirectory(prefix="studio-") as workspace:

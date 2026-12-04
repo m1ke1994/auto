@@ -51,6 +51,9 @@ def restore(store,path,*,allow_checkpoint=False,model_only=False):
             commercial=info.get("commercial_contract",0)
             require(type(commercial) is int and commercial in (0,1),"Unsupported commercial section contract.")
             store.commercial_contract=commercial==1
+            tailwind=info.get("tailwind_contract",0)
+            require(type(tailwind) is int and tailwind in (0,1),"Unsupported Tailwind contract.")
+            store.tailwind_enabled=tailwind==1
             for name in sorted(members):
                 if ALLOWED.fullmatch(name) and name not in RESERVED:
                     store.write(name,read(name,64000).decode("utf-8"))

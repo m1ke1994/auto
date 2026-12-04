@@ -11,6 +11,7 @@ from section_catalog import commercial_sections, locked_sections
 from storyboard import validate_storyboard
 from site_pages import validate_pages, page_issues, add_entries, TRUSTED_FILES
 from layout_guard import normalize_bundle, CSS_PATH
+from tailwind_runtime import enable_tailwind, validate_generated_css, RESERVED_FILES as TAILWIND_RESERVED
 
 ALLOWED = re.compile(r"src/(?:[A-Za-z0-9_-]+/){0,3}[A-Za-z0-9_-]+\.(?:vue|js|ts|css|svg)")
 MAX_FILE = 64_000
@@ -19,7 +20,7 @@ MAX_FILES = 30
 DEPENDENCIES = {"vue":"3.5.34", "three":"0.180.0", "gsap":"3.13.0", "lenis":"1.3.20"}
 REQUIRED = {"src/App.vue", "src/style.css"}
 SCENE_ALLOWED_SECTIONS = ("about", "services", "benefits", "portfolio")
-RESERVED = {CSS_PATH, "src/tn-contacts.js", "src/main.js", "src/main.ts", "src/landing-progress.js", "src/tn-navigation.js", "src/components/CinemaModel.vue", "src/cinematic-motion.js", "src/components/SceneCarousel.vue", "src/components/SceneStory.vue", "src/components/HeroObjectStage.vue", "src/components/AboutMetrics.vue"} | TRUSTED_FILES
+RESERVED = {CSS_PATH, "src/tn-contacts.js", "src/main.js", "src/main.ts", "src/landing-progress.js", "src/tn-navigation.js", "src/components/CinemaModel.vue", "src/cinematic-motion.js", "src/components/SceneCarousel.vue", "src/components/SceneStory.vue", "src/components/HeroObjectStage.vue", "src/components/AboutMetrics.vue"} | TRUSTED_FILES | TAILWIND_RESERVED
 
 class SiteStore:
     def __init__(self, media=None, models=None):
@@ -41,6 +42,7 @@ class SiteStore:
         self.required_model = False
         self.hero_only_model = False
         self.photo_minimum = 0
+        self.tailwind_enabled = False
 
     def set_pages(self, raw):
         self.pages = validate_pages(raw)
@@ -267,6 +269,8 @@ class SiteStore:
             raise ValueError("Path not allowed. Use src/App.vue, src/style.css or src/components/Name.vue.")
         if not content.strip() or len(content.encode("utf-8")) > MAX_FILE:
             raise ValueError("File must be nonempty and at most 64 KB.")
+        if self.tailwind_enabled:
+            validate_generated_css(path,content)
         if path.endswith('.vue'):
             repaired=repair_template(content,headings=self.commercial_contract)
             if repaired!=content:
@@ -362,7 +366,7 @@ class SiteStore:
             "src/components/HeroObjectStage.vue": Path(__file__).with_name("HeroObjectStage.vue").read_text(encoding="utf-8"),
             "src/components/AboutMetrics.vue": Path(__file__).with_name("AboutMetrics.vue").read_text(encoding="utf-8"),
             "README.md": "# TrackNode OpenHands source\nUntrusted AI-generated source. Inspect it and build only in an isolated, credential-free environment. No build or visual verification has been performed.\n",
-            "tracknode-agent.json": json.dumps({"engine":"openhands-sdk","model":model,"build_verified":False,"visual_verified":False,"checkpoint":checkpoint,"scene_engine":1 if self.scene_required else 0,"commercial_contract":1 if self.commercial_contract else 0,"required_model":self.required_model,"hero_only_model":self.hero_only_model,"photo_minimum":self.photo_minimum,"hero_preset":self.hero_preset,"review_origin":self.review_origin if self.self_review else None,"profile":profile,"files":sorted(self.files),"rejected_models":sorted(self.models.rejected) if self.models else []},indent=2),
+            "tracknode-agent.json": json.dumps({"engine":"openhands-sdk","model":model,"build_verified":False,"visual_verified":False,"checkpoint":checkpoint,"scene_engine":1 if self.scene_required else 0,"commercial_contract":1 if self.commercial_contract else 0,"required_model":self.required_model,"hero_only_model":self.hero_only_model,"photo_minimum":self.photo_minimum,"tailwind_contract":1 if self.tailwind_enabled else 0,"hero_preset":self.hero_preset,"review_origin":self.review_origin if self.self_review else None,"profile":profile,"files":sorted(self.files),"rejected_models":sorted(self.models.rejected) if self.models else []},indent=2),
         }
         if self.photo_minimum>=4 and self.media:
             trusted["public/tn-photo-contract.json"]=json.dumps({"version":1,"minimum":self.photo_minimum,"ids":sorted(c["id"] for c in self.media.credits.values())})
@@ -486,7 +490,10 @@ export function installContacts(){
             strip = '<aside class="tn-model-credits" aria-label="3D model credits" style="padding:10px 20px;display:flex;flex-wrap:wrap;justify-content:center;gap:4px 8px;text-align:center;opacity:.72;background:var(--tn-footer-bg,#171717);color:var(--tn-footer-fg,#e5e5e5);font:10px/1.5 system-ui">3D: ' + " | ".join(links) + '</aside>'
             trusted["index.html"] = trusted["index.html"].replace("</body>",strip+"</body>")
         add_entries(trusted,self.files,self.pages,contacts=bool(self.contacts),checkpoint=checkpoint)
-        bundle=normalize_bundle({**self.files, **assets, **trusted})
+        bundle={**self.files, **assets, **trusted}
+        if self.tailwind_enabled:
+            bundle=enable_tailwind(bundle)
+        bundle=normalize_bundle(bundle)
         if profile=="cinema" and not checkpoint and self.models and self.models.credits:
             from block_edit import apply_hero_film, primary_hero_film
             if primary_hero_film(self.files):

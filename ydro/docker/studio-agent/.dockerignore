@@ -52,3 +52,9 @@
 !layout_guard.py
 !test_layout_guard.py
 !tn-layout.css
+!tailwind_runtime.py
+!test_tailwind_runtime.py
+!tn-tailwind.css
+!TnContainer.vue
+!TnGrid.vue
+!TnDisclosure.vue

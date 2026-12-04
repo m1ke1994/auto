@@ -4,7 +4,7 @@ import hashlib
 import json
 import re
 
-VERSION = "1.0"
+VERSION = "1.1"
 MAX_CHARS = 3600
 MAX_SKILLS = 8
 
@@ -55,6 +55,9 @@ RULES = (
     Rule("TN-012", "tracknode-cinematic",
          "For compact products balance large legible product with editorial copy, reveal details via controlled light and drift, keep CTA and active captions clear at all viewports.",
          (), "compact product art direction; AMBRE NOIR recovery"),
+    Rule("TN-013", "tracknode-responsive",
+         "Tailwind 4 utilities are precompiled locally. Prefer literal classes for ordinary layout: grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3, gap-6 min-w-0 max-w-full flex-wrap. Import trusted TnContainer.vue (wide boolean), TnGrid.vue (columns 1-4, dense boolean), TnDisclosure.vue (label, closeOutside boolean) from src/components using relative imports; all use default slots. Use disclosure for FAQ or in-flow dropdown links, never replace trusted site navigation. Keep actual semantic sections and trusted film/scene structure. No dynamic class concatenation, @apply, Tailwind directives, CDN or new packages. Use normal CSS for artistic details. Do not redesign unaffected sections during repair.",
+         (), "TrackNode Design Engine v1; guarded Tailwind compiler"),
 )
 
 def failed_checks(notes):
@@ -90,7 +93,7 @@ def topic_for(brief, subject_type=""):
         return "compact"
     return "general"
 
-def select_skills(*, mode, profile, asset_style, brief="", subject_type="", notes=None, has_photos=False):
+def select_skills(*, mode, profile, asset_style, brief="", subject_type="", notes=None, has_photos=False, tailwind=False):
     if mode not in ("generate", "technical-repair", "visual-repair", "photo-repair"):
         raise ValueError("Invalid skill mode")
     checks = failed_checks(notes)
@@ -111,6 +114,8 @@ def select_skills(*, mode, profile, asset_style, brief="", subject_type="", note
         elif mode == "photo-repair":
             ids.add("TN-004")
         # No whole-site art direction in a repair.
+    if tailwind:
+        ids.add("TN-013")
     selected = [r for r in RULES if r.id in ids]
     grouped = {}
     for rule in selected:
