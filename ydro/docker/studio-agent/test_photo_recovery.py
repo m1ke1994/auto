@@ -21,7 +21,8 @@ class OfflinePhotoTests(unittest.TestCase):
         self.assertIn("chapterIndex",out["src/App.vue"])
         self.assertIn("{{ item.title }}",out["src/App.vue"])
         self.assertEqual(out["src/App.vue"].count("<svg"),0)
-        self.assertEqual(out["src/App.vue"].count('class="tn-photo-repair'),6)
+        self.assertEqual(out["src/App.vue"].count('<img class="tn-photo-repair'),4)
+        self.assertEqual(out["src/App.vue"].count('class="tn-photo-repair-label"'),2)
         self.assertIn("pexels-9.webp",out["src/App.vue"])
         self.assertNotIn("tnRepairPhotos",files["src/App.vue"])
 
@@ -34,3 +35,15 @@ class OfflinePhotoTests(unittest.TestCase):
     def test_refuses_insufficient_photos(self):
         with self.assertRaisesRegex(ValueError,"six or more"):
             patch_sources(self.fixture(),["src/media/pexels-1.webp"])
+
+    def test_existing_slot_aliases_are_preserved(self):
+        from photo_recovery import slot_index
+        from block_edit import FilmMarkup
+        for attribute,expected in (
+            ('#visual="slotProps"',"slotProps.index"),
+            ('#visual="{item, index: i}"',"i"),
+            ('v-slot:visual',"tnPhotoIndex"),
+        ):
+            with self.subTest(attribute=attribute):
+                markup='<template '+attribute+'><svg viewBox="0 0 640 360"/></template>'
+                self.assertEqual(slot_index(markup,FilmMarkup(markup).nodes[0])[0],expected)
