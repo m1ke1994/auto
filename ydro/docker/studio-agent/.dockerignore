@@ -45,3 +45,5 @@
 !tn-navigation.js
 !navigation_runtime.py
 !test_navigation_runtime.py
+!photo_recovery.py
+!test_photo_recovery.py
