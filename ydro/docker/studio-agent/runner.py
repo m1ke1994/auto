@@ -441,10 +441,14 @@ def main():
             conversation.run()
             stage="source_gate"
             if photo_sections:
+                print("PHOTO_SOURCE_GATE: checking preserved Hero and actual photo references",flush=True)
                 final_file,final_start,final_end=find_block({k:v for k,v in STORE.files.items() if k.endswith(".vue")},"home")
                 if final_file!=home_file or STORE.files[final_file][final_start:final_end]!=original_home:
+                    print("PHOTO_SOURCE_GATE_FAILED: protected Hero differs from original",flush=True)
                     raise ValueError("Photo repair modified the protected Hero; refusing candidate.")
-                if len(referenced_photos({k:MEDIA.credits[k] for k in new_photos},STORE.files))<min(4,len(new_photos)):
+                used=len(referenced_photos({k:MEDIA.credits[k] for k in new_photos},STORE.files))
+                if used<min(4,len(new_photos)):
+                    print(f"PHOTO_SOURCE_GATE_FAILED: referenced new photos={used}; required={min(4,len(new_photos))}",flush=True)
                     raise ValueError("Photo repair did not use the prepared photographs; refusing candidate.")
             # Structural validation is deterministic; do not spend another API call
             # solely to obtain an agent-authored note after an otherwise complete run.
@@ -478,7 +482,7 @@ def main():
         # Avoid dumping credentials or untrusted prompts in exception logs.
         print("OpenHands generation failed at "+stage+": "+type(exc).__name__,flush=True)
         if stage=="source_gate" and isinstance(exc,ValueError):
-            print("Source checks: "+" | ".join(quality_issues(STORE.files,args.profile)),flush=True)
+            print("Source checks: "+" | ".join(STORE.source_issues(args.profile)),flush=True)
         raise SystemExit(1) from None
     finally:
         signal.alarm(0)
