@@ -6,7 +6,7 @@ from zipfile import ZipFile
 from tailwind_runtime import VERSION, CSS_PATH, COMPONENTS, RESERVED_FILES, validate_generated_css
 from site_store import SiteStore, RESERVED
 from test_site_pages import fixture
-from skill_engine import select_skills
+from skill_engine import select_skills, RULES, MAX_CHARS, MAX_SKILLS
 from repair_input import restore
 from media import MediaLibrary
 from models3d import ModelLibrary
@@ -77,3 +77,14 @@ class TailwindRuntimeTests(unittest.TestCase):
                 args=dict(mode=mode,profile=profile,asset_style="realistic",brief="architecture")
                 self.assertNotIn("TN-013",select_skills(**args)[1]["rule_ids"])
                 self.assertIn("TN-013",select_skills(**args,tailwind=True)[1]["rule_ids"])
+
+
+    def test_tailwind_skill_budget_on_all_diagnostics(self):
+        checks=sorted({c for rule in RULES for c in rule.checks})
+        for mode in ("generate","technical-repair","visual-repair","photo-repair"):
+            for profile in ("standard","premium","cinema"):
+                for style in ("realistic","stylized"):
+                    for brief in ("architecture","automotive","perfume","general"):
+                        skills,report=select_skills(mode=mode,profile=profile,asset_style=style,brief=brief,tailwind=True,has_photos=True,notes={"devices":[{"failed":checks}]})
+                        self.assertLessEqual(report["context_chars"],MAX_CHARS)
+                        self.assertLessEqual(len(skills),MAX_SKILLS)

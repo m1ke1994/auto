@@ -1,6 +1,6 @@
 // Runtime-promotion smoke test: use actual compiler stylesheet and components,
 // compile two real Vue entrypoints with the exact installed Vite/Tailwind.
-import {mkdir,copyFile,writeFile,readFile,readdir,symlink} from 'node:fs/promises';
+import {mkdir,copyFile,writeFile,readFile,readdir,symlink,cp} from 'node:fs/promises';
 import {join} from 'node:path';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
@@ -27,4 +27,5 @@ for(const token of ['.grid-cols-1','.md\\:grid-cols-2','.lg\\:grid-cols-3','.gap
 }
 assert.ok(!css.includes('::backdrop{box-sizing:border-box'),'Unexpected Preflight reset');
 for(const file of ['index.html','secondary.html'])assert.ok((await readFile('/work/dist/'+file,'utf8')).includes('assets/'));
+await cp('/work/dist','/output',{recursive:true});
 console.log('STUDIO_TAILWIND_BUILD_OK: two Vue pages, literal responsive classes and trusted components');

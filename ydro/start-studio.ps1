@@ -61,9 +61,13 @@ try {
         Write-Host '[Runtime] Test responsive layout in Chromium before promotion'
         & docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --memory 1g --pids-limit 128 --tmpfs '/tmp:rw,exec,size=256m,mode=1777' --shm-size 128m -v "$($motionRoot):/motion:ro" --entrypoint node $stagedImages[$audit] --test /opt/audit/layout-guard.test.mjs
         if ($LASTEXITCODE -ne 0) { throw 'Responsive layout tests failed; active runtime was not changed.' }
-        Write-Host '[Runtime] Test offline Tailwind Vue build before promotion'
-        & docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --memory 1g --cpus 2 --pids-limit 128 --tmpfs '/work:rw,exec,size=256m,uid=1000,gid=1000' --tmpfs '/tmp:rw,size=64m' -v "$($motionRoot):/runtime:ro" --entrypoint node $stagedImages[$builder] /opt/studio/tailwind-smoke.mjs
-        if ($LASTEXITCODE -ne 0) { throw 'Tailwind offline build failed; active runtime was not changed.' }
+        Write-Host '[Runtime] Test offline Tailwind Vue build and browser before promotion'
+        $smokeOut=(New-Item -ItemType Directory -Force -Path (Join-Path $PSScriptRoot ('studio-agent-output/runtime-smoke-'+[guid]::NewGuid().ToString('N')))).FullName
+        & docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --memory 1g --cpus 2 --pids-limit 128 --tmpfs '/work:rw,exec,size=256m,uid=1000,gid=1000' --tmpfs '/tmp:rw,size=64m' -v "$($motionRoot):/runtime:ro" -v "$($smokeOut):/output:rw" --entrypoint node $stagedImages[$builder] /opt/studio/tailwind-smoke.mjs
+        if ($LASTEXITCODE -ne 0) { throw "Tailwind offline build failed; active runtime was not changed. Fixture: $smokeOut" }
+        & docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --memory 1g --pids-limit 128 --tmpfs '/tmp:rw,exec,size=256m,mode=1777' --shm-size 128m -v "$($smokeOut):/site:ro" --entrypoint node $stagedImages[$audit] --test /opt/audit/tailwind-smoke.test.mjs
+        if ($LASTEXITCODE -ne 0) { throw "Tailwind browser smoke failed; active runtime was not changed. Fixture: $smokeOut" }
+        Remove-Item -LiteralPath $smokeOut -Recurse -Force
         foreach($image in $stagedImages.Keys){$previousImages[$image]=Get-RuntimeImageId $image}
     }
     if ($RestartWatcher -or $RefreshRuntime) {

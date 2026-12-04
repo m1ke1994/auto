@@ -30,3 +30,5 @@ Validation: python -m unittest -v test_tailwind_runtime; Docker builder
 smoke test at runtime promotion; actual generated sites still require full
 Playwright and visual review. This is a foundation, not a fully typed layout
 compiler or a guarantee of first-pass success.
+
+Runtime promotion also checks the actual built two-page fixture in Chromium: responsive columns, overflow, keyboard/outside dismissal, page navigation and preserved native heading styles. The fixture is retained if verification fails.
