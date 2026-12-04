@@ -1,0 +1,30 @@
+/* TrackNode responsive structural layout v1. Never hide page overflow. */
+@media (max-width: 1366px) {
+  main section[data-tn-section]:not([data-tn-section="home"]) {
+    min-inline-size: 0 !important;
+    max-inline-size: 100% !important;
+    box-sizing: border-box !important;
+  }
+  main section[data-tn-section]:not([data-tn-section="home"]) > :is(div, article, ul, form, figure):not(:is([data-tn-carousel], [data-tn-story], [data-tn-model])) {
+    min-inline-size: 0 !important;
+    max-inline-size: 100% !important;
+    box-sizing: border-box !important;
+  }
+  /* Editorial figures are layout containers; motion belongs on their media.
+     Do not alter the Hero, trusted story/carousel, or their descendants. */
+  main section[data-tn-section]:not([data-tn-section="home"]) figure:not(:is([data-tn-carousel] *, [data-tn-story] *, [data-tn-model] *)) {
+    box-sizing: border-box !important;
+    min-inline-size: 0 !important;
+    max-inline-size: min(100%, 100vw) !important;
+    margin-inline: auto !important;
+    transform: none !important;
+    translate: none !important;
+    scale: none !important;
+    rotate: none !important;
+  }
+  main section[data-tn-section]:not([data-tn-section="home"]) :is(img, video, input, select, textarea, fieldset):not(:is([data-tn-carousel] *, [data-tn-story] *, [data-tn-model] *)) {
+    box-sizing: border-box !important;
+    min-inline-size: 0 !important;
+    max-inline-size: 100% !important;
+  }
+}

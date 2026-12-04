@@ -49,3 +49,6 @@
 !test_photo_recovery.py
 !skill_engine.py
 !test_skill_engine.py
+!layout_guard.py
+!test_layout_guard.py
+!tn-layout.css

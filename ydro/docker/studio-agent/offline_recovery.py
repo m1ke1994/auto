@@ -9,6 +9,7 @@ from media import MediaLibrary
 from models3d import ModelLibrary
 from repair_input import restore
 from site_store import SiteStore
+from layout_guard import normalize_bundle
 
 RUNTIME_FILES = {
     "src/cinematic-motion.js": "cinematic-motion.js",
@@ -63,7 +64,7 @@ def refresh_hero(source, output, profile):
     for name, local in SCENE_RUNTIME_FILES.items():
         if name in result:
             result[name]=Path(__file__).with_name(local).read_bytes()
-    write_archive(result,output)
+    write_archive(normalize_bundle(result),output)
 
 
 def fast_hero_refresh(source, output, profile):
@@ -71,7 +72,7 @@ def fast_hero_refresh(source, output, profile):
     meta=json.loads(files["tracknode-agent.json"])
     if profile!="cinema" or meta.get("profile")!=profile or not meta.get("hero_film"):
         return False
-    result=apply_hero_film(files)
+    result=normalize_bundle(apply_hero_film(files))
     # Metadata alone is not a reason to run another expensive browser audit.
     if not any(result.get(k)!=files.get(k) for k in set(result)|set(files) if k!="tracknode-agent.json"):
         return False

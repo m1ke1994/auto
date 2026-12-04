@@ -130,7 +130,7 @@ function Process-Job([IO.FileInfo]$File){
         if ($brief.Length -gt 8000) { $brief=$job.prompt }
         $qualityArgs=@{
             Prompt=$brief;Profile=$job.profile;AssetStyle=$job.asset_style;HeroMode=$job.hero_mode
-            MaxRepairs=0;MaxTechnicalRepairs=3;MaxGenerationRetries=0;ResultFile=$resultFile;AllowVisualWarnings=$true
+            MaxRepairs=0;MaxTechnicalRepairs=1;MaxGenerationRetries=0;ResultFile=$resultFile;AllowVisualWarnings=$true
             ProgressFile=(Join-Path $status ($id+'.json'))
         }
         if($job.require_model -eq $true){$qualityArgs.RequireModel=$true}

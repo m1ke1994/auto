@@ -306,6 +306,7 @@ def hero_repair_targets(device, failed):
                     "error":str(sample.get("error",""))[:240],
                     "failedConditions":[str(x)[:48] for x in rows(sample.get("failedConditions"),10)],
                     "settleTimeouts":[record(x,("expected","error")) for x in rows(sample.get("settleTimeouts"),3) if isinstance(x,dict)],
+                    "overflowCandidates":[record(x,("tag","id","className","section","left","right","width","parentWidth","cssWidth","minWidth","maxWidth","marginLeft","marginRight","transform","position","excess")) for x in rows((sample.get("opened") or {}).get("overflowCandidates") if isinstance(sample.get("opened"),dict) else [],3) if isinstance(x,dict)],
                     "invisibleLinks":[record(x,("index","href","visible","opacity","visibility","display")) for x in rows((sample.get("opened") or {}).get("linkStates") if isinstance(sample.get("opened"),dict) else [],12) if isinstance(x,dict) and x.get("visible") is False],
                     **{k:record(sample.get(k),("runtime","toggleCount","toggleVisible","toggleHit","icon","expanded","controls","hidden","inert","navVisible","navOpacity","links","visibleLinks","firstHit","panelInside","overflow","nav")) for k in ("initial","opened","closed","animation")}})
             result["responsiveNavigation"]={"selector":"header[data-tn-header]","samples":samples}
@@ -401,7 +402,7 @@ def technical_notes(path):
         tablet=compact_record(d.get("tabletFilm"),("overflow","clipped","top","width","height","viewportWidth","viewportHeight"))
         if tablet is not None:
             raw_tablet=d["tabletFilm"]
-            tablet["overflowCandidates"]=[compact_record(c,("tag","id","className","section","left","right","width","minWidth","whiteSpace","excess")) for c in (raw_tablet.get("overflowCandidates") or [])[:5] if isinstance(c,dict)]
+            tablet["overflowCandidates"]=[compact_record(c,("tag","id","className","section","left","right","width","minWidth","whiteSpace","transform","position","marginLeft","marginRight","cssWidth","excess")) for c in (raw_tablet.get("overflowCandidates") or [])[:5] if isinstance(c,dict)]
         # Retain small, actionable scene failures even when a large film report
         # must be compacted before it reaches the technical repair agent.
         scene_failures={}

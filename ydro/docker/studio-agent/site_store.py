@@ -10,6 +10,7 @@ from quality import quality_issues, scene_component_locations, literal_attribute
 from section_catalog import commercial_sections, locked_sections
 from storyboard import validate_storyboard
 from site_pages import validate_pages, page_issues, add_entries, TRUSTED_FILES
+from layout_guard import normalize_bundle, CSS_PATH
 
 ALLOWED = re.compile(r"src/(?:[A-Za-z0-9_-]+/){0,3}[A-Za-z0-9_-]+\.(?:vue|js|ts|css|svg)")
 MAX_FILE = 64_000
@@ -18,7 +19,7 @@ MAX_FILES = 30
 DEPENDENCIES = {"vue":"3.5.34", "three":"0.180.0", "gsap":"3.13.0", "lenis":"1.3.20"}
 REQUIRED = {"src/App.vue", "src/style.css"}
 SCENE_ALLOWED_SECTIONS = ("about", "services", "benefits", "portfolio")
-RESERVED = {"src/tn-contacts.js", "src/main.js", "src/main.ts", "src/landing-progress.js", "src/tn-navigation.js", "src/components/CinemaModel.vue", "src/cinematic-motion.js", "src/components/SceneCarousel.vue", "src/components/SceneStory.vue", "src/components/HeroObjectStage.vue", "src/components/AboutMetrics.vue"} | TRUSTED_FILES
+RESERVED = {CSS_PATH, "src/tn-contacts.js", "src/main.js", "src/main.ts", "src/landing-progress.js", "src/tn-navigation.js", "src/components/CinemaModel.vue", "src/cinematic-motion.js", "src/components/SceneCarousel.vue", "src/components/SceneStory.vue", "src/components/HeroObjectStage.vue", "src/components/AboutMetrics.vue"} | TRUSTED_FILES
 
 class SiteStore:
     def __init__(self, media=None, models=None):
@@ -485,7 +486,7 @@ export function installContacts(){
             strip = '<aside class="tn-model-credits" aria-label="3D model credits" style="padding:10px 20px;display:flex;flex-wrap:wrap;justify-content:center;gap:4px 8px;text-align:center;opacity:.72;background:var(--tn-footer-bg,#171717);color:var(--tn-footer-fg,#e5e5e5);font:10px/1.5 system-ui">3D: ' + " | ".join(links) + '</aside>'
             trusted["index.html"] = trusted["index.html"].replace("</body>",strip+"</body>")
         add_entries(trusted,self.files,self.pages,contacts=bool(self.contacts),checkpoint=checkpoint)
-        bundle={**self.files, **assets, **trusted}
+        bundle=normalize_bundle({**self.files, **assets, **trusted})
         if profile=="cinema" and not checkpoint and self.models and self.models.credits:
             from block_edit import apply_hero_film, primary_hero_film
             if primary_hero_film(self.files):

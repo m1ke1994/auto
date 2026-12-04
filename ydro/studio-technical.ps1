@@ -8,6 +8,7 @@ param(
     [string]$ResultFile=""
 )
 # This helper expects prebuilt trusted agent/builder/audit images.
+# Automated Studio jobs get one paid technical repair; explicit offline recovery stays free.
 # Only stdout return value is the technically passed run directory.
 $ErrorActionPreference="Stop"
 Set-Location $PSScriptRoot
@@ -319,6 +320,7 @@ for ($attempt=0; $attempt -le $MaxTechnicalRepairs; $attempt++) {
     # when the previous repair made progress but exposed another failure.
     $next=(New-Item -ItemType Directory -Path (Join-Path (Split-Path -Parent $run) ("technical-repair-"+[guid]::NewGuid().ToString("N")))).FullName
     Write-StudioProgress $ProgressFile "generating"
+    Write-Host "STUDIO_REPAIR_POLICY: targeted source correction; no full regeneration"
     Write-Host "TECHNICAL_REPAIR_ATTEMPT: $($attempt+1)/$MaxTechnicalRepairs; stage=$($diagnostic.stage)"
     Write-Host "TECHNICAL_REPAIR_OUTPUT: $next"
     & docker @compose run --rm --no-deps -v "$($archive):/repair-source.zip:ro" -v "$($failure):/repair-review.json:ro" -v "$($next):/output" openhands --technical-repair --profile $Profile --asset-style $AssetStyle --prompt-b64 $prompt64 | Out-Host

@@ -45,12 +45,26 @@ export async function probeResponsiveMenu(page){
     const visible=e=>!!e&&e.getClientRects().length>0&&getComputedStyle(e).visibility==='visible'&&Number(getComputedStyle(e).opacity)>.95;
     const rect=nav?.getBoundingClientRect(),links=[...(nav?.querySelectorAll('a[href]')||[])],first=links[0];
     const hit=e=>{if(!e)return false;const r=e.getBoundingClientRect(),target=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return !!target&&e.contains(target)};
+    const root=document.documentElement,overflow=Math.max(0,root.scrollWidth-root.clientWidth);
+    const candidates=overflow>2?[...document.querySelectorAll('body *')].filter(e=>{
+      const b=e.getBoundingClientRect();
+      if(!b.width||!b.height||e.closest('[data-tn-carousel-track]')||!(b.right>root.clientWidth+2||b.left<-2))return false;
+      for(let p=e.parentElement;p&&p!==document.body;p=p.parentElement)if(getComputedStyle(p).overflowX!=='visible')return false;
+      return true;
+    }).map(e=>{const b=e.getBoundingClientRect(),s=getComputedStyle(e),parent=e.parentElement?.getBoundingClientRect();return {
+      tag:e.tagName.toLowerCase(),id:e.id||'',className:typeof e.className==='string'?e.className.slice(0,100):'',
+      section:e.closest('[data-tn-section]')?.getAttribute('data-tn-section')||(e.closest('header')?'header':e.closest('footer')?'footer':''),
+      left:Math.round(b.left),right:Math.round(b.right),width:Math.round(b.width),parentWidth:Math.round(parent?.width||0),
+      cssWidth:s.width,minWidth:s.minWidth,maxWidth:s.maxWidth,marginLeft:s.marginLeft,marginRight:s.marginRight,
+      transform:s.transform.slice(0,120),position:s.position,
+      excess:Math.round(Math.max(b.right-root.clientWidth,-b.left,0))
+    }}).sort((a,b)=>b.excess-a.excess).slice(0,6):[];
     return {width:innerWidth,height:innerHeight,runtime:toggle?.dataset.tnMenuRuntime||null,header:visible(header),toggleVisible:visible(toggle),toggleHit:hit(toggle),toggleCount:header?.querySelectorAll('button[data-tn-menu-toggle]').length||0,icon:toggle?.querySelectorAll('.tn-menu-icon>i').length||0,
       expanded:toggle?.getAttribute('aria-expanded'),controls:!!nav?.id&&toggle?.getAttribute('aria-controls')===nav.id,hidden:nav?.getAttribute('aria-hidden'),inert:!!nav?.inert,
       navVisible:visible(nav),links:links.length,visibleLinks:links.filter(visible).length,firstHit:hit(first),
       linkStates:links.map((a,index)=>{const s=getComputedStyle(a);return {index:index+1,href:(a.getAttribute('href')||'').slice(0,100),visible:visible(a),opacity:Number(s.opacity),visibility:s.visibility,display:s.display}}),
       navOpacity:nav?Number(getComputedStyle(nav).opacity):null,
-      panelInside:!!rect&&rect.left>=-2&&rect.right<=innerWidth+2&&rect.top>=-2&&rect.bottom<=innerHeight+2,scrollable:!!nav&&nav.scrollHeight>nav.clientHeight,overflow:document.documentElement.scrollWidth-document.documentElement.clientWidth};
+      panelInside:!!rect&&rect.left>=-2&&rect.right<=innerWidth+2&&rect.top>=-2&&rect.bottom<=innerHeight+2,scrollable:!!nav&&nav.scrollHeight>nav.clientHeight,overflow,overflowCandidates:candidates};
   });
   const result={viewport:page.viewportSize(),ok:false,settleTimeouts:[]};
   const settle=async expected=>{
@@ -59,7 +73,7 @@ export async function probeResponsiveMenu(page){
   };
   const toggle=page.locator('header[data-tn-header] button[data-tn-menu-toggle]');
   try{
-    await toggle.waitFor({state:'visible',timeout:2000});
+    await toggle.waitFor({state:'visible',timeout:6000});
     if(await toggle.getAttribute('aria-expanded')==='true')await toggle.click({timeout:2000});
     await settle('false');
     const initial=await read();result.initial=initial;
@@ -84,7 +98,8 @@ export async function probeResponsiveMenu(page){
       visiblePanel:opened.navVisible,
       allLinksVisible:opened.visibleLinks===opened.links&&opened.links>0,
       clickable:opened.firstHit,
-      geometry:opened.panelInside&&opened.overflow<=2,
+      panelGeometry:opened.panelInside,
+      pageOverflow:initial.overflow<=2&&opened.overflow<=2&&closed.overflow<=2,
       closedState:closed.expanded==='false'&&closed.hidden==='true'&&closed.inert&&!closed.navVisible&&closed.visibleLinks===0,
       animation:reduced?(result.animation.nav===0&&result.animation.links===0):(result.animation.nav>=2&&result.animation.links>=2)
     };

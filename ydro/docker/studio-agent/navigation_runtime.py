@@ -2,6 +2,7 @@
 import json,re,shutil,sys
 from pathlib import Path
 from quality import repair_template
+from layout_guard import normalize_directory
 IMPORT="import {installMobileNavigation} from './tn-navigation.js';"
 CALL="installMobileNavigation();"
 CONTRACT={"version":1,"controller":"trusted-mobile-navigation-v2"}
@@ -28,6 +29,7 @@ def normalize_source(source_root):
    print("STUDIO_LOCAL_SOURCE_REPAIR: "+str(path.relative_to(root)),flush=True)
  shutil.copyfile(runtime,target);public.mkdir(parents=True,exist_ok=True)
  (public/"tn-navigation-contract.json").write_text(json.dumps(CONTRACT,separators=(",",":"))+"\n",encoding="utf-8")
+ if normalize_directory(root):print("STUDIO_LAYOUT_CONTRACT_READY: v1; responsive structural media",flush=True)
  return root
 def main():
  if len(sys.argv)!=2:print("Usage: navigation_runtime.py SOURCE_DIRECTORY",file=sys.stderr);return 2
