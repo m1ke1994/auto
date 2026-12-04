@@ -173,3 +173,11 @@ test('realistic photography contract checks actual gallery and story img geometr
  assert.match(source,/url\.origin!==location\.origin/);
  assert.match(source,/check==='photographicCoverage'\?photoCoverage/);
 });
+
+test('photographic coverage rejects repeated large outlines in non-gallery carousels',async()=>{
+ const source=await readFile(new URL('./audit.mjs',import.meta.url),'utf8');
+ assert.match(source,/placeholderCarousels.length===0/);
+ assert.match(source,/section.querySelectorAll\('\[data-tn-carousel\]'\)/);
+ assert.match(source,/repeated-large-svg-without-photo/);
+ assert.match(source,/items.length>=2/);
+});

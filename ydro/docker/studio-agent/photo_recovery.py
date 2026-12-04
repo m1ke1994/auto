@@ -123,8 +123,12 @@ def patch_section(markup,section,photo_count):
         if any(p["tag"]=="scenestory" for p in ancestors):
             continue
         slot=next((p for p in ancestors if slot_name(p)=="slide"),None)
-        if slot and section=="gallery" and any(p["tag"]=="scenecarousel" for p in parents(slot)):
-            add(n["start"],n["end"],photo_img(expression(slot,0),n["attrs"]),"gallery")
+        if slot and any(p["tag"]=="scenecarousel" for p in parents(slot)):
+            # Visual cards may live in projects/services/design, not just
+            # the semantic gallery. Keep the existing slot text and controls.
+            role="gallery" if section=="gallery" else "carousel:"+section
+            offset=0 if section=="gallery" else 3
+            add(n["start"],n["end"],photo_img(expression(slot,offset),n["attrs"]),role)
         elif section!="gallery" and not slot and not any("v-for" in p["attrs"] for p in [n,*ancestors]):
             add(n["start"],n["end"],photo_img(f"tnRepairPhotos[{(len(replaced)+1)%photo_count}]",n["attrs"]),"editorial")
     if section=="gallery" and "gallery" not in replaced:

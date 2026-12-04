@@ -47,3 +47,19 @@ class OfflinePhotoTests(unittest.TestCase):
             with self.subTest(attribute=attribute):
                 markup='<template '+attribute+'><svg viewBox="0 0 640 360"/></template>'
                 self.assertEqual(slot_index(markup,FilmMarkup(markup).nodes[0])[0],expected)
+
+    def test_project_and_service_carousels_are_not_skipped(self):
+        files=self.fixture()
+        svg='<svg class="study" viewBox="0 0 640 360"><path d="M0 0L10 10"/></svg>'
+        def section(name):
+            return '<section id="'+name+'" data-tn-section="'+name+'"><h2>Study</h2><SceneCarousel :items="gallery"><template #slide="{item,index}"><article><h3>{{ item.title }}</h3><p>{{ item.text }}</p>'+svg+'<button><svg viewBox="0 0 24 24"><path d="M0 0"/></svg>Open</button></article></template></SceneCarousel></section>'
+        files["src/App.vue"]=files["src/App.vue"].replace("</template></SceneCarousel></section></template>","</template></SceneCarousel></section>"+section("projects")+section("services")+"</template>")
+        out=patch_sources(files,[f"src/media/pexels-{i}.webp" for i in range(1,10)])
+        for section_name in ("projects","services"):
+            name,start,end=find_block(out,section_name)
+            block=out[name][start:end]
+            self.assertIn('tnRepairPhotos[((index) + 3) % 9]',block)
+            self.assertNotIn('viewBox="0 0 640 360"',block)
+            self.assertIn('<h3>{{ item.title }}</h3>',block)
+            self.assertIn('<p>{{ item.text }}</p>',block)
+            self.assertIn('<button><svg viewBox="0 0 24 24">',block)

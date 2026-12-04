@@ -80,26 +80,57 @@ const root = await realpath('/site');
 // Mobile exposes all story chapters; desktop uses a single active story image.
 function inspectPhotoCoverage({ids,minimum,device}){
   const approved=new Set(ids.map(String));
-  const rows=[];
+  const rows=[],placeholderCarousels=[];
+  function approvedPhoto(img){
+    const r=img.getBoundingClientRect(),s=getComputedStyle(img);
+    if(r.width<24||r.height<24||s.display==='none'||s.visibility==='hidden')return null;
+    let url;
+    try{url=new URL(img.currentSrc||img.src,location.href)}catch{return null}
+    const id=url.pathname.match(/\/pexels-(\d+)(?:-[A-Za-z0-9_-]+)?\.webp$/)?.[1];
+    if(url.origin!==location.origin||!approved.has(id)||(img.complete&&!img.naturalWidth))return null;
+    return id;
+  }
+  // Distinct diagrams and small decorative icons are legitimate. Reject a
+  // repeated large outline used in lieu of photographs across visual slides.
+  function outlineFingerprint(svg){
+    const r=svg.getBoundingClientRect(),s=getComputedStyle(svg);
+    if(r.width<120||r.height<60||s.display==='none'||s.visibility==='hidden'||svg.closest('button,a'))return null;
+    const geometry=[...svg.querySelectorAll('path,polyline,polygon,rect,circle,ellipse,line')].slice(0,40).map(n=>
+      n.tagName.toLowerCase()+':'+['d','points','x','y','width','height','cx','cy','r','rx','ry','x1','y1','x2','y2','transform'].map(k=>n.getAttribute(k)||'').join(','));
+    return geometry.length?geometry.join(';'):null;
+  }
   for(const section of document.querySelectorAll('[data-tn-section]:not(#home)')){
     const photos=new Set(),gallery=new Set(),story=new Set();
     for(const img of section.querySelectorAll('img')){
-      const r=img.getBoundingClientRect(),s=getComputedStyle(img);
-      if(r.width<24||r.height<24||s.display==='none'||s.visibility==='hidden')continue;
-      let url;
-      try{url=new URL(img.currentSrc||img.src,location.href)}catch{continue}
-      const id=url.pathname.match(/\/pexels-(\d+)(?:-[A-Za-z0-9_-]+)?\.webp$/)?.[1];
-      if(url.origin!==location.origin||!approved.has(id)||(img.complete&&!img.naturalWidth))continue;
+      const id=approvedPhoto(img);
+      if(!id)continue;
       photos.add(id);
       if(section.id==='gallery')gallery.add(id);
       if(img.closest('[data-tn-story]'))story.add(id);
     }
-    rows.push({section:section.id||section.dataset.tnSection,photos:[...photos],gallery:[...gallery],story:[...story]});
+    const sectionId=section.id||section.dataset.tnSection;
+    if(!['reviews','contacts'].includes(sectionId)){
+      for(const [index,carousel] of [...section.querySelectorAll('[data-tn-carousel]')].entries()){
+        const groups=new Map();
+        const slides=[...carousel.querySelectorAll('[data-tn-slide]')];
+        slides.forEach((slide,i)=>{
+          if([...slide.querySelectorAll('img')].some(approvedPhoto))return;
+          const fingerprints=new Set([...slide.querySelectorAll('svg')].map(outlineFingerprint).filter(Boolean));
+          for(const fingerprint of fingerprints){
+            if(!groups.has(fingerprint))groups.set(fingerprint,[]);
+            groups.get(fingerprint).push(i+1);
+          }
+        });
+        const repeated=[...groups.values()].filter(items=>items.length>=2);
+        if(repeated.length)placeholderCarousels.push({section:sectionId,carousel:index+1,slides:[...new Set(repeated.flat())].sort((a,b)=>a-b),reason:'repeated-large-svg-without-photo'});
+      }
+    }
+    rows.push({section:sectionId,photos:[...photos],gallery:[...gallery],story:[...story]});
   }
   const unique=k=>new Set(rows.flatMap(r=>r[k])).size;
   const actual={total:unique('photos'),gallery:unique('gallery'),story:unique('story')};
   const required={total:Math.min(device==='mobile'?minimum:4,minimum),gallery:2,story:device==='mobile'?2:1};
-  return {actual,required,sections:rows,ok:Object.keys(required).every(k=>actual[k]>=required[k])};
+  return {actual,required,sections:rows,placeholderCarousels,ok:placeholderCarousels.length===0&&Object.keys(required).every(k=>actual[k]>=required[k])};
 }
 const origin = 'http://studio.invalid';
 const types = {'.html':'text/html; charset=utf-8','.js':'text/javascript','.css':'text/css','.webp':'image/webp','.png':'image/png','.jpg':'image/jpeg','.svg':'image/svg+xml','.woff2':'font/woff2','.json':'application/json','.gltf':'model/gltf+json','.glb':'model/gltf-binary','.bin':'application/octet-stream','.jpeg':'image/jpeg'};

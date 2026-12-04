@@ -306,7 +306,10 @@ def hero_repair_targets(device, failed):
                     **{k:[str(v)[:16] for v in rows(row.get(k),12)] for k in ("photos","gallery","story")}})
             result["photographicCoverage"]={"selector":"[data-tn-section]:not(#home) img",
                 "actual":record(coverage.get("actual"),("total","gallery","story")),
-                "required":record(coverage.get("required"),("total","gallery","story")),"sections":sections}
+                "required":record(coverage.get("required"),("total","gallery","story")),"sections":sections,
+                "placeholderCarousels":[{**record(row,("section","carousel","reason")),
+                    "slides":[i for i in rows(row.get("slides"),12) if type(i) is int]}
+                    for row in rows(coverage.get("placeholderCarousels"),8) if isinstance(row,dict)]}
     return result
 
 
