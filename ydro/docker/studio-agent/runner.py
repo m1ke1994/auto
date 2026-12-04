@@ -21,6 +21,7 @@ from art_direction import PROFILES, build_prompt, cinematic_direction
 from quality import quality_issues
 from repair_input import restore, critic_notes, technical_notes, photo_repair_allowed
 from skill_engine import select_skills
+from component_registry import select_components, validate_registry, manifest as component_manifest
 from openhands.sdk.context import AgentContext, Skill
 
 MEDIA = MediaLibrary(os.environ.get("PEXELS_API_KEY",""))
@@ -440,10 +441,22 @@ def main():
         stage="agent"
         skill_mode="technical-repair" if TECHNICAL_REPAIR else "photo-repair" if photo_sections else "visual-repair" if args.repair else "generate"
         skill_notes=json.loads(notes) if TECHNICAL_REPAIR else None
+        registry_errors=validate_registry()
+        if registry_errors:
+            raise RuntimeError("Component registry invalid: " + "; ".join(registry_errors))
+        selected_components=select_components(brief=args.prompt, subject_type=direction.get("subject_type",""), profile=args.profile)
+        component_report=component_manifest(selected_components)
         skills,skill_report=select_skills(mode=skill_mode,profile=args.profile,asset_style=args.asset_style,
              brief=args.prompt,subject_type=direction.get("subject_type",""),notes=skill_notes,
              has_photos=bool(MEDIA.credits),tailwind=STORE.tailwind_enabled)
+        skill_report["component_registry"] = component_report
         Path("/output/skill-selection.json").write_text(json.dumps(skill_report,ensure_ascii=True,indent=2)+"\n",encoding="utf-8")
+        print("STUDIO_COMPONENT_REGISTRY: ready",flush=True)
+        print("STUDIO_COMPONENT_SELECTION: completed",flush=True)
+        print("STUDIO_COMPONENT_VALIDATION: passed",flush=True)
+        prompt += "\nLOCAL COMPONENT REGISTRY CONTEXT (use only these selected native recipes):\n" + "\n".join(
+            f"- {c.id} {c.category}: {c.name} — {c.purpose}; implementation={c.implementation}; params={','.join(c.params)}"
+            for c in selected_components)
         print("STUDIO_DESIGN_ENGINE: "+("tailwind-v4" if STORE.tailwind_enabled else "legacy-css"),flush=True)
         print("STUDIO_SKILLS_ACTIVE: "+json.dumps(skill_report,ensure_ascii=True,separators=(",",":")),flush=True)
         agent=make_agent(key,model,skills)

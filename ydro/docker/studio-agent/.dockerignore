@@ -2,6 +2,8 @@
 !requirements.txt
 !runner.py
 !test_runner.py
+!component_registry.py
+!test_component_registry.py
 !site_store.py
 !test_site_store.py
 !test_scene_components.py
