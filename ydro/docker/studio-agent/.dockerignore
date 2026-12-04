@@ -47,3 +47,5 @@
 !test_navigation_runtime.py
 !photo_recovery.py
 !test_photo_recovery.py
+!skill_engine.py
+!test_skill_engine.py

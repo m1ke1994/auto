@@ -38,3 +38,21 @@ class BusinessSectionDefaultsTests(unittest.TestCase):
     def test_repair_prompt_does_not_request_new_sections(self):
         from art_direction import build_prompt
         self.assertNotIn("BUSINESS SECTION DEFAULTS", build_prompt("Repair existing site", "cinema", section_defaults=False))
+
+
+class NativeSkillIntegrationTests(unittest.TestCase):
+    @patch("runner.Agent")
+    @patch("runner.LLM")
+    def test_selected_skills_are_native_and_do_not_expand_tools(self, llm, agent):
+        skills, manifest = runner.select_skills(mode="generate", profile="cinema", asset_style="realistic", brief="architecture")
+        runner.make_agent("test-key", "deepseek-v4-pro", skills)
+        kwargs = agent.call_args.kwargs
+        context = kwargs["agent_context"]
+        self.assertEqual([s.name for s in context.skills], manifest["skills"])
+        self.assertEqual([s.content for s in context.skills], [content for _, content in skills])
+        self.assertTrue(all(s.trigger is None for s in context.skills))
+        self.assertFalse(context.load_public_skills)
+        self.assertFalse(context.load_user_skills)
+        self.assertFalse(context.load_project_skills)
+        self.assertFalse(context.load_memory)
+        self.assertEqual(len(kwargs["tools"]), 1)

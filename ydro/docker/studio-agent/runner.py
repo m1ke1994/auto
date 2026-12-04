@@ -20,6 +20,8 @@ from sketchfab_models import SketchfabLibrary
 from art_direction import PROFILES, build_prompt, cinematic_direction
 from quality import quality_issues
 from repair_input import restore, critic_notes, technical_notes, photo_repair_allowed
+from skill_engine import select_skills
+from openhands.sdk.context import AgentContext, Skill
 
 MEDIA = MediaLibrary(os.environ.get("PEXELS_API_KEY",""))
 MODELS = ModelLibrary()
@@ -134,7 +136,7 @@ register_tool(SiteFileTool.name, SiteFileTool)
 # disables automatic paid repairs; a user must explicitly start another run.
 MAX_JOB_BUDGET_USD = 2.50
 
-def make_agent(key, model):
+def make_agent(key, model, skills=()):
     # Conservative peak/cache-miss USD rates per token (official pricing 2026-11-25).
     # SDK accounting is an estimate; a single completion may overshoot.
     input_rate, output_rate = {"deepseek-v4-pro": (1.32, 3.96), "deepseek-flash": (0.30, 1.20)}[model]
@@ -159,7 +161,12 @@ def make_agent(key, model):
         caching_prompt=False,
         log_completions_to_file=False,
     )
-    return Agent(llm=llm, tools=[Tool(name=SiteFileTool.name)])
+    # Explicit, curated repository skills; no external discovery or memory writes.
+    context=AgentContext(skills=[Skill(name=name,content=content,source="tracknode/skill_engine.py",trigger=None)
+                                 for name,content in skills],
+                         load_public_skills=False,load_user_skills=False,
+                         load_project_skills=False,load_memory=False)
+    return Agent(llm=llm, tools=[Tool(name=SiteFileTool.name)], agent_context=context)
 
 def main():
     global ASSETS_LOCKED, TECHNICAL_REPAIR, VISUAL_REPAIR, PHOTO_REPAIR_ALLOWED, CHECKPOINT_MODEL
@@ -229,7 +236,8 @@ def main():
         # No LLM request, no key required.
         result=SiteFileExecutor()(SiteFileAction(operation="list"))
         assert result.message == "Empty project."
-        make_agent("offline-check-only","deepseek-v4-pro")
+        check_skills,_=select_skills(mode="generate",profile="cinema",asset_style="realistic")
+        make_agent("offline-check-only","deepseek-v4-pro",check_skills)
         print("OpenHands SDK and bounded tool import OK; premium profiles initialized")
         return
     if args.check_sketchfab_import:
@@ -300,6 +308,8 @@ def main():
         STORE.commercial_contract=not args.repair
         STORE.required_model=args.require_model
         stage="preflight_or_restore"
+        direction={}
+        notes=""
         prompt=build_prompt(args.prompt,args.profile,MEDIA.enabled,SKETCHFAB.enabled and not (args.preflight or args.repair),args.asset_style,section_defaults=not args.repair)
         if args.preflight:
             if args.repair:
@@ -427,7 +437,14 @@ def main():
         if args.repair:
             STORE.checkpoint("/output/source-checkpoint.zip",model,args.profile)
         stage="agent"
-        agent=make_agent(key,model)
+        skill_mode="technical-repair" if TECHNICAL_REPAIR else "photo-repair" if photo_sections else "visual-repair" if args.repair else "generate"
+        skill_notes=json.loads(notes) if TECHNICAL_REPAIR else None
+        skills,skill_report=select_skills(mode=skill_mode,profile=args.profile,asset_style=args.asset_style,
+             brief=args.prompt,subject_type=direction.get("subject_type",""),notes=skill_notes,
+             has_photos=bool(MEDIA.credits))
+        Path("/output/skill-selection.json").write_text(json.dumps(skill_report,ensure_ascii=True,indent=2)+"\n",encoding="utf-8")
+        print("STUDIO_SKILLS_ACTIVE: "+json.dumps(skill_report,ensure_ascii=True,separators=(",",":")),flush=True)
+        agent=make_agent(key,model,skills)
         with tempfile.TemporaryDirectory(prefix="studio-") as workspace:
             conversation=Conversation(agent=agent,workspace=workspace,
                 # Keep the SDK EventLog on the disposable job workspace. This
