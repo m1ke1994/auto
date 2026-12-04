@@ -32,3 +32,27 @@ test('responsive probe rejects a static ordinary navigation on mobile',async()=>
   assert.equal((await probeResponsiveMenu(page)).ok,false);
  }finally{await browser.close();}
 });
+
+
+for(const reducedMotion of ['no-preference','reduce']){
+ test('responsive probe verifies actual animation and accessible state: '+reducedMotion,async()=>{
+  const browser=await chromium.launch();
+  try{
+   const page=await browser.newPage({viewport:{width:834,height:1112},reducedMotion});
+   await page.setContent('<style>header{position:relative}button{width:44px;height:44px}nav{position:absolute;top:48px;left:0;right:0;background:white;visibility:hidden;opacity:0;pointer-events:none;transition:opacity 200ms ease,visibility 0s 200ms}nav a{display:block;padding:12px;opacity:0;transition:opacity 180ms ease}header[data-open="true"] nav{visibility:visible;opacity:1;pointer-events:auto;transition-delay:0s}header[data-open="true"] nav a{opacity:1}@media(prefers-reduced-motion:reduce){nav,nav a{transition:none!important}}</style><header data-tn-header data-open="false"><button data-tn-menu-toggle data-tn-menu-runtime="2" aria-expanded="false" aria-controls="menu"><span class="tn-menu-icon"><i></i><i></i><i></i></span></button><nav id="menu" data-tn-mobile-nav aria-hidden="true" inert><a href="#home">Home</a><a href="#about">About</a></nav></header>');
+   await page.evaluate(()=>{
+    const button=document.querySelector('button'),nav=document.querySelector('nav');
+    button.onclick=()=>{const open=button.getAttribute('aria-expanded')!=='true';button.setAttribute('aria-expanded',String(open));nav.setAttribute('aria-hidden',String(!open));nav.inert=!open;button.parentElement.dataset.open=String(open);};
+   });
+   await page.waitForTimeout(300);
+   const {probeResponsiveMenu}=await import('./menu-probe.mjs');
+   const result=await probeResponsiveMenu(page);
+   assert.equal(result.ok,true,JSON.stringify(result));
+   assert.equal(await page.locator('button').getAttribute('aria-expanded'),'false');
+   if(reducedMotion==='no-preference'){
+    await page.addStyleTag({content:'nav,nav a{transition:none!important}'});
+    assert.equal((await probeResponsiveMenu(page)).ok,false);
+   }
+  }finally{await browser.close();}
+ });
+}

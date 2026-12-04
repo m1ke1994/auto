@@ -181,3 +181,10 @@ test('photographic coverage rejects repeated large outlines in non-gallery carou
  assert.match(source,/repeated-large-svg-without-photo/);
  assert.match(source,/items.length>=2/);
 });
+
+test('trusted navigation audits phone and tablet sizes and cannot accept a missing mobile toggle',async()=>{
+ const source=await readFile(new URL('./audit.mjs',import.meta.url),'utf8');
+ for(const size of ['width:320,height:568','width:844,height:390','width:834,height:1112','width:1366,height:1024'])assert.ok(source.includes(size));
+ assert.match(source,/else\{menuOperable=false;\}/);
+ assert.match(source,/checks\.responsiveNavigation=responsiveNavigation\.length>0&&responsiveNavigation\.every\(x=>x\.ok\)/);
+});
