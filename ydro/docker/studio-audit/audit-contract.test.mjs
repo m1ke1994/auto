@@ -32,6 +32,13 @@ test('horizontal overflow is measured from scrollable width, not clipped transfo
   assert.match(source,/overflowX!=='visible'\|\|s\.overflowY!=='visible'/);
 });
 
+test('scroll motion audit samples animated child layers and semantic reveal nodes', async()=>{
+  const source=await readFile(new URL('./audit.mjs', import.meta.url),'utf8');
+  assert.match(source,/querySelectorAll\('\[data-tn-motion\], \[data-tn-motion\] \*, \.motion'\)/);
+  assert.match(source,/n\.indexOf\(e\)===i/);
+  assert.match(source,/technical repair/);
+});
+
 test('service cards can live in a separate collection or catalog without weakening the threshold', async()=>{
   const section=(id,hasCards,marker=id)=>({id,getAttribute:()=>marker,querySelector:()=>hasCards?{}:null});
   assert.deepEqual(offeringSectionIds([section('services',false),section('collection',true),section('catalog',true),section('collection',true),section('bad id',true),section('wrong',true,'other')]),['collection','catalog']);

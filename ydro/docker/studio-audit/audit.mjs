@@ -223,7 +223,13 @@ try {
         const actual=r.scrollHeight>r.clientHeight?r.scrollTop/(r.scrollHeight-r.clientHeight):0;
         const rect=host?.getBoundingClientRect();
         const scale=fill?new DOMMatrixReadOnly(getComputedStyle(fill).transform).a:null;
-        const layers=[...document.querySelectorAll('[data-tn-motion]')].slice(0,20).map(e=>{const s=getComputedStyle(e);return [s.transform,s.opacity,s.clipPath,s.filter].join('|');});
+        // Motion may be applied to a child layer (for example a parallax image)
+        // or to a semantic .motion element rather than the marker itself. Sample
+        // both, otherwise a real GSAP/ScrollTrigger animation is reported as
+        // unchanged and incorrectly enters technical repair.
+        const motionNodes=[...document.querySelectorAll('[data-tn-motion], [data-tn-motion] *, .motion')]
+          .filter((e,i,n)=>n.indexOf(e)===i).slice(0,40);
+        const layers=motionNodes.map(e=>{const s=getComputedStyle(e);return [s.transform,s.opacity,s.clipPath,s.filter].join('|');});
         const clipped=e=>{let n=e.parentElement;while(n){const s=getComputedStyle(n);if(s.overflowX!=='visible'||s.overflowY!=='visible')return true;n=n.parentElement;}return false;};
         const outside=[...document.querySelectorAll('body *')].filter(e=>{
           const b=e.getBoundingClientRect();
