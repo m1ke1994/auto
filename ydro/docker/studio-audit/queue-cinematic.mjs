@@ -26,7 +26,9 @@ try{
   await page.locator('#auth-email').fill(email);await page.locator('#auth-password').fill(password)
   await Promise.all([page.waitForURL('**/studio'),page.locator('button[type="submit"]').click()])
   console.log('QUEUE_BROWSER: studio ready')
-  await page.locator('.studio').waitFor()
+  // The Studio shell no longer exposes the legacy `.studio` class. Wait for
+  // the user-visible route contract instead of an implementation detail.
+  await page.getByRole('heading', {name: /Студия сайтов|Studio/i}).waitFor({timeout: 30000})
   await page.getByRole('button',{name:/Новый проект/}).click()
   const form=page.locator('form.create-form')
   await form.waitFor()
