@@ -236,6 +236,12 @@ test('stable film camera prefers fixed distance and preserves framing for narrow
   }
 })
 
+test('ordinary hero camera never plans below the browser framing contract',()=>{
+  const corners=[-1,1].flatMap(x=>[-1,1].flatMap(y=>[-1,1].map(z=>[x,y,z])))
+  const track=stableFilmCameraTrack(corners,40,12,0,120,1440/900,38,'large-static')
+  assert.ok(track.minCoverage>=.62-1e-6)
+})
+
 // Pointer targets settle at exact endpoints and are independent of scroll progress.
 test('pointer input is bounded and returns to neutral',()=>{
   const rect={left:0,top:0,width:1000,height:500}

@@ -388,6 +388,10 @@ export function stableFilmCameraTrack(corners,yaw,pitch,start,turn,aspect,fov=38
   const peak=Math.max(...samples.map(s=>s.fit))*1.005
   // Prefer one constant distance. For unusually narrow silhouettes, retain
   // enough coverage using a smoothly varying, conservative distance envelope.
+  // The browser contract requires at least .62 projected coverage on ordinary
+  // Hero frames; .58 was below that contract and let valid-looking assets fail
+  // only after the expensive browser audit.
+  const minimumCoverage=.62
   const base=samples.map((s,i)=>{
     const window=samples.slice(Math.max(0,i-5),i+6)
     return Math.max(s.fit,window.reduce((n,x)=>n+x.fit,0)/window.length)*1.005
@@ -395,9 +399,9 @@ export function stableFilmCameraTrack(corners,yaw,pitch,start,turn,aspect,fov=38
   let blend=1
   for(let i=0;i<samples.length;i++){
     const s=samples[i]
-    if(coverage(s,peak)>=.58)continue
+    if(coverage(s,peak)>=minimumCoverage)continue
     let lo=s.fit*1.005,hi=peak
-    for(let k=0;k<24;k++){const mid=(lo+hi)/2;if(coverage(s,mid)>=.58)lo=mid;else hi=mid}
+    for(let k=0;k<24;k++){const mid=(lo+hi)/2;if(coverage(s,mid)>=minimumCoverage)lo=mid;else hi=mid}
     base[i]=Math.min(base[i],lo)
     if(peak>base[i])blend=Math.min(blend,clamp((lo-base[i])/(peak-base[i]),0,1))
   }
